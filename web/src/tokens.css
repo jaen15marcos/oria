@@ -126,6 +126,7 @@
   --icon-stroke: 1.5;
   --ring: 7.5rem;
   --ring-stroke: 10;
+  --ring-start: -90deg;
   --sidebar: 240px;
   --content: 640px;
   --bar: 44px;

@@ -282,7 +282,7 @@ describe("values live in tokens.css and nowhere else", () => {
   );
 
   const literal =
-    /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|color-mix|light-dark)\(|\d(?:px|rem|em|vh|vw|ms|s)\b/i;
+    /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|color-mix|light-dark)\(|\b\d+(?:\.\d+)?(?!fr\b)[a-z]+\b/i;
   // In a style sheet a number with a decimal point is a value too (a scale, a multiplier).
   const decimal = /\d\.\d/;
   const breakpoint = /^@media \((?:min|max)-width: 834px\) \{$/;
@@ -325,6 +325,11 @@ describe("values live in tokens.css and nowhere else", () => {
     "font-size: 1.5rem;",
     "margin: 0 2em;",
     "max-height: 90vh;",
+    "max-height: 100dvh;",
+    "height: 100svh;",
+    "width: 50vmin;",
+    "inline-size: 40ch;",
+    "rotate: 45deg;",
     "transform: scale(0.96);",
     "max-height: calc(5.5 * var(--target));",
     "transition: opacity 200ms;",
@@ -342,6 +347,7 @@ describe("values live in tokens.css and nowhere else", () => {
       "@media (min-width: 834px) {",
       "width: 100%;",
       "flex: 1;",
+      "grid-template-columns: 1fr auto 1fr;",
       "padding: var(--space-16);",
       "inset: 0;",
     ];

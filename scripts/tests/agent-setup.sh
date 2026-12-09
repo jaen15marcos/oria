@@ -75,6 +75,11 @@ for skill in $skills; do
     *) bad "$file: the description does not start with 'Use when '" ;;
   esac
   [ "${#description}" -le 1536 ] || bad "$file: the description is ${#description} characters; it is cut at 1,536"
+  # A skill with `paths` loads only for files that match it: a pattern nothing matches never loads.
+  paths=$(field "$fm" paths)
+  if [ -n "$paths" ] && [ -z "$(git ls-files -- ":(glob)$paths" | head -n 1)" ]; then
+    bad "$file: paths '$paths' matches no tracked file"
+  fi
   lines=$(wc -l < "$file" | tr -d ' ')
   [ "$lines" -lt 500 ] || bad "$file has $lines lines; the limit is under 500"
   for heading in "## Overview" "## When to use" "## Steps" "## Excuses, answered" "## Red flags" "## Verify"; do

@@ -12,10 +12,6 @@ export type SheetProps = {
   children: ReactNode;
 };
 
-/*
- * Radix Dialog gives the focus trap, Escape, the return of focus to the opener and the
- * dialog semantics. Not for routine choices (spec 10.4).
- */
 const rootToken = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
@@ -30,6 +26,10 @@ function away(kind: "sheet" | "cover") {
   return { opacity: 1, scale: 1, y: "100%" };
 }
 
+/*
+ * Radix Dialog gives the focus trap, Escape, the return of focus to the opener and the
+ * dialog semantics. Not for routine choices (spec 10.4).
+ */
 function Overlay({
   kind,
   open,
