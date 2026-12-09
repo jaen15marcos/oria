@@ -120,7 +120,8 @@ describe("tokens.css holds the values of spec 10.2 as the owner's notes changed 
   });
 
   // Size / line height in px, as the spec and the notes give them; the file must say them
-  // in rem. Tracking is the notes' for 17 and 12 and the font's own for the rest.
+  // in rem. The notes' small sizes (14 and 12) replace the spec's 15 and 13. Tracking is
+  // the notes' for 17, 14 and 12 and the font's own for the rest.
   const type: [string, number, number, number, string][] = [
     ["large-title", 34, 41, 400, "normal"],
     ["question", 32, 36, 600, "normal"],
@@ -131,8 +132,7 @@ describe("tokens.css holds the values of spec 10.2 as the owner's notes changed 
     ["body", 17, 25, 400, "-0.022em"],
     ["button", 17, 20, 400, "-0.022em"],
     ["callout", 16, 21, 400, "normal"],
-    ["subheadline", 15, 20, 400, "normal"],
-    ["footnote", 13, 18, 400, "normal"],
+    ["subheadline", 14, 20, 400, "-0.016em"],
     ["caption", 12, 16, 400, "-0.01em"],
   ];
   it.each(type)(
@@ -281,7 +281,9 @@ describe("values live in tokens.css and nowhere else", () => {
   );
 
   const literal =
-    /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|color-mix)\(|\d(?:px|rem|em)\b/i;
+    /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|color-mix|light-dark)\(|\d(?:px|rem|em|vh|vw|ms|s)\b/i;
+  // In a style sheet a number with a decimal point is a value too (a scale, a multiplier).
+  const decimal = /\d\.\d/;
   const breakpoint = /^@media \((?:min|max)-width: 834px\) \{$/;
 
   function violations(files: [string, string][]): string[] {
@@ -292,7 +294,12 @@ describe("values live in tokens.css and nowhere else", () => {
           line: line.trim(),
           where: `${path}:${index + 1}`,
         }))
-        .filter(({ line }) => !breakpoint.test(line) && literal.test(line))
+        .filter(
+          ({ line }) =>
+            !breakpoint.test(line) &&
+            (literal.test(line) ||
+              (path.endsWith(".css") && decimal.test(line))),
+        )
         .map(({ line, where }) => `${where}: ${line}`),
     );
   }
@@ -316,6 +323,11 @@ describe("values live in tokens.css and nowhere else", () => {
     "padding: 12px;",
     "font-size: 1.5rem;",
     "margin: 0 2em;",
+    "max-height: 90vh;",
+    "transform: scale(0.96);",
+    "max-height: calc(5.5 * var(--target));",
+    "transition: opacity 200ms;",
+    "color: light-dark(black, white);",
     'style={{ width: "240px" }}',
     "@media (min-width: 600px) {",
   ])("reports a seeded violation: %s", (line) => {
@@ -339,6 +351,7 @@ describe("values live in tokens.css and nowhere else", () => {
 describe("text meets WCAG AA (4.5 to 1) in light and dark", () => {
   // [text token, surfaces from the bottom up] for every pairing the components use.
   const pages = [
+    ["sheet"],
     ["background"],
     ["grouped-background"],
     ["grouped-background", "secondary-grouped-background"],
@@ -357,6 +370,11 @@ describe("text meets WCAG AA (4.5 to 1) in light and dark", () => {
       ["secondary-text", [...page, "bar"]],
       ["tint-text", [...page, "bar"]],
     ]),
+    // A list row that acts, pressed.
+    [
+      "tint-text",
+      ["grouped-background", "secondary-grouped-background", "tint-wash"],
+    ],
     ["on-tint", ["tint-fill"]], // primary button
     ["on-tint", ["tint-fill-hover"]], // primary and secondary button under the pointer
     ["on-tint", ["tint-fill-pressed"]], // primary button, pressed

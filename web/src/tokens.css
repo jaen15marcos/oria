@@ -58,6 +58,7 @@
   --color-thumb: light-dark(#ffffff, #636366);
   --color-bar: light-dark(rgba(249, 249, 249, 0.8), rgba(29, 29, 31, 0.8));
   --color-bar-solid: light-dark(#f9f9f9, #1d1d1f);
+  --color-sheet: light-dark(#f5f5f7, #1d1d1f);
   --color-scrim: light-dark(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.6));
   --shadow-overlay: 0 8px 32px
     light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.4));
@@ -66,7 +67,8 @@
   /*
    * Type: size / line height in rem (px divided by 16), so text scales with the user's
    * setting. Each style has a tracking token, set beside the font wherever it is used.
-   * The owner's notes give tracking for 17 and 12; the other sizes keep the font's own.
+   * The owner's notes give the small sizes (14 and 12, where spec 10.2 had 15 and 13) and
+   * tracking for 17, 14 and 12; the other sizes keep the font's own.
    */
   --font-stack:
     -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
@@ -79,8 +81,7 @@
   --font-body: 400 1.0625rem/1.5625rem var(--font-stack);
   --font-button: 400 1.0625rem/1.25rem var(--font-stack);
   --font-callout: 400 1rem/1.3125rem var(--font-stack);
-  --font-subheadline: 400 0.9375rem/1.25rem var(--font-stack);
-  --font-footnote: 400 0.8125rem/1.125rem var(--font-stack);
+  --font-subheadline: 400 0.875rem/1.25rem var(--font-stack);
   --font-caption: 400 0.75rem/1rem var(--font-stack);
   --tracking-large-title: normal;
   --tracking-question: normal;
@@ -91,8 +92,7 @@
   --tracking-body: -0.022em;
   --tracking-button: -0.022em;
   --tracking-callout: normal;
-  --tracking-subheadline: normal;
-  --tracking-footnote: normal;
+  --tracking-subheadline: -0.016em;
   --tracking-caption: -0.01em;
   --weight-emphasis: 600;
 
@@ -129,6 +129,9 @@
   --content: 640px;
   --bar: 44px;
   --tab-bar: 56px;
+  --viewport-height: 100vh;
+  --sheet-max-height: 90vh;
+  --picker-rows: 5.5;
 
   /* Materials and motion. */
   --blur-bar: blur(20px) saturate(180%);
@@ -136,6 +139,7 @@
   --duration-shimmer: 1600ms;
   --dim-disabled: 0.4;
   --dim-pressed: 0.7;
+  --scale-enter: 0.96;
 }
 
 :root[data-theme="light"] {

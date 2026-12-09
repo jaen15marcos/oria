@@ -1,6 +1,10 @@
-.shell-main {
+/* The pane is as wide as it can be; what stands in it keeps to the content column. */
+:where(.shell-main) > * {
   max-width: var(--content);
-  margin: 0 auto;
+  margin-inline: auto;
+}
+
+.shell-main {
   /* Room for the tab bar, so the last content can scroll clear of it. */
   padding-bottom: calc(
     var(--tab-bar) + env(safe-area-inset-bottom) + var(--space-32)
@@ -60,7 +64,7 @@
   .shell {
     display: grid;
     grid-template-columns: var(--sidebar) 1fr;
-    min-height: 100vh;
+    min-height: var(--viewport-height);
   }
 
   .shell-main {
@@ -71,7 +75,7 @@
   .shell-nav {
     position: sticky;
     inset: 0 auto auto;
-    height: 100vh;
+    height: var(--viewport-height);
     padding: var(--space-24) var(--space-12);
     box-shadow: var(--hairline) 0 0 var(--color-separator);
   }

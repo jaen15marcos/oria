@@ -4,8 +4,8 @@
 }
 
 .field-label {
-  font: var(--font-footnote);
-  letter-spacing: var(--tracking-footnote);
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
   color: var(--color-secondary-text);
 }
 
@@ -32,7 +32,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  font: var(--font-footnote);
-  letter-spacing: var(--tracking-footnote);
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
   color: var(--color-destructive-text);
 }

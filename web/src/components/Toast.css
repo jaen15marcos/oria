@@ -14,7 +14,7 @@
   align-items: center;
   gap: var(--space-8);
   min-height: var(--target);
-  padding: 0 var(--space-8) 0 var(--space-16);
+  padding: 0 var(--space-16);
   border-radius: var(--radius-card);
   background: var(--color-secondary-grouped-background);
   box-shadow: var(--shadow-overlay);
@@ -28,10 +28,16 @@
   letter-spacing: var(--tracking-subheadline);
 }
 
+/* One size in the capsule: the action is set like the message. */
+.toast .button {
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(var(--scale-enter));
   }
 }
 

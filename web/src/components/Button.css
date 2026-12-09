@@ -26,6 +26,10 @@
   border-color: currentColor;
 }
 
+.button-plain {
+  padding-inline: 0;
+}
+
 .button-destructive {
   color: var(--color-destructive-text);
 }

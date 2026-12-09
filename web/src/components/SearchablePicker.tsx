@@ -112,6 +112,9 @@ export function SearchablePicker({
           id={`${id}-list`}
           role="listbox"
           aria-label={label}
+          // A scrolling box is a tab stop of its own unless told otherwise.
+          tabIndex={-1}
+          onBlur={onBlur}
         >
           {matches.map((option, index) => (
             <div

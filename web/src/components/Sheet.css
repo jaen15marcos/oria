@@ -12,12 +12,27 @@
   display: flex;
   flex-direction: column;
   max-width: var(--content);
-  max-height: 90vh;
+  max-height: var(--sheet-max-height);
   margin: 0 auto;
   padding-bottom: env(safe-area-inset-bottom);
   border-radius: var(--radius-card) var(--radius-card) 0 0;
-  background: var(--color-grouped-background);
+  background: var(--color-sheet);
   box-shadow: var(--shadow-overlay);
+}
+
+/* From tablet width a sheet is a form sheet: in the middle of the screen, every corner round. */
+@media (min-width: 834px) {
+  .sheet:not(.sheet-cover) {
+    inset: 0;
+    width: 100%;
+    height: fit-content;
+    margin: auto;
+    border-radius: var(--radius-card);
+  }
+
+  .sheet:not(.sheet-cover) .sheet-grabber {
+    display: none;
+  }
 }
 
 .sheet-cover {

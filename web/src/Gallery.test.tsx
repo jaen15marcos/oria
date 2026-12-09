@@ -49,9 +49,24 @@ it("shows every first component of spec 10.3 under a heading with its name", () 
   expect(screen.getByRole("navigation", { name: "Gallery" })).toBeTruthy();
   expect(screen.getByRole("list", { name: "Applications" })).toBeTruthy();
   expect(screen.getAllByRole("radiogroup").length).toBeGreaterThanOrEqual(3);
-  expect(screen.getByRole("button", { name: "Save" }).className).toContain(
-    "button-primary",
-  );
+  // One primary action on the page, and the page keeps its own title.
+  expect(
+    screen
+      .getAllByRole("button")
+      .filter((button) => button.className.includes("button-primary"))
+      .map((button) => button.textContent),
+  ).toEqual(["Continue"]);
+  expect(document.querySelector("title")).toBeNull();
+  // Each example is a section under an h2; what a component titles inside it is an h3.
+  expect(
+    screen
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent),
+  ).toEqual([
+    "Step 1 of 10Where are you in your search?",
+    "Applications",
+    "No applications yet",
+  ]);
   expect(screen.getByLabelText("Application email")).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "Role" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: /Step 1 of 10/ })).toBeTruthy();

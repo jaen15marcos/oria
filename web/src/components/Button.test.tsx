@@ -37,6 +37,10 @@ it("fills the primary and outlines the secondary in its own text colour", () => 
   ]);
 });
 
+it("sets a plain button's words on the edge of what is around them", () => {
+  expect(rule(".button-plain")).toEqual(["padding-inline: 0;"]);
+});
+
 it("changes colour under a pointer only where the device hovers", () => {
   const start = css.indexOf("@media (hover: hover) {");
   const hover = css.slice(start, css.indexOf("\n}\n", start));

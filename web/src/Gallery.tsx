@@ -115,9 +115,9 @@ export function Gallery() {
         </Example>
 
         <Example name="Buttons" id="controls">
-          <div className="gallery-row gallery-row-tight">
+          <div className="gallery-actions">
             <Button
-              variant="primary"
+              variant="secondary"
               succeeded={saved}
               onClick={() => {
                 setSaved(true);
@@ -204,6 +204,7 @@ export function Gallery() {
 
         <Example name="Question card">
           <QuestionCard
+            level={3}
             step={step}
             question="Where are you in your search?"
             options={[...searchStages]}
@@ -214,7 +215,7 @@ export function Gallery() {
         </Example>
 
         <Example name="Grouped list" id="lists">
-          <GroupedList header="Applications">
+          <GroupedList header="Applications" level={3}>
             <GroupedListRow
               title="Data scientist"
               detail="Sent"
@@ -239,6 +240,7 @@ export function Gallery() {
 
         <Example name="Empty state">
           <EmptyState
+            level={3}
             icon={<Inbox />}
             title="No applications yet"
             help="Approve a match and it will appear here."
@@ -265,7 +267,7 @@ export function Gallery() {
         </Example>
 
         <Example name="Toast">
-          <div className="gallery-stack">
+          <div className="gallery-actions">
             <Button
               variant="secondary"
               onClick={() => toast({ message: "Application approved" })}
@@ -290,7 +292,7 @@ export function Gallery() {
         </Example>
 
         <Example name="Sheet and full-screen cover">
-          <div className="gallery-stack">
+          <div className="gallery-actions">
             <Button variant="secondary" onClick={() => setOverlay("sheet")}>
               Open a sheet
             </Button>

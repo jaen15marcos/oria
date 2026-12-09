@@ -25,8 +25,11 @@
   gap: var(--space-12);
 }
 
-.gallery-row-tight {
-  gap: var(--space-16);
+/* Buttons one under the other, each as wide as its words. */
+.gallery-actions {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-12);
 }
 
 .gallery-row {

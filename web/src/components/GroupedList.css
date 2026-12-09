@@ -5,8 +5,8 @@
 
 .grouped-header {
   padding: 0 var(--space-16);
-  font: var(--font-footnote);
-  letter-spacing: var(--tracking-footnote);
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
   color: var(--color-secondary-text);
   text-transform: uppercase;
 }
@@ -43,9 +43,12 @@ button.grouped-row {
   outline-offset: calc(-1 * var(--focus-ring));
 }
 
-a.grouped-row:active,
-button.grouped-row:active {
+a.grouped-row:active {
   background: var(--color-fill);
+}
+
+button.grouped-row:active {
+  background: var(--color-tint-wash);
 }
 
 /* Hairline separators, inset to the text. */
@@ -56,6 +59,11 @@ button.grouped-row:active {
 
 .grouped-title {
   flex: 1;
+}
+
+/* A row that acts in place carries the signal colour; a row that states a fact does not. */
+button.grouped-row .grouped-title {
+  color: var(--color-tint-text);
 }
 
 .grouped-detail,

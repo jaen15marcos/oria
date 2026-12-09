@@ -17,6 +17,10 @@ export type QuestionCardProps<T extends string> = {
   continueLabel?: string;
   /** Only the completion screen sets this; it is the one place the bar is full. */
   complete?: boolean;
+  /** The onboarding screen sets this: the step is then the page title too (spec 3.3). */
+  pageTitle?: boolean;
+  /** The heading level of the question, one below the section it stands in. */
+  level?: 2 | 3;
 };
 
 const START = 15;
@@ -47,15 +51,18 @@ export function QuestionCard<T extends string>({
   onContinue,
   continueLabel = "Continue",
   complete = false,
+  pageTitle = false,
+  level = 2,
 }: QuestionCardProps<T>) {
   const id = useId();
+  const Heading = `h${level}` as const;
   const transition = useSpring();
   const progress = questionProgress(step, total, complete);
   const position = `Step ${step} of ${total}`;
 
   return (
     <section className="question" aria-labelledby={id}>
-      <title>{position}</title>
+      {pageTitle && <title>{position}</title>}
       <div
         className="question-bar"
         role="progressbar"
@@ -71,10 +78,10 @@ export function QuestionCard<T extends string>({
           transition={transition}
         />
       </div>
-      <h2 className="question-heading" id={id}>
+      <Heading className="question-heading" id={id}>
         <span className="question-step">{position}</span>
         <span className="question-text">{question}</span>
-      </h2>
+      </Heading>
       <div className="question-options" role="radiogroup" aria-labelledby={id}>
         {options.map((option) => (
           <label key={option.value} className="question-option">

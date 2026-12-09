@@ -4,18 +4,22 @@ import "./GroupedList.css";
 
 export function GroupedList({
   header,
+  level = 2,
   children,
 }: {
   header?: string;
+  /** The heading level of the header, one below the section the list stands in. */
+  level?: 2 | 3;
   children: ReactNode;
 }) {
   const id = useId();
+  const Heading = `h${level}` as const;
   return (
     <section className="grouped">
       {header !== undefined && (
-        <h2 className="grouped-header" id={id}>
+        <Heading className="grouped-header" id={id}>
           {header}
-        </h2>
+        </Heading>
       )}
       <ul
         className="grouped-list"

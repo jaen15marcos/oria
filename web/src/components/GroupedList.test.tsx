@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { GroupedList, GroupedListRow } from "./GroupedList";
+import css from "./GroupedList.css?raw";
 
 it("shows a header and rows; a row that navigates is a link with a chevron", () => {
   const onClick = vi.fn();
@@ -42,4 +43,26 @@ it("works without a header", () => {
   );
   expect(screen.queryByRole("heading")).toBeNull();
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
+});
+
+it("takes the heading level of the place it stands in", () => {
+  const { unmount } = render(
+    <GroupedList header="Account">
+      <GroupedListRow title="Version" />
+    </GroupedList>,
+  );
+  expect(screen.getByRole("heading", { level: 2 })).toBeTruthy();
+  unmount();
+  render(
+    <GroupedList header="Account" level={3}>
+      <GroupedListRow title="Version" />
+    </GroupedList>,
+  );
+  expect(screen.getByRole("heading", { level: 3 })).toBeTruthy();
+});
+
+it("shows a row that acts in the signal colour, so it is not mistaken for a fact", () => {
+  expect(css).toContain(
+    "button.grouped-row .grouped-title {\n  color: var(--color-tint-text);\n}",
+  );
 });
