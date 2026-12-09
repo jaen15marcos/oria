@@ -1,12 +1,14 @@
 # Status
 
-Current milestone: **M0: foundations**. Next task: **M0-03** (section 9: `AGENTS.md`, skills, subagents, hooks, `.mcp.json`).
+Current milestone: **M0: foundations**. Next task: **M0-04** (`tokens.css` and the first components in 10.3).
+
+**Owner action needed (one command):** run `scripts/install-agent-setup.sh`, commit `.claude/` and `.mcp.json`, and start a new session. The agent sandbox refuses writes to those paths, so the hooks, subagents, skills link and MCP list built in M0-03 are not active until then (`docs/decisions/OPEN.md` #8 to #12).
 
 ## M0: foundations
 
 - [x] M0-01 Workspace with the crates in 7.1, compiling (quality gate PASS, 2026-12-09)
 - [x] M0-02 `scripts/check.sh` and CI with audits and the crate-boundary check (quality gate PASS on the fifth review, 2026-12-09)
-- [ ] M0-03 Section 9: `AGENTS.md`, process skills, `apple-ui`, `add-endpoint`, `db-and-migrations`, `test-strategy`, `security-review`; `quality-gate`, `apple-design-reviewer`, `user-simulator` subagents; hooks; `.mcp.json`
+- [x] M0-03 Section 9: `AGENTS.md`, process skills, `apple-ui`, `add-endpoint`, `db-and-migrations`, `test-strategy`, `security-review`; `quality-gate`, `apple-design-reviewer`, `user-simulator` subagents; hooks; `.mcp.json` (quality gate PASS on the third review, 2026-12-09). Built and tested in `skills/`, `agent-setup/` and `scripts/hooks/`; **not yet installed** into `.claude/` and `.mcp.json`: the owner does that
 - [ ] M0-04 `tokens.css` and the first components in 10.3
 - [ ] M0-05 Health endpoints, structured logging, error shape, feature flags
 - [ ] M0-06 Docker image; two instances behind a balancer when the owner provides hosting
@@ -28,5 +30,9 @@ M1 onboarding and matches, M2 prepare and approve, M3 payments, M4 submission an
 - `check.sh` fails on purpose as soon as `web/package.json` exists: M0-04 must add the TypeScript checks (format, lint, type-check, tests, `npm audit`) in the same change.
 - CI (`.github/workflows/ci.yml`) could not be run from here and `gh` is not installed; check the first run on GitHub. Merges are done locally and pushed, with no pull request.
 - `scripts/tests/workspace.sh` expects `workspace = true` directly under `[lints]` and `unsafe_code = "forbid"` directly under `[workspace.lints.rust]`. It fails closed; adjust it when a lint is added.
-- There is no `quality-gate` agent file yet (M0-03). Until then the review runs a fresh Opus 5.5 subagent briefed with the section 9.3 rules (`docs/decisions/OPEN.md` #3).
-- The sandbox blocks writes to `.claude/settings.json`, `.claude/skills` and `.claude/hooks`; M0-03 needs those, so the owner may have to allow them or apply those files by hand.
+- Quality gate: if `scripts/install-agent-setup.sh --check` passes, use the `quality-gate` subagent. If not (the owner has not installed yet), start a fresh Opus 5.5 general-purpose subagent, tell it that `agent-setup/agents/quality-gate.md` is its instructions, and give it only the contract path, base and head, and the check command. Resubmit to the same reviewer with SendMessage; it is cheaper than a new one.
+- The agent cannot write `.claude/agents`, `.claude/skills`, `.claude/settings.json` or `.mcp.json`. Edit the canonical files in `skills/` and `agent-setup/`; `scripts/tests/agent-setup.sh` checks them and prints a NOTE when the installed copies are missing or differ. A changed settings, subagent or MCP file takes effect only when the owner installs again.
+- `agent-setup/settings.json` and `agent-setup/mcp.json` have never been loaded by a real session (`docs/decisions/OPEN.md` #9, #11). If the first session after installing shows no budget line at start, the settings format needs fixing. The Playwright server is limited to `localhost:5173` and `localhost:8080`: M0-04 must use those ports or change the list.
+- Once the hooks are installed, the shell guard refuses `rm -r`, `find -delete`, `git clean` (except `-n`) and force-push, also in test set-up typed at the prompt. Write such steps into a script file.
+- M0-04 needs the `apple-design-reviewer`, which needs the Playwright MCP server and a Chromium the sandbox cannot download (`docs/decisions/OPEN.md` #12). If neither is available, build and test the components, say plainly that the design review did not run, and leave the M0 acceptance line open.
+- `python3` does not run inside the sandbox (xcrun cache); use `jq`, `awk` and the file tools.
