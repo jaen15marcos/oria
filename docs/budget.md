@@ -10,3 +10,5 @@ Costs marked "est." are the agent's rough estimate, because `/cost` cannot be re
 |---|---|---|---|---|
 | 2026-12-09 | session start | | 0.00 | Owner's figure |
 | 2026-12-09 | M0-01 | 3.00 est. | 3.00 est. | About 2.00 build, 1.00 quality gate (one Opus 5.5 run, 34k tokens) |
+| 2026-12-09 | session start | | 1.31 | Owner's figure; replaces the estimate above (M0-01 really cost 1.31) |
+| 2026-12-09 | M0-02 | 6.00 est. | 7.31 est. | About 3.50 build, 2.50 quality gate (one Opus 5.5 reviewer, five reviews: four FAIL, then PASS; 89k tokens of context by the end). The gate share is high because the coverage script took four fixes |
