@@ -1,0 +1,12 @@
+# Nothing reaches the build unless it is named here, so a stray file (an .env, a key, a
+# database dump) cannot end up in an image layer. scripts/image-lint.sh checks this file.
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!web
+**/node_modules
+**/dist
+**/coverage
+**/target
+**/.env*

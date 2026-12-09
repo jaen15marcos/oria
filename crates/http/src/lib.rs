@@ -14,6 +14,8 @@ use axum::Router;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
+use axum::serve::Listener;
+use tokio::signal::unix::{SignalKind, signal};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -75,11 +77,48 @@ async fn serve(config: &Config) -> Result<(), String> {
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await
         .map_err(|error| format!("cannot listen on {}: {error}", config.bind))?;
+    let stop = stop_signal().map_err(|error| format!("cannot wait for a stop signal: {error}"))?;
     logging::init();
     tracing::info!(bind = %config.bind, "listening");
-    axum::serve(listener, router(&config.static_dir))
+    serve_until(listener, router(&config.static_dir), stop).await
+}
+
+/// A future that resolves when the process is told to stop: SIGTERM (a balancer draining the
+/// instance, `docker stop`) or SIGINT (Ctrl-C). The handlers are installed by this call, not
+/// when the future is first polled, so a signal that arrives early is not lost.
+pub fn stop_signal() -> std::io::Result<impl Future<Output = ()> + Send + 'static> {
+    let mut terminate = signal(SignalKind::terminate())?;
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    Ok(async move {
+        tokio::select! {
+            _ = terminate.recv() => {}
+            _ = interrupt.recv() => {}
+        }
+    })
+}
+
+/// Serves until `stop` resolves, then takes no new connections, lets the requests already
+/// being read or answered finish, and returns (spec 7.10: the balancer drains an instance
+/// before it is replaced).
+async fn serve_until<L>(
+    listener: L,
+    app: Router,
+    stop: impl Future<Output = ()> + Send + 'static,
+) -> Result<(), String>
+where
+    L: Listener,
+    L::Addr: std::fmt::Debug,
+{
+    let stop = async move {
+        stop.await;
+        tracing::info!("stopping: open requests finish, no new ones are taken");
+    };
+    axum::serve(listener, app)
+        .with_graceful_shutdown(stop)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    tracing::info!("stopped");
+    Ok(())
 }
 
 #[cfg(test)]
@@ -133,8 +172,13 @@ mod test_support {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::logging::tests::capture;
     use crate::test_support::{body_text, get, static_dir};
     use axum::http::header;
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
+    use tokio::sync::{mpsc, oneshot};
+    use tokio::time::timeout;
 
     #[tokio::test]
     async fn static_files_are_served_from_the_directory() {
@@ -200,5 +244,140 @@ mod tests {
         };
         let error = serve(&config).await.unwrap_err();
         assert!(error.contains("cannot listen on 192.0.2.1:8080"), "{error}");
+    }
+
+    /// Connections handed over in memory: the tests must not need a port.
+    struct Wires(mpsc::UnboundedReceiver<DuplexStream>);
+
+    impl Listener for Wires {
+        type Io = DuplexStream;
+        type Addr = &'static str;
+
+        async fn accept(&mut self) -> (DuplexStream, &'static str) {
+            match self.0.recv().await {
+                Some(io) => (io, "memory"),
+                None => std::future::pending().await,
+            }
+        }
+
+        fn local_addr(&self) -> std::io::Result<&'static str> {
+            Ok("memory")
+        }
+    }
+
+    /// `serve_until` running on in-memory connections, with the means to stop it.
+    struct Server {
+        wires: mpsc::UnboundedSender<DuplexStream>,
+        stop: oneshot::Sender<()>,
+        done: tokio::task::JoinHandle<Result<(), String>>,
+    }
+
+    impl Server {
+        fn start(name: &str) -> Self {
+            let (wires, listener) = mpsc::unbounded_channel();
+            let (stop, stopped) = oneshot::channel::<()>();
+            let app = router(&static_dir(name));
+            let done = tokio::spawn(serve_until(Wires(listener), app, async {
+                let _ = stopped.await;
+            }));
+            Self { wires, stop, done }
+        }
+
+        fn connect(&self) -> DuplexStream {
+            let (client, server) = tokio::io::duplex(4096);
+            self.wires.send(server).expect("the server is running");
+            client
+        }
+    }
+
+    const WAIT: Duration = Duration::from_secs(5);
+
+    /// Reads until `text` has arrived, and fails if the connection ends or stalls first.
+    async fn read_until(client: &mut DuplexStream, text: &str) -> String {
+        let mut seen = String::new();
+        let mut buffer = [0; 1024];
+        while !seen.contains(text) {
+            let count = timeout(WAIT, client.read(&mut buffer))
+                .await
+                .expect("the server answers in time")
+                .unwrap();
+            assert_ne!(count, 0, "the connection ended after: {seen}");
+            seen.push_str(std::str::from_utf8(&buffer[..count]).unwrap());
+        }
+        seen
+    }
+
+    /// Everything still to come on the connection, up to its end.
+    async fn read_to_end(client: &mut DuplexStream) -> String {
+        let mut rest = String::new();
+        timeout(WAIT, client.read_to_string(&mut rest))
+            .await
+            .expect("the server closes the connection in time")
+            .unwrap();
+        rest
+    }
+
+    #[tokio::test]
+    async fn serve_until_answers_then_stops_and_closes_an_idle_connection() {
+        let (log, _guard) = capture();
+        let server = Server::start("serve-until-idle");
+        let mut client = server.connect();
+        client
+            .write_all(b"GET /healthz HTTP/1.1\r\nhost: test\r\n\r\n")
+            .await
+            .unwrap();
+        let answer = read_until(&mut client, r#"{"status":"ok"}"#).await;
+        assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+
+        // The connection is kept alive and the server keeps running until it is told to stop.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!server.done.is_finished());
+        assert!(!log.text().contains("stop"), "{}", log.text());
+
+        server.stop.send(()).unwrap();
+        let result = timeout(WAIT, server.done)
+            .await
+            .expect("the server returns once it is told to stop");
+        assert_eq!(result.unwrap(), Ok(()));
+        assert_eq!(read_to_end(&mut client).await, "");
+
+        let messages: Vec<String> = log
+            .lines()
+            .iter()
+            .filter_map(|line| line["fields"]["message"].as_str().map(str::to_owned))
+            .collect();
+        assert_eq!(
+            messages,
+            [
+                "request finished",
+                "stopping: open requests finish, no new ones are taken",
+                "stopped"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn serve_until_answers_a_request_that_began_before_the_stop() {
+        let server = Server::start("serve-until-open");
+        let mut client = server.connect();
+        client
+            .write_all(b"GET /healthz HTTP/1.1\r\n")
+            .await
+            .unwrap();
+        // Let the server read those bytes, then tell it to stop, and let it act on that.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        server.stop.send(()).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!server.done.is_finished(), "stopped with a request open");
+
+        client.write_all(b"host: test\r\n\r\n").await.unwrap();
+        let answer = read_to_end(&mut client).await;
+        assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+        assert!(answer.ends_with(r#"{"status":"ok"}"#), "{answer}");
+
+        let result = timeout(WAIT, server.done)
+            .await
+            .expect("the server returns when the open request is answered");
+        assert_eq!(result.unwrap(), Ok(()));
     }
 }

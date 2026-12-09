@@ -22,6 +22,8 @@ need "does not pin the Rust toolchain" '^  RUST_TOOLCHAIN: "[0-9]+\.[0-9]+\.[0-9
 need "does not pin Node" '^  NODE_VERSION: "[0-9]+\.[0-9]+\.[0-9]+"$'
 need "does not install the pinned Node" '^          node-version: \$\{\{ env\.NODE_VERSION \}\}$'
 need "does not install Node with a pinned action" '^        uses: actions/setup-node@[0-9a-f]{40} '
+need "does not build and drive the container image" '^        run: scripts/image-smoke\.sh$'
+need "does not run the image job after the check" '^    needs: check$'
 
 # Read-only token, and nothing wider anywhere in the file.
 if [ "$(grep -A1 '^permissions:$' "$ci" | tail -n 1)" != "  contents: read" ] || grep -Eq 'write-all|: write( |$)' "$ci"; then
