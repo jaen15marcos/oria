@@ -41,6 +41,7 @@ refuses "nobody listens" "nothing answers" "postgres://app:$secret@127.0.0.1:1/a
 
 # The real one, as scripts/check.sh has it. Its absence fails this test: it is never skipped.
 if ! out=$(. scripts/test-db-env.sh && scripts/db-ready.sh 2>&1); then
+  echo "FAIL check-db: scripts/db-ready.sh does not find the test database of this run: $out"
   fail=1
 fi
 
@@ -51,6 +52,19 @@ ready=$(grep -n '^scripts/db-ready\.sh$' scripts/check.sh | head -n 1 | cut -d: 
 env_line=$(grep -n '^\. scripts/test-db-env\.sh$' scripts/check.sh | head -n 1 | cut -d: -f1)
 if [ -z "$ready" ] || [ -z "$env_line" ] || [ "$ready" -ne $((first_line + 1)) ] || [ "$env_line" -ge "$first_line" ]; then
   echo "FAIL check-db: scripts/check.sh does not source scripts/test-db-env.sh and then run scripts/db-ready.sh as its first step"
+  fail=1
+fi
+
+# Tools off the path: scripts/check.sh sources .tools/env.sh only where the machine has one,
+# before the first step. CI has none and must not need it.
+tools=$(grep -n -A2 '^if \[ -f \.tools/env\.sh \]; then$' scripts/check.sh | tr '\n' ' ')
+tools_line=${tools%%:*}
+case "$tools" in
+  *'-  . .tools/env.sh '*'-fi '*) ;;
+  *) tools_line="" ;;
+esac
+if [ -z "$tools_line" ] || [ "$tools_line" -ge "$first_line" ] || [ "$(grep -c '\.tools' scripts/check.sh)" -ne 3 ]; then
+  echo "FAIL check-db: scripts/check.sh does not source .tools/env.sh, and only if it exists, before its first step"
   fail=1
 fi
 

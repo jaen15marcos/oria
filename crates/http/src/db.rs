@@ -282,13 +282,11 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn migrations_that_cannot_run_are_an_error() {
-        let db = TestDb::empty().await;
-        db.pool.close().await;
-        let error = migrate(&db.pool).await.unwrap_err();
+        // A closed pool refuses at once, and no schema is made for it.
+        let closed = pool(&SecretString::from("postgres://nobody@127.0.0.1:1/none")).unwrap();
+        closed.close().await;
+        let error = migrate(&closed).await.unwrap_err();
         assert!(error.starts_with("the migrations did not run"), "{error}");
-
-        let db = TestDb::empty().await;
-        db.drop_schema().await;
     }
 
     #[test]
