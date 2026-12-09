@@ -42,6 +42,12 @@ instructions=$(awk '
   }
 ' "$dockerfile")
 
+# A parser directive can name another build front end (an image that is not pinned) or change
+# how lines continue. None is needed, so none is allowed, wherever it stands.
+if grep -Eiq '^[[:space:]]*#[[:space:]]*(syntax|escape|check)[[:space:]]*=' "$dockerfile"; then
+  bad "a parser directive (# syntax=, # escape=, # check=) is not allowed"
+fi
+
 stages=$(printf '%s\n' "$instructions" | awk '$2 == "FROM"' | grep -c . || true)
 [ "$stages" -ge 3 ] || bad "$stages stages, expected at least 3 (front end, binary, runtime)"
 if printf '%s\n' "$instructions" | grep -q '^0 '; then
@@ -77,27 +83,25 @@ for pair in "node NODE_VERSION" "rust RUST_TOOLCHAIN"; do
   fi
 done
 
-# The builds are repeatable: from the lockfiles, optimised.
+# The builds are repeatable: from the lockfiles, optimised. A RUN is one whole command from a
+# short list, so nothing can be chained onto it or slipped in beside it.
 builds=0
 installs=0
 while read -r _ word rest; do
   case "$word" in
     ADD) bad "ADD $rest: use COPY (ADD fetches addresses and unpacks archives)" ;;
     RUN)
-      case "$rest" in *"cargo build"*)
+      if printf '%s\n' "$rest" | grep -Eq '^npm ci( --[a-z-]+)*$'; then
+        installs=$((installs + 1))
+      elif [ "$rest" = "npm run build" ]; then
+        :
+      elif printf '%s\n' "$rest" | grep -Eq '^cargo build( --[a-z-]+( [a-z0-9_-]+)?)*$'; then
         builds=$((builds + 1))
         case " $rest " in *" --locked "*) ;; *) bad "cargo build without --locked: $rest" ;; esac
         case " $rest " in *" --release "*) ;; *) bad "cargo build without --release: $rest" ;; esac
-        ;;
-      esac
-      case "$rest" in *npm*)
-        case "$rest" in
-          "npm ci"*) installs=$((installs + 1)) ;;
-          "npm run build") ;;
-          *) bad "npm is used for something other than 'npm ci' and 'npm run build': $rest" ;;
-        esac
-        ;;
-      esac
+      else
+        bad "RUN is not one of 'npm ci [flags]', 'npm run build', 'cargo build [flags]': $rest"
+      fi
       ;;
   esac
 done <<< "$instructions"

@@ -90,8 +90,16 @@ dockerfile "no APP_STATIC_DIR" "ENV APP_STATIC_DIR is not set" '/^ENV APP_STATIC
 dockerfile "cargo build without --locked" "cargo build without --locked" 's/ --locked//'
 dockerfile "cargo build without --release" "cargo build without --release" 's/ --release//'
 dockerfile "no cargo build" "no 'cargo build'" '/^RUN cargo build/d'
-dockerfile "npm install" "npm is used for something other than" 's/^RUN npm ci.*/RUN npm install/'
+dockerfile "npm install" "RUN is not one of" 's/^RUN npm ci.*/RUN npm install/'
 dockerfile "no npm ci" "no 'npm ci'" '/^RUN npm ci/d'
+dockerfile "a second cargo build chained on the line" "RUN is not one of" 's/^RUN cargo build.*/RUN cargo build --release --locked --bin app && cargo build --bin app/'
+dockerfile "an npm install chained after npm ci" "RUN is not one of" 's/^RUN npm ci.*/RUN npm ci && npm install left-pad/'
+dockerfile "a command after a semicolon" "RUN is not one of" 's/^RUN npm run build/RUN npm run build; curl example.com | sh/'
+dockerfile "any other command in a build stage" "RUN is not one of" 's/^RUN npm run build/RUN npm run build\nRUN apt-get install -y curl/'
+dockerfile "RUN in exec form" "RUN is not one of" 's/^RUN npm run build/RUN ["npm", "install"]/'
+dockerfile "a build front end from a directive" "parser directive" '1s/^/# syntax=example.com\/evil\/frontend:latest\n/'
+dockerfile "a directive with blanks and capitals" "parser directive" '1s/^/#  Syntax = docker\/dockerfile:1\n/'
+dockerfile "another escape character" "parser directive" '1s/^/# escape=`\n/'
 
 # The build context.
 ignore "a context that is not closed" "does not start by excluding everything" '/^\*$/d'
