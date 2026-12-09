@@ -131,6 +131,8 @@
   --tab-bar: 56px;
   --viewport-height: 100vh;
   --sheet-max-height: 90vh;
+  /* 1 from tablet width: a sheet is then a form sheet in the middle and fades in. */
+  --sheet-form: 0;
   --picker-rows: 5.5;
 
   /* Materials and motion. */
@@ -153,6 +155,7 @@
 @media (min-width: 834px) {
   :root {
     --gutter: 24px;
+    --sheet-form: 1;
   }
 }
 

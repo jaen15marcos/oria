@@ -16,6 +16,20 @@ export type SheetProps = {
  * Radix Dialog gives the focus trap, Escape, the return of focus to the opener and the
  * dialog semantics. Not for routine choices (spec 10.4).
  */
+const rootToken = (name: string) =>
+  getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/**
+ * Where an overlay comes from and leaves to. On a phone it rises from the bottom edge. From
+ * tablet width a sheet stands in the middle of the screen (Sheet.css), so it fades in place.
+ */
+function away(kind: "sheet" | "cover") {
+  if (kind === "sheet" && rootToken("--sheet-form") === "1") {
+    return { opacity: 0, scale: Number(rootToken("--scale-enter")) || 1, y: 0 };
+  }
+  return { opacity: 1, scale: 1, y: "100%" };
+}
+
 function Overlay({
   kind,
   open,
@@ -55,9 +69,9 @@ function Overlay({
             >
               <motion.div
                 className={`sheet sheet-${kind}`}
-                initial={{ y: "100%" }}
-                animate={{ y: 0 }}
-                exit={{ y: "100%" }}
+                initial={away(kind)}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={away(kind)}
                 transition={spring}
               >
                 {kind === "sheet" && (

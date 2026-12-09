@@ -192,6 +192,7 @@ describe("one set of colours, two themes", () => {
     expect([...declarations(afterRoot).keys()].sort()).toEqual([
       "font-question",
       "gutter",
+      "sheet-form",
     ]);
     expect(afterRoot).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|light-dark\(/i);
   });

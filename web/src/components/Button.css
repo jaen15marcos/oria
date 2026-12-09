@@ -27,7 +27,8 @@
 }
 
 .button-plain {
-  padding-inline: 0;
+  padding-inline: var(--space-8);
+  margin-inline: calc(-1 * var(--space-8));
 }
 
 .button-destructive {

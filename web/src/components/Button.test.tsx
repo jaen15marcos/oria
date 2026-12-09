@@ -38,7 +38,11 @@ it("fills the primary and outlines the secondary in its own text colour", () => 
 });
 
 it("sets a plain button's words on the edge of what is around them", () => {
-  expect(rule(".button-plain")).toEqual(["padding-inline: 0;"]);
+  // The padding stays, so the focus ring clears the letters; the margin takes it back.
+  expect(rule(".button-plain")).toEqual([
+    "padding-inline: var(--space-8);",
+    "margin-inline: calc(-1 * var(--space-8));",
+  ]);
 });
 
 it("changes colour under a pointer only where the device hovers", () => {

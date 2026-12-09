@@ -83,3 +83,33 @@ it("the sheet closes on the dimmed area and has a grabber; the cover has neither
   expect(document.querySelector(".sheet-grabber")).toBeNull();
   expect(document.querySelector(".sheet-scrim")).toBeNull();
 });
+
+it("rises from the bottom on a phone; from tablet width a sheet fades in place, a cover still rises", () => {
+  const root = document.documentElement;
+  const entering = () => {
+    open();
+    const style = screen.getByRole("dialog").style;
+    return { opacity: style.opacity, transform: style.transform };
+  };
+  const { unmount } = render(<Opener Kind={Sheet} />);
+  expect(entering()).toEqual({
+    opacity: "1",
+    transform: "translateY(100%)",
+  });
+  unmount();
+
+  root.style.setProperty("--sheet-form", "1");
+  root.style.setProperty("--scale-enter", "0.96");
+  try {
+    const wide = render(<Opener Kind={Sheet} />);
+    const faded = entering();
+    expect(Number(faded.opacity)).toBeLessThan(0.1);
+    expect(faded.transform).toBe("scale(0.96)");
+    wide.unmount();
+    render(<Opener Kind={FullScreenCover} />);
+    expect(entering().transform).toBe("translateY(100%)");
+  } finally {
+    root.style.removeProperty("--sheet-form");
+    root.style.removeProperty("--scale-enter");
+  }
+});
