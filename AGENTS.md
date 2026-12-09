@@ -34,11 +34,13 @@ Only `apply` changes an application's state, and only after the validator return
 
 | Command | Use |
 |---|---|
-| `scripts/check.sh` | Every check: format, lint, crate boundaries, script tests, tests with coverage, changed-line coverage (80%), audits. Hooks and CI call only this. Run it before review |
+| `scripts/check.sh` | Every check: format, lint, crate boundaries, script tests, tests with coverage, changed-line coverage (80%), audits. Hooks and CI call only this. Needs the PostgreSQL below. Run it before review |
+| `scripts/dev-env.sh`, then `docker compose up --detach --wait` | The PostgreSQL 18 of `compose.yaml` for the tests and local work, on localhost port 5432. The first writes the git-ignored `.env` once (random password, `DATABASE_URL`, `APP_TEST_DATABASE_URL`) |
+| `cargo run --bin app -- migrate` | Apply the migrations in `crates/http/migrations` to `APP_DATABASE_URL`. `web` never migrates |
 | `cargo build --workspace --locked` | Build |
 | `cargo test --workspace --locked` | Tests only |
 | `scripts/tests/<name>.sh` | One acceptance test for the repository tooling |
-| `scripts/image-smoke.sh` | Build the container image and drive it. Needs a Docker daemon and port 8080, so it is a CI job, not part of `scripts/check.sh` |
+| `scripts/image-smoke.sh` | Build the container image, migrate the development database with it and drive it. Needs a Docker daemon and port 8080, so it is a CI job, not part of `scripts/check.sh` |
 | `scripts/install-agent-setup.sh --check` | Is the agent set-up in `.claude/` and `.mcp.json` the one built in `skills/` and `agent-setup/`? Only the owner installs it |
 
 Inside the agent sandbox `scripts/check.sh` needs the environment written in `docs/STATUS.md`.

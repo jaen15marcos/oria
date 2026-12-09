@@ -78,7 +78,7 @@ mod tests {
     use axum::Router;
 
     fn app() -> Router {
-        crate::router(&static_dir("request"))
+        crate::router(&static_dir("request"), crate::test_support::no_database())
     }
 
     fn id_of(response: &Response) -> Uuid {
