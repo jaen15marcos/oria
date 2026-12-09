@@ -8,7 +8,8 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/coverage.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 fail=0
 
-repo="$tmp/repo"
+# The checkout path contains a backslash and a space on purpose.
+repo="$tmp/re\\po dir"
 mkdir -p "$repo/src"
 cd "$repo"
 git init -q -b main

@@ -44,15 +44,16 @@ if ! lcov=$("$@"); then
   exit 1
 fi
 
-# "<path>\t<line>" for every added or changed line of every file the report names.
+# "<file as the report names it>\t<line>" for every added or changed line of every file in the report.
+# Values reach awk through the environment: awk rewrites backslashes in -v assignments.
 old=$(mktemp "${TMPDIR:-/tmp}/coverage-base.XXXXXX")
 trap 'rm -f "$old"' EXIT
 tab=$(printf '\t')
 changed=""
 files=0
-while IFS= read -r path; do
-  case "$path" in
-    "$root"/*) path=${path#"$root"/} ;;
+while IFS= read -r file; do
+  case "$file" in
+    "$root"/*) path=${file#"$root"/} ;;
     *) continue ;; # outside the repository: not ours to measure
   esac
   files=$((files + 1))
@@ -71,7 +72,7 @@ while IFS= read -r path; do
       echo "FAIL coverage: cannot compare $path with $base"
       exit 1
     fi
-    lines=$(printf '%s\n' "$hunks" | P=$path awk '
+    lines=$(printf '%s\n' "$hunks" | P=$file awk '
       /^[0-9,]+[ac][0-9,]+$/ {
         sub(/^[0-9,]+[ac]/, "")
         split($0, span, ",")
@@ -79,7 +80,7 @@ while IFS= read -r path; do
         for (n = span[1]; n <= last; n++) print ENVIRON["P"] "\t" n
       }')
   else
-    lines=$(P=$path awk '{ print ENVIRON["P"] "\t" NR }' "$path")
+    lines=$(P=$file awk '{ print ENVIRON["P"] "\t" NR }' "$path")
   fi
   [ -z "$lines" ] || changed+="$lines"$'\n'
 done < <(printf '%s\n' "$lcov" | sed -n 's/^SF://p')
@@ -89,9 +90,9 @@ if [ "$files" -eq 0 ]; then
   exit 1
 fi
 
-awk -F '\t' -v root="$root/" -v minimum="$minimum" -v base="$base" '
+BASE=$base awk -F '\t' -v minimum="$minimum" '
   NR == FNR { changed[$1 ":" $2] = 1; next }
-  /^SF:/ { file = substr($0, 4); if (index(file, root) == 1) file = substr(file, length(root) + 1); next }
+  /^SF:/ { file = substr($0, 4); next }
   /^DA:/ {
     split(substr($0, 4), da, ",")
     key = file ":" da[1]
@@ -100,7 +101,7 @@ awk -F '\t' -v root="$root/" -v minimum="$minimum" -v base="$base" '
     if (da[2] > 0) covered++; else missed[++misses] = key
   }
   END {
-    if (total == 0) { print "ok coverage: no changed executable lines since " base; exit 0 }
+    if (total == 0) { print "ok coverage: no changed executable lines since " ENVIRON["BASE"]; exit 0 }
     summary = sprintf("%d of %d changed executable lines covered (%d%%, minimum %d%%)", covered, total, covered * 100 / total, minimum)
     if (covered * 100 >= minimum * total) { print "ok coverage: " summary; exit 0 }
     print "FAIL coverage: " summary
