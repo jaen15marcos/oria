@@ -92,6 +92,23 @@ git add -f . && git commit -q -m change
 # The report file does not exist: passing proves the report command is not run when nothing changed.
 expect pass "nothing changed" "no changed lines" "$tmp/absent.info" HEAD
 
+# The front end (M0-04): with COVERAGE_SUFFIXES the same check measures TypeScript files.
+mkdir -p web/src web/node_modules/dep
+printf 'export const a = 1;\nexport const b = 2;\n' > web/src/view.tsx
+printf 'export {};\n' > web/node_modules/dep/index.ts
+{ echo "SF:$root/web/src/view.tsx"; echo "DA:1,1"; echo "DA:2,0"; echo "end_of_record"; } > "$tmp/tsx-low.info"
+{ echo "SF:$root/web/src/view.tsx"; echo "DA:1,1"; echo "DA:2,1"; echo "end_of_record"; } > "$tmp/tsx-full.info"
+# Without the setting only Rust counts, and no Rust file changed: the report is not asked for.
+expect pass "a changed tsx file is not the Rust run's business" "no changed lines" "$tmp/absent.info" HEAD
+COVERAGE_SUFFIXES="ts tsx" expect fail "untested tsx line" "web/src/view.tsx:2" "$tmp/tsx-low.info" HEAD
+COVERAGE_SUFFIXES="ts tsx" expect pass "tested tsx lines" "2 of 2" "$tmp/tsx-full.info" HEAD
+COVERAGE_SUFFIXES="ts tsx" expect fail "a changed tsx file needs a report" "no coverage report" "$tmp/absent.info" HEAD
+COVERAGE_SUFFIXES="ts *" expect fail "suffixes are not patterns" "COVERAGE_SUFFIXES" "$tmp/tsx-full.info" HEAD
+# Installed packages are not our source: with only those on disk, nothing changed.
+rm web/src/view.tsx
+COVERAGE_SUFFIXES="ts tsx" expect pass "node_modules is skipped" "no changed lines" "$tmp/absent.info" HEAD
+rm -r web
+
 # Two uncovered changed lines far apart, every line between them covered and unchanged:
 # the unchanged lines must not be counted, whatever hunk-merging the developer has configured.
 sed -i.bak -e '1s/.*/changed first/' -e '12s/.*/changed last/' "src/my lib.rs" && rm "src/my lib.rs.bak"
@@ -106,5 +123,5 @@ printf '// \0\n' >> "src/my lib.rs"
 } > "$tmp/apart.info"
 expect fail "unchanged lines between hunks are not counted" "0 of 2" "$tmp/apart.info" HEAD
 
-[ "$fail" -eq 0 ] && echo "ok coverage: 80% floor on changed lines, untracked files counted, fails closed"
+[ "$fail" -eq 0 ] && echo "ok coverage: 80% floor on changed lines, Rust and TypeScript, untracked files counted, fails closed"
 exit "$fail"

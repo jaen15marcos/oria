@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The single entry point for every check. Hooks and CI call only this.
-# Needs: cargo with rustfmt, clippy and llvm-tools; cargo-llvm-cov, cargo-audit, cargo-deny; jq; git.
+# Needs: cargo with rustfmt, clippy and llvm-tools; cargo-llvm-cov, cargo-audit, cargo-deny; jq; git;
+# node and npm for web/.
 # COVERAGE_BASE (default origin/main) is the ref that changed-line coverage is measured against.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -24,6 +25,7 @@ scripts/tests/deny.sh
 scripts/tests/ci.sh
 scripts/tests/hooks.sh
 scripts/tests/agent-setup.sh
+scripts/tests/web.sh
 
 step "tests with coverage"
 cargo llvm-cov --workspace --locked --no-report
@@ -38,11 +40,33 @@ step "dependency audits (spec 8)"
 cargo audit --deny warnings
 cargo deny --locked check
 
-# The TypeScript checks (format, lint, type-check, tests, npm audit) arrive with the front end.
-# Fail closed so the front end cannot land without them.
-if [ -e web/package.json ]; then
-  echo "FAIL web/ exists but scripts/check.sh has no TypeScript checks yet; add them in the same change"
-  exit 1
+step "web: install from the lockfile"
+# npm ci is slow, so it runs only when the lockfile is not the one node_modules was installed from.
+if ! cmp -s web/package-lock.json web/node_modules/.installed-lock; then
+  (cd web && npm ci --no-fund --no-audit)
+  cp web/package-lock.json web/node_modules/.installed-lock
 fi
+
+step "web: format"
+(cd web && npm run --silent format)
+
+step "web: lint"
+(cd web && npm run --silent lint)
+
+step "web: type-check"
+(cd web && npm run --silent typecheck)
+
+step "web: tests with coverage"
+(cd web && npm run --silent test)
+
+step "web: coverage on changed lines (spec 7.11)"
+COVERAGE_SUFFIXES="ts tsx" scripts/coverage-changed.sh "${COVERAGE_BASE:-origin/main}" scripts/lcov-absolute.sh web
+
+step "web: build within the size budget (spec 7.9)"
+(cd web && npm run --silent build)
+scripts/web-size.sh web/dist
+
+step "web: dependency audit (spec 8)"
+(cd web && npm audit)
 
 printf '\ncheck.sh: all checks passed\n'
