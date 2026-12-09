@@ -17,9 +17,16 @@ where
         .finish()
 }
 
-/// Sends the process's logs to standard output. Does nothing if a logger is already set.
+/// Sends the process's logs to standard output and replaces Rust's panic report, which
+/// writes the panic message to standard error as plain text. A panic message can quote the
+/// data being handled, so a panic is logged as one line with its place in the code only.
+/// Does not replace a logger that is already set.
 pub fn init() {
     let _ = tracing::subscriber::set_global_default(subscriber(std::io::stdout));
+    std::panic::set_hook(Box::new(|panic| {
+        let location = panic.location().map(ToString::to_string);
+        tracing::error!(location, "panic");
+    }));
 }
 
 #[cfg(test)]

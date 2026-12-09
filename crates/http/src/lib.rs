@@ -51,7 +51,8 @@ fn with_middleware(router: Router) -> Router {
         .layer(axum::middleware::from_fn(request::handle))
 }
 
-/// The panic message is not logged here: it can quote the data the handler was working on.
+/// The panic message is not logged, here or by the panic hook (`logging::init`): it can quote
+/// the data the handler was working on. This line ties the panic to its request.
 fn panicked(_: Box<dyn Any + Send + 'static>) -> Response {
     tracing::error!("a request handler panicked");
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
