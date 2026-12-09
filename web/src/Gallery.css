@@ -1,0 +1,32 @@
+.gallery {
+  display: grid;
+  gap: var(--space-32);
+  padding: var(--space-16) var(--gutter) 0;
+}
+
+.gallery-example {
+  display: grid;
+  gap: var(--space-12);
+  /* An anchor link must not land under the navigation bar. */
+  scroll-margin-top: calc(var(--bar) + var(--space-16));
+}
+
+.gallery-name {
+  font: var(--font-headline);
+}
+
+.gallery-note {
+  color: var(--color-secondary-text);
+}
+
+.gallery-stack {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.gallery-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-24);
+}

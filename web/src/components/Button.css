@@ -1,0 +1,43 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: var(--space-8) var(--space-16);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-tint-text);
+  font: var(--font-body);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.button-primary {
+  background: var(--color-tint-fill);
+  color: var(--color-on-tint);
+  font: var(--font-headline);
+}
+
+.button-secondary {
+  background: var(--color-tint-wash);
+}
+
+.button-destructive {
+  color: var(--color-destructive-text);
+}
+
+.button-secondary.button-destructive {
+  background: var(--color-fill);
+}
+
+.button:active {
+  opacity: var(--dim-pressed);
+}
+
+.button:disabled {
+  opacity: var(--dim-disabled);
+  cursor: default;
+}

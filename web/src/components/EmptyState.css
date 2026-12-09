@@ -1,0 +1,22 @@
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-8);
+  padding: var(--space-48) var(--space-24);
+  text-align: center;
+}
+
+.empty-icon {
+  display: grid;
+  color: var(--color-secondary-text);
+}
+
+.empty-title {
+  font: var(--font-headline);
+}
+
+.empty-help {
+  margin-bottom: var(--space-16);
+  font: var(--font-body);
+  color: var(--color-secondary-text);
+}

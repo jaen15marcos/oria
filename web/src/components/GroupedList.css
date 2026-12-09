@@ -1,0 +1,62 @@
+.grouped {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.grouped-header {
+  padding: 0 var(--space-16);
+  font: var(--font-footnote);
+  color: var(--color-secondary-text);
+  text-transform: uppercase;
+}
+
+.grouped-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--color-secondary-grouped-background);
+  overflow: hidden;
+}
+
+.grouped-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: var(--target);
+  padding: var(--space-8) var(--space-16);
+  border: 0;
+  background: none;
+  font: var(--font-body);
+  color: var(--color-label);
+  text-align: start;
+  text-decoration: none;
+}
+
+a.grouped-row,
+button.grouped-row {
+  cursor: pointer;
+  /* Keep the focus ring inside the card, which clips its corners. */
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+a.grouped-row:active,
+button.grouped-row:active {
+  background: var(--color-fill);
+}
+
+/* Hairline separators, inset to the text. */
+.grouped-list > li + li {
+  background: linear-gradient(var(--color-separator), var(--color-separator))
+    no-repeat var(--space-16) 0 / 100% var(--hairline);
+}
+
+.grouped-title {
+  flex: 1;
+}
+
+.grouped-detail,
+.grouped-chevron {
+  color: var(--color-secondary-text);
+}

@@ -1,0 +1,56 @@
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: var(--bar);
+  padding: 0 var(--gutter);
+  padding-top: env(safe-area-inset-top);
+  transition:
+    background-color var(--duration),
+    box-shadow var(--duration);
+}
+
+.navbar[data-collapsed="true"] {
+  background: var(--color-bar);
+  -webkit-backdrop-filter: var(--blur-bar);
+  backdrop-filter: var(--blur-bar);
+  box-shadow: 0 var(--hairline) 0 var(--color-separator);
+}
+
+@supports not ((backdrop-filter: none) or (-webkit-backdrop-filter: none)) {
+  .navbar[data-collapsed="true"] {
+    background: var(--color-bar-solid);
+  }
+}
+
+.navbar-title {
+  grid-column: 2;
+  font: var(--font-headline);
+  opacity: 0;
+  transition: opacity var(--duration);
+}
+
+.navbar[data-collapsed="true"] .navbar-title {
+  opacity: 1;
+}
+
+.navbar-action {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.navbar-large-title {
+  padding: 0 var(--gutter) var(--space-8);
+  font: var(--font-large-title);
+  font-weight: var(--weight-emphasis);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navbar,
+  .navbar-title {
+    transition: none;
+  }
+}

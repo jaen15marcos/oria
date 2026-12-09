@@ -1,0 +1,36 @@
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-fill);
+}
+
+.segmented-option {
+  position: relative;
+  min-height: calc(var(--target) - 2 * var(--space-4));
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-thumb);
+  background: none;
+  font: var(--font-subheadline);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.segmented-option[aria-checked="true"] {
+  font-weight: var(--weight-emphasis);
+}
+
+.segmented-thumb {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-thumb);
+  background: var(--color-thumb);
+  box-shadow: var(--shadow-thumb);
+}
+
+.segmented-label {
+  position: relative;
+}

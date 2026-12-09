@@ -1,0 +1,95 @@
+import { motion } from "motion/react";
+import { useId } from "react";
+import { useSpring } from "../motion";
+import { Button } from "./Button";
+import "./QuestionCard.css";
+
+export type QuestionOption<T extends string> = { value: T; label: string };
+
+export type QuestionCardProps<T extends string> = {
+  step: number;
+  total?: number;
+  question: string;
+  options: QuestionOption<T>[];
+  value: T | null;
+  onChange: (value: T) => void;
+  onContinue: () => void;
+  continueLabel?: string;
+  /** Only the completion screen sets this; it is the one place the bar is full. */
+  complete?: boolean;
+};
+
+const START = 15;
+
+/**
+ * The progress rule of spec 3.3: the bar starts at 15% (the account exists), is never empty,
+ * rises with every step and is full only at completion.
+ */
+export function questionProgress(
+  step: number,
+  total: number,
+  complete: boolean,
+): number {
+  if (complete) return 100;
+  const done = Math.min(Math.max(step, 1), total) - 1;
+  return START + ((100 - START) * done) / total;
+}
+
+export function QuestionCard<T extends string>({
+  step,
+  total = 10,
+  question,
+  options,
+  value,
+  onChange,
+  onContinue,
+  continueLabel = "Continue",
+  complete = false,
+}: QuestionCardProps<T>) {
+  const id = useId();
+  const transition = useSpring();
+  const progress = questionProgress(step, total, complete);
+  const position = `Step ${step} of ${total}`;
+
+  return (
+    <section className="question" aria-labelledby={id}>
+      <title>{position}</title>
+      <div
+        className="question-bar"
+        role="progressbar"
+        aria-label="Progress"
+        aria-valuenow={Math.round(progress)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <motion.div
+          className="question-bar-value"
+          initial={false}
+          animate={{ width: `${progress}%` }}
+          transition={transition}
+        />
+      </div>
+      <h2 className="question-heading" id={id}>
+        <span className="question-step">{position}</span>
+        <span className="question-text">{question}</span>
+      </h2>
+      <div className="question-options" role="radiogroup" aria-labelledby={id}>
+        {options.map((option) => (
+          <label key={option.value} className="question-option">
+            <input
+              type="radio"
+              name={id}
+              value={option.value}
+              checked={option.value === value}
+              onChange={() => onChange(option.value)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+      <Button variant="primary" disabled={value === null} onClick={onContinue}>
+        {continueLabel}
+      </Button>
+    </section>
+  );
+}

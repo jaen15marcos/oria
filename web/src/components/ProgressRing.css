@@ -1,0 +1,33 @@
+.ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--ring);
+  height: var(--ring);
+}
+
+.ring svg {
+  position: absolute;
+  inset: 0;
+  /* Fill clockwise from the top. */
+  transform: rotate(-90deg);
+}
+
+.ring circle {
+  fill: none;
+  stroke-width: var(--ring-stroke);
+  stroke-linecap: round;
+}
+
+.ring-track {
+  stroke: var(--color-fill);
+}
+
+.ring-value {
+  stroke: var(--color-tint);
+}
+
+.ring-text {
+  font: var(--font-title-2);
+  font-variant-numeric: tabular-nums;
+}
