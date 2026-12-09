@@ -1,58 +1,99 @@
 /*
- * Design tokens (spec 10.2). Every colour, type, space, radius, shadow and duration value
- * of the front end lives in this file and nowhere else; src/tokens.test.ts enforces it.
- * The one value CSS cannot read from here is the 834px breakpoint of an @media rule.
+ * Design tokens (spec 10.2, as changed by docs/OWNER_DESIGN_NOTES.md). Every colour, type,
+ * space, radius, shadow and duration value of the front end lives in this file and nowhere
+ * else; src/tokens.test.ts enforces it. The one value CSS cannot read from here is the
+ * 834px breakpoint of an @media rule.
+ *
+ * A colour is written once, as light-dark(<light>, <dark>). The page follows the system
+ * unless data-theme on the root element forces one of the two.
  */
 :root {
   color-scheme: light dark;
 
-  /* Colour: the table of spec 10.2, light values. */
-  --color-tint: #007aff;
-  --color-label: #000000;
-  --color-secondary-label: rgba(60, 60, 67, 0.6);
-  --color-tertiary-label: rgba(60, 60, 67, 0.3);
-  --color-background: #ffffff;
-  --color-grouped-background: #f2f2f7;
-  --color-secondary-grouped-background: #ffffff;
-  --color-separator: rgba(60, 60, 67, 0.29);
-  --color-success: #34c759;
-  --color-warning: #ff9500;
-  --color-destructive: #ff3b30;
+  /* Colour: the owner's notes for tint, label and the backgrounds; spec 10.2 for the rest. */
+  --color-tint: #0071e3;
+  --color-label: light-dark(#1d1d1f, #f5f5f7);
+  --color-secondary-label: light-dark(
+    rgba(60, 60, 67, 0.6),
+    rgba(235, 235, 245, 0.6)
+  );
+  --color-tertiary-label: light-dark(
+    rgba(60, 60, 67, 0.3),
+    rgba(235, 235, 245, 0.3)
+  );
+  --color-background: light-dark(#ffffff, #000000);
+  --color-grouped-background: light-dark(#f5f5f7, #000000);
+  --color-secondary-grouped-background: light-dark(#ffffff, #1d1d1f);
+  --color-separator: light-dark(rgba(60, 60, 67, 0.29), rgba(84, 84, 88, 0.6));
+  --color-success: light-dark(#34c759, #30d158);
+  --color-warning: light-dark(#ff9500, #ff9f0a);
+  --color-destructive: light-dark(#ff3b30, #ff453a);
 
   /*
-   * Text variants. The table values above do not reach WCAG AA (4.5 to 1) as text, which
-   * spec 10.5 requires, so text uses these darker values of the same hues. The table values
-   * stay for marks that are not text: the focus ring, progress, the current tab's icon.
+   * The one signal colour in its roles: the fill of a button (with its hover and pressed
+   * values), and links and outlined buttons. Secondary and destructive text are darker or
+   * lighter than the table values above, which do not reach WCAG AA (4.5 to 1) as text;
+   * the table values stay for marks that are not text.
    */
-  --color-tint-text: #005fbf;
-  --color-tint-fill: #005fbf;
+  --color-tint-fill: #0071e3;
+  --color-tint-fill-hover: #0076df;
+  --color-tint-fill-pressed: #006edb;
   --color-on-tint: #ffffff;
-  --color-tint-wash: rgba(0, 122, 255, 0.12);
-  --color-secondary-text: rgba(60, 60, 67, 0.75);
-  --color-destructive-text: #c9000f;
+  --color-tint-text: light-dark(#0066cc, #2997ff);
+  --color-tint-wash: light-dark(
+    rgba(0, 113, 227, 0.08),
+    rgba(0, 113, 227, 0.16)
+  );
+  --color-secondary-text: light-dark(
+    rgba(60, 60, 67, 0.75),
+    rgba(235, 235, 245, 0.6)
+  );
+  --color-destructive-text: light-dark(#c9000f, #ff8580);
 
-  /* Surfaces. */
-  --color-fill: rgba(120, 120, 128, 0.16);
-  --color-thumb: #ffffff;
-  --color-bar: rgba(249, 249, 249, 0.8);
-  --color-bar-solid: #f9f9f9;
-  --color-scrim: rgba(0, 0, 0, 0.4);
-  --shadow-overlay: 0 8px 32px rgba(0, 0, 0, 0.12);
-  --shadow-thumb: 0 1px 4px rgba(0, 0, 0, 0.12);
+  /* Surfaces. Shadows are for the overlay plane only: content has none. */
+  --color-fill: light-dark(
+    rgba(120, 120, 128, 0.16),
+    rgba(120, 120, 128, 0.32)
+  );
+  --color-thumb: light-dark(#ffffff, #636366);
+  --color-bar: light-dark(rgba(249, 249, 249, 0.8), rgba(29, 29, 31, 0.8));
+  --color-bar-solid: light-dark(#f9f9f9, #1d1d1f);
+  --color-scrim: light-dark(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.6));
+  --shadow-overlay: 0 8px 32px
+    light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.4));
+  --shadow-thumb: 0 1px 4px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.4));
 
-  /* Type: size / line height in rem (px divided by 16), so text scales with the user's setting. */
+  /*
+   * Type: size / line height in rem (px divided by 16), so text scales with the user's
+   * setting. Each style has a tracking token, set beside the font wherever it is used.
+   * The owner's notes give tracking for 17 and 12; the other sizes keep the font's own.
+   */
   --font-stack:
     -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
   --font-large-title: 400 2.125rem/2.5625rem var(--font-stack);
+  --font-question: 600 2rem/2.25rem var(--font-stack);
   --font-title-1: 400 1.75rem/2.125rem var(--font-stack);
   --font-title-2: 400 1.375rem/1.75rem var(--font-stack);
   --font-title-3: 400 1.25rem/1.5625rem var(--font-stack);
-  --font-headline: 600 1.0625rem/1.375rem var(--font-stack);
-  --font-body: 400 1.0625rem/1.375rem var(--font-stack);
+  --font-headline: 600 1.0625rem/1.5625rem var(--font-stack);
+  --font-body: 400 1.0625rem/1.5625rem var(--font-stack);
+  --font-button: 400 1.0625rem/1.25rem var(--font-stack);
   --font-callout: 400 1rem/1.3125rem var(--font-stack);
   --font-subheadline: 400 0.9375rem/1.25rem var(--font-stack);
   --font-footnote: 400 0.8125rem/1.125rem var(--font-stack);
   --font-caption: 400 0.75rem/1rem var(--font-stack);
+  --tracking-large-title: normal;
+  --tracking-question: normal;
+  --tracking-title-1: normal;
+  --tracking-title-2: normal;
+  --tracking-title-3: normal;
+  --tracking-headline: -0.022em;
+  --tracking-body: -0.022em;
+  --tracking-button: -0.022em;
+  --tracking-callout: normal;
+  --tracking-subheadline: normal;
+  --tracking-footnote: normal;
+  --tracking-caption: -0.01em;
   --weight-emphasis: 600;
 
   /* Space: the 8-point grid, with 4 for fine adjustment. */
@@ -65,15 +106,18 @@
   --space-48: 48px;
   --gutter: 16px;
 
-  /* Shape and size. */
+  /* Shape and size. A button is a pill, 44 tall with its border. */
   --target: 44px;
   --radius-card: 16px;
   --radius-control: 10px;
   --radius-thumb: 8px;
-  --radius-pill: 999px;
+  --radius-pill: 980px;
+  --button-pad-y: 11px;
+  --button-pad-x: 21px;
   --hairline: 0.5px;
   --pixel: 1px;
-  --focus-ring: 3px;
+  --focus-ring: 2px;
+  --focus-offset: 1px;
   --progress-bar: 4px;
   --grabber-width: 36px;
   --grabber-height: 5px;
@@ -94,39 +138,22 @@
   --dim-pressed: 0.7;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 @media (min-width: 834px) {
   :root {
     --gutter: 24px;
   }
 }
 
-@media (prefers-color-scheme: dark) {
+@media (min-width: 1069px) {
   :root {
-    /* Colour: the table of spec 10.2, dark values. */
-    --color-tint: #0a84ff;
-    --color-label: #ffffff;
-    --color-secondary-label: rgba(235, 235, 245, 0.6);
-    --color-tertiary-label: rgba(235, 235, 245, 0.3);
-    --color-background: #000000;
-    --color-grouped-background: #000000;
-    --color-secondary-grouped-background: #1c1c1e;
-    --color-separator: rgba(84, 84, 88, 0.6);
-    --color-success: #30d158;
-    --color-warning: #ff9f0a;
-    --color-destructive: #ff453a;
-
-    --color-tint-text: #409cff;
-    --color-tint-fill: #0071e3;
-    --color-tint-wash: rgba(10, 132, 255, 0.2);
-    --color-secondary-text: rgba(235, 235, 245, 0.6);
-    --color-destructive-text: #ff8580;
-
-    --color-fill: rgba(120, 120, 128, 0.32);
-    --color-thumb: #636366;
-    --color-bar: rgba(29, 29, 31, 0.8);
-    --color-bar-solid: #1d1d1f;
-    --color-scrim: rgba(0, 0, 0, 0.6);
-    --shadow-overlay: 0 8px 32px rgba(0, 0, 0, 0.4);
-    --shadow-thumb: 0 1px 4px rgba(0, 0, 0, 0.4);
+    --font-question: 600 2.5rem/2.75rem var(--font-stack);
   }
 }

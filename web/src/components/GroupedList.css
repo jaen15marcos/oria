@@ -6,6 +6,7 @@
 .grouped-header {
   padding: 0 var(--space-16);
   font: var(--font-footnote);
+  letter-spacing: var(--tracking-footnote);
   color: var(--color-secondary-text);
   text-transform: uppercase;
 }
@@ -29,6 +30,7 @@
   border: 0;
   background: none;
   font: var(--font-body);
+  letter-spacing: var(--tracking-body);
   color: var(--color-label);
   text-align: start;
   text-decoration: none;

@@ -13,6 +13,7 @@
 
 .gallery-name {
   font: var(--font-headline);
+  letter-spacing: var(--tracking-headline);
 }
 
 .gallery-note {
@@ -22,6 +23,10 @@
 .gallery-stack {
   display: grid;
   gap: var(--space-12);
+}
+
+.gallery-row-tight {
+  gap: var(--space-16);
 }
 
 .gallery-row {

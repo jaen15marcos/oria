@@ -2,6 +2,23 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { QuestionCard, questionProgress } from "./QuestionCard";
+import css from "./QuestionCard.css?raw";
+
+it("sets the question in its own style, centred, over roomy options", () => {
+  expect(css).toContain(
+    ".question-heading {\n  display: grid;\n  gap: var(--space-8);\n  text-align: center;\n}",
+  );
+  expect(css).toContain(
+    ".question-text {\n  font: var(--font-question);\n  letter-spacing: var(--tracking-question);\n}",
+  );
+  expect(css).toContain(
+    ".question-options {\n  display: grid;\n  gap: var(--space-12);\n}",
+  );
+  expect(css).toMatch(
+    /\.question-option \{[^}]*min-height: calc\(var\(--target\) \+ var\(--space-12\)\);/,
+  );
+  expect(css).toContain(".question > .button {\n  justify-self: center;\n}");
+});
 
 const options = [
   { value: "now", label: "Applying now" },

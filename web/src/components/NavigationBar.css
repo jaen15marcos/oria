@@ -29,6 +29,7 @@
 .navbar-title {
   grid-column: 2;
   font: var(--font-headline);
+  letter-spacing: var(--tracking-headline);
   opacity: 0;
   transition: opacity var(--duration);
 }
@@ -45,6 +46,7 @@
 .navbar-large-title {
   padding: 0 var(--gutter) var(--space-8);
   font: var(--font-large-title);
+  letter-spacing: var(--tracking-large-title);
   font-weight: var(--weight-emphasis);
 }
 

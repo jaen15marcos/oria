@@ -41,6 +41,7 @@
   gap: var(--space-4);
   min-height: var(--tab-bar);
   font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
   color: var(--color-secondary-text);
   text-decoration: none;
   outline-offset: calc(-1 * var(--focus-ring));
@@ -88,6 +89,7 @@
     padding: 0 var(--space-12);
     border-radius: var(--radius-control);
     font: var(--font-body);
+    letter-spacing: var(--tracking-body);
     color: var(--color-label);
   }
 

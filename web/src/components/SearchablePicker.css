@@ -5,6 +5,7 @@
 
 .picker-label {
   font: var(--font-footnote);
+  letter-spacing: var(--tracking-footnote);
   color: var(--color-secondary-text);
 }
 
@@ -20,7 +21,7 @@
 
 .picker-field:focus-within {
   outline: var(--focus-ring) solid var(--color-tint);
-  outline-offset: var(--hairline);
+  outline-offset: var(--focus-offset);
 }
 
 .picker-input {
@@ -32,6 +33,7 @@
   outline: none;
   background: none;
   font: var(--font-body);
+  letter-spacing: var(--tracking-body);
   color: var(--color-label);
 }
 

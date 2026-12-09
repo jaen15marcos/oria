@@ -48,6 +48,7 @@
 .sheet-title {
   flex: 1;
   font: var(--font-headline);
+  letter-spacing: var(--tracking-headline);
 }
 
 .sheet-close {

@@ -25,6 +25,7 @@
 .toast-message {
   padding: var(--space-12) var(--space-8) var(--space-12) 0;
   font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
 }
 
 @keyframes toast-in {

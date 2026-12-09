@@ -1,6 +1,54 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { Button } from "./Button";
+import css from "./Button.css?raw";
+
+const rule = (selector: string) => {
+  const start = css.indexOf(`${selector} {\n`);
+  if (start < 0) throw new Error(`Button.css has no rule ${selector}`);
+  return css
+    .slice(start + selector.length + 3, css.indexOf("}", start))
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+};
+
+it("is a pill of the measured size, with the button type style", () => {
+  const base = rule(".button");
+  expect(base).toContain("min-height: var(--target);");
+  expect(base).toContain("padding: var(--button-pad-y) var(--button-pad-x);");
+  expect(base).toContain("border-radius: var(--radius-pill);");
+  expect(base).toContain("border: var(--pixel) solid transparent;");
+  expect(base).toContain("font: var(--font-button);");
+  expect(base).toContain("color: var(--color-tint-text);");
+});
+
+it("fills the primary and outlines the secondary in its own text colour", () => {
+  expect(rule(".button-primary")).toEqual([
+    "background: var(--color-tint-fill);",
+    "color: var(--color-on-tint);",
+  ]);
+  expect(rule(".button-secondary")).toEqual(["border-color: currentColor;"]);
+  expect(rule(".button-destructive")).toEqual([
+    "color: var(--color-destructive-text);",
+  ]);
+  expect(rule(".button-primary:active:not(:disabled)")).toEqual([
+    "background: var(--color-tint-fill-pressed);",
+  ]);
+});
+
+it("changes colour under a pointer only where the device hovers", () => {
+  const start = css.indexOf("@media (hover: hover) {");
+  const hover = css.slice(start, css.indexOf("\n}\n", start));
+  expect(start).toBeGreaterThan(0);
+  expect(css.replace(hover, "")).not.toContain(":hover");
+  expect(hover).toContain(
+    ".button-primary:hover:not(:disabled) {\n    background: var(--color-tint-fill-hover);",
+  );
+  expect(hover).toContain(
+    ".button-secondary:not(.button-destructive):hover:not(:disabled) {\n    border-color: var(--color-tint-fill-hover);\n    background: var(--color-tint-fill-hover);\n    color: var(--color-on-tint);",
+  );
+});
 
 it.each(["primary", "secondary", "plain"] as const)(
   "renders the %s role as a button",

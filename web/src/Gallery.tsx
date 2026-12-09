@@ -1,5 +1,5 @@
 import { Briefcase, Inbox, LayoutGrid, Sparkles, User } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "./components/AppShell";
 import { Button } from "./components/Button";
 import { EmptyState } from "./components/EmptyState";
@@ -37,6 +37,19 @@ const searchStages = [
   { value: "later", label: "Planning ahead" },
 ] as const;
 
+type Theme = "auto" | "light" | "dark";
+
+/** Forces the light or dark tokens through data-theme on the root, or follows the system. */
+function useTheme(): [Theme, (theme: Theme) => void] {
+  const [theme, setTheme] = useState<Theme>("auto");
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "auto") delete root.dataset.theme;
+    else root.dataset.theme = theme;
+  }, [theme]);
+  return [theme, setTheme];
+}
+
 function Example({
   name,
   id,
@@ -57,6 +70,7 @@ function Example({
 /** Every first component of spec 10.3, in its states. The design reviewer judges this page. */
 export function Gallery() {
   const toast = useToast();
+  const [theme, setTheme] = useTheme();
   const [period, setPeriod] = useState<"weekly" | "monthly">("weekly");
   const [portal, setPortal] = useState<"candidate" | "employer">("candidate");
   const [email, setEmail] = useState("");
@@ -74,6 +88,19 @@ export function Gallery() {
     <AppShell label="Gallery" items={navigation}>
       <NavigationBar title="Components" />
       <div className="gallery">
+        <Example name="Appearance">
+          <SegmentedControl
+            label="Appearance"
+            value={theme}
+            onChange={setTheme}
+            options={[
+              { value: "auto", label: "Automatic" },
+              { value: "light", label: "Light" },
+              { value: "dark", label: "Dark" },
+            ]}
+          />
+        </Example>
+
         <Example name="Navigation bar">
           <p className="gallery-note">
             The large title above collapses into the bar when you scroll.
@@ -88,7 +115,7 @@ export function Gallery() {
         </Example>
 
         <Example name="Buttons" id="controls">
-          <div className="gallery-stack">
+          <div className="gallery-row gallery-row-tight">
             <Button
               variant="primary"
               succeeded={saved}

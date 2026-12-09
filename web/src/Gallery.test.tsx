@@ -66,6 +66,20 @@ it("shows every first component of spec 10.3 under a heading with its name", () 
   ).toBeTruthy();
 });
 
+it("the Appearance control forces a theme on the document, or follows the system", () => {
+  const root = document.documentElement;
+  const choose = (name: string) =>
+    fireEvent.click(screen.getByRole("radio", { name }));
+  expect(screen.getByRole("radiogroup", { name: "Appearance" })).toBeTruthy();
+  expect(root.dataset.theme).toBeUndefined();
+  choose("Dark");
+  expect(root.dataset.theme).toBe("dark");
+  choose("Light");
+  expect(root.dataset.theme).toBe("light");
+  choose("Automatic");
+  expect(root.hasAttribute("data-theme")).toBe(false);
+});
+
 it("the examples respond", async () => {
   const toasts = () =>
     screen

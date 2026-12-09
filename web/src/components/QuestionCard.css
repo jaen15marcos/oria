@@ -26,21 +26,23 @@
 .question-heading {
   display: grid;
   gap: var(--space-8);
+  text-align: center;
 }
 
 .question-step {
   font: var(--font-footnote);
+  letter-spacing: var(--tracking-footnote);
   color: var(--color-secondary-text);
 }
 
 .question-text {
-  font: var(--font-title-2);
-  font-weight: var(--weight-emphasis);
+  font: var(--font-question);
+  letter-spacing: var(--tracking-question);
 }
 
 .question-options {
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-12);
 }
 
 .question-option {
@@ -61,7 +63,7 @@
 
 .question-option:has(:focus-visible) {
   outline: var(--focus-ring) solid var(--color-tint);
-  outline-offset: var(--hairline);
+  outline-offset: var(--focus-offset);
 }
 
 .question-option input {
@@ -70,4 +72,9 @@
   margin: 0;
   accent-color: var(--color-tint);
   outline: none;
+}
+
+/* The one primary action: a pill as wide as its words, on the card's axis. */
+.question > .button {
+  justify-self: center;
 }
