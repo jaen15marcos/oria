@@ -2,11 +2,23 @@
 # The single entry point for every check. Hooks and CI call only this.
 # Needs: cargo with rustfmt, clippy and llvm-tools; cargo-llvm-cov, cargo-audit, cargo-deny; jq; git;
 # node and npm for web/.
+# A PostgreSQL for the tests: APP_TEST_DATABASE_URL, from the environment or the git-ignored .env
+# that scripts/dev-env.sh writes (compose.yaml is that database).
 # COVERAGE_BASE (default origin/main) is the ref that changed-line coverage is measured against.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 step() { printf '\n== %s\n' "$*"; }
+
+# Tools this machine keeps off its PATH, if it says so in the git-ignored .tools/env.sh (the
+# agent sandbox cannot install into the home directory: docs/STATUS.md).
+if [ -f .tools/env.sh ]; then
+  . .tools/env.sh
+fi
+. scripts/test-db-env.sh
+
+step "a PostgreSQL for the tests (spec 7.11)"
+scripts/db-ready.sh
 
 step "format"
 cargo fmt --all -- --check
@@ -39,6 +51,8 @@ scripts/tests/pins.sh
 scripts/tests/app.sh
 scripts/tests/image.sh
 scripts/tests/sql-lint.sh
+scripts/tests/check-db.sh
+scripts/tests/clippy-sql.sh
 
 step "tests with coverage"
 cargo llvm-cov --workspace --locked --no-report

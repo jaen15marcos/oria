@@ -1,0 +1,11 @@
+# Spec 11, SQL injection: SQL is never built from text. scripts/sql-lint.sh reads the source
+# for this; these lists make the compiler's view agree (the owner's answer to
+# docs/decisions/OPEN.md #30). scripts/tests/clippy-sql.sh proves each entry.
+disallowed-types = [
+  { path = "sqlx::AssertSqlSafe", reason = "it lets a built string be used as SQL; write the query as a string literal and bind the values" },
+  { path = "sqlx::QueryBuilder", reason = "it builds SQL from parts; write the query as a string literal and bind the values" },
+]
+disallowed-methods = [
+  { path = "sqlx::AssertSqlSafe", reason = "it lets a built string be used as SQL; write the query as a string literal and bind the values" },
+  { path = "sqlx::raw_sql", reason = "it runs text with no bound values; use sqlx::query with a string literal" },
+]
