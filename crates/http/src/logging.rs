@@ -60,7 +60,15 @@ mod tests {
     }
 
     /// Captures what this thread logs until the guard is dropped.
+    ///
+    /// While a process has exactly one subscriber, `tracing` decides whether a log statement
+    /// is on by asking the thread that reaches it first. If that is another test's thread,
+    /// which has no subscriber, the statement is cached as off and this thread's line is
+    /// lost. A second subscriber kept for the life of the test process makes `tracing` ask
+    /// every subscriber instead. The server sets one global subscriber and is not affected.
     fn capture() -> (Capture, tracing::subscriber::DefaultGuard) {
+        static SECOND: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+        SECOND.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
         let capture = Capture::default();
         let writer = capture.clone();
         let guard = tracing::subscriber::set_default(subscriber(move || writer.clone()));
