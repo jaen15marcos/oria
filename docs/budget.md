@@ -14,3 +14,5 @@ Costs marked "est." are the agent's rough estimate, because `/cost` cannot be re
 | 2026-12-09 | M0-02 | 6.00 est. | 7.31 est. | About 3.50 build, 2.50 quality gate (one Opus 5.5 reviewer, five reviews: four FAIL, then PASS; 89k tokens of context by the end). The gate share is high because the coverage script took four fixes |
 | 2026-12-09 | session start | | 7.29 | Owner's figure; replaces the estimate above (M0-02 really cost 5.98) |
 | 2026-12-09 | M0-03 | 5.50 est. | 12.79 est. | About 4.00 build (13 skills, 3 subagents, 5 hooks, installer, 2 tests), 1.50 quality gate (one Opus 5.5 reviewer, three reviews: two FAIL, then PASS; 72k tokens of context by the end) |
+| 2026-12-09 | session start | | 13.72 | Owner's figure; replaces the estimate above (M0-03 really cost 6.43) |
+| 2026-12-09 | M0-04 | 7.50 est. | 21.22 est. | About 5.50 build (token file, 13 components, gallery, 184 tests, check and CI wiring), 2.00 quality gate (one Opus 5.5 reviewer, two reviews: FAIL, then PASS; about 100k tokens of context by the end). No design review: no browser in the sandbox |
