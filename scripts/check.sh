@@ -17,6 +17,9 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 step "crate boundaries (spec 7.1)"
 scripts/boundaries.sh
 
+step "dependency pins (spec 8)"
+scripts/pins.sh
+
 step "script tests"
 scripts/tests/workspace.sh
 scripts/tests/boundaries.sh
@@ -26,6 +29,8 @@ scripts/tests/ci.sh
 scripts/tests/hooks.sh
 scripts/tests/agent-setup.sh
 scripts/tests/web.sh
+scripts/tests/pins.sh
+scripts/tests/app.sh
 
 step "tests with coverage"
 cargo llvm-cov --workspace --locked --no-report

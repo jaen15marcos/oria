@@ -12,6 +12,7 @@ Current milestone: **M0: foundations**. Next task: **M0-05** (health endpoints, 
 - [x] M0-04 `tokens.css` and the first components in 10.3 (quality gate PASS on the second review, 2026-12-09). **The design review did not run**: the sandbox has no browser. Tested in `jsdom` only, with contrast computed
 - [ ] M0-05 Health endpoints, structured logging, error shape, feature flags
 - [ ] M0-06 Docker image; two instances behind a balancer when the owner provides hosting
+- [ ] M0-07 Database foundation: the pool, the migration runner, a PostgreSQL for `scripts/check.sh` and CI, the `feature_flags` table with its loader, and the database and queue checks in `/readyz` (split from M0-05, `docs/decisions/OPEN.md` #18)
 
 M0 acceptance (not yet met): `scripts/check.sh` passes from a clean clone; the quality gate rejects a deliberately broken change; the component gallery passes design review in light and dark (**open**: needs the `apple-design-reviewer` with a browser, see M0-04).
 
