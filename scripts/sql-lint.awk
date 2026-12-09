@@ -22,11 +22,15 @@ BEGIN {
   state = "code"
   split("query query_as query_scalar query_with query_as_with query_scalar_with", names, " ")
   for (n in names) query_function[names[n]] = 1
-  # Paths under `sqlx::` that carry no SQL text. An item of one (`Error::RowNotFound`) is allowed too.
+  # Paths under `sqlx::` that carry no SQL text. An item of one (`Error::RowNotFound`) is allowed too:
+  # of those, only the methods refused below take SQL as text. The hidden `Transaction::begin` takes
+  # an `SqlStr`, which cannot be made from a built string without a name that is not on this list.
   split("Error FromRow PgConnection PgPool Postgres Row Transaction migrate! postgres::PgPoolOptions", allowed, " ")
 }
 
 {
+  # Rust skips a first line that starts with `#!` unless it is an attribute, so it is not code.
+  if (NR == 1 && $0 ~ /^#!/ && $0 !~ /^#!\[/) fail(1, "a first line that starts with `#!` and is not `#![`: Rust skips it, this lint cannot")
   text = $0
   length_of_line = length(text)
   out = ""
@@ -155,11 +159,30 @@ END {
     rest = substr(rest, RSTART + RLENGTH)
   }
 
+  # Every attribute, read to its closing bracket (an attribute may hold brackets of its own).
   at = 0
   rest = code
-  while (match(rest, /(^|[^A-Za-z0-9_])path[ \t\n]*=[ \t\n]*"/)) {
+  while ((found = index(rest, "#")) > 0) {
+    at += found
+    rest = substr(rest, found + 1)
+    if (!match(rest, /^[ \t\n]*!?[ \t\n]*\[/)) continue
+    open = 0
+    for (j = RLENGTH; j <= length(rest); j++) {
+      c = substr(rest, j, 1)
+      if (c == "[") open++
+      if (c == "]" && --open == 0) break
+    }
+    if (open != 0) fail(line_of(at), "an attribute that never ends")
+    else if (substr(rest, 1, j) ~ /[^A-Za-z0-9_]path[ \t\n]*=/)
+      fail(line_of(at), "`path =` in an attribute brings in code this lint does not read")
+  }
+
+  # A macro written here can put an attribute, or a call, together from parts no rule above sees whole.
+  at = 0
+  rest = code
+  while (match(rest, /(^|[^A-Za-z0-9_])macro(_rules)?([^A-Za-z0-9_]|$)/)) {
     at += RSTART + RLENGTH - 1
-    fail(line_of(at), "a `path = \"...\"` attribute brings in code this lint does not read")
+    fail(line_of(at), "a macro is defined: this lint cannot read what a macro puts together from parts")
     rest = substr(rest, RSTART + RLENGTH)
   }
 

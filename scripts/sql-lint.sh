@@ -27,6 +27,21 @@ if [ -n "$outside" ]; then
   fail=1
 fi
 
+# A path dependency that is not a workspace member is compiled but is in no list above.
+strangers=$(printf '%s' "$metadata" |
+  jq -r '[.packages[].manifest_path | rtrimstr("/Cargo.toml")] as $members | .packages[] | .name as $crate | .dependencies[] |
+    select(.path != null and ([.path] | inside($members) | not)) | "\($crate) depends on \(.name) by a path that is not a workspace member"')
+if [ -n "$strangers" ]; then
+  printf 'FAIL sql-lint: %s\n' "$strangers"
+  fail=1
+fi
+
+# A patched or replaced dependency is code under a name the registry does not vouch for.
+if grep -Eq '^[[:space:]]*\[[[:space:]]*(patch|replace)([].[:space:]]|$)' "$root/Cargo.toml"; then
+  echo "FAIL sql-lint: a [patch] or [replace] table in Cargo.toml"
+  fail=1
+fi
+
 # A symbolic link could point at code outside the files read here.
 if [ -n "$(find "$root/crates" -type l -print -quit)" ]; then
   echo "FAIL sql-lint: a symbolic link under crates/"

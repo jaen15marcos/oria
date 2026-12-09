@@ -180,17 +180,76 @@ fn f() {
     include!("queries.txt");
 }
 EOF
-rust fail "a path attribute" "lib.rs:1: a \`path = \"...\"\` attribute" <<'EOF'
+rust fail "a path attribute" "lib.rs:1: \`path =\` in an attribute" <<'EOF'
 #[path = "../../../outside.txt"]
 mod queries;
 EOF
-rust fail "a path attribute behind cfg_attr" "a \`path = \"...\"\` attribute" <<'EOF'
+rust fail "a path attribute behind cfg_attr" "\`path =\` in an attribute" <<'EOF'
 #[cfg_attr(all(), path = "outside.txt")]
 mod queries;
+EOF
+rust fail "a path attribute after an attribute with brackets of its own" "lib.rs:1: \`path =\` in an attribute" <<'EOF'
+#[cfg_attr(all(), rustfmt::skip([]), path = "outside.txt")]
+mod queries;
+EOF
+rust fail "a path attribute over several lines, as a raw identifier" "lib.rs:2: \`path =\` in an attribute" <<'EOF'
+fn f() {}
+#
+  [r#path
+     = "outside.txt"]
+mod queries;
+EOF
+rust fail "an attribute that never ends" "lib.rs:1: an attribute that never ends" <<'EOF'
+#[cfg_attr(all(), a([)
+mod queries;
+EOF
+macro="a macro is defined"
+rust fail "a path attribute whose file comes from a macro variable" "lib.rs:1: \`path =\` in an attribute" <<'EOF'
+macro_rules! m { ($p:literal) => { #[path = $p] mod q; } }
+m!("other.txt");
+EOF
+rust fail "an attribute whose name comes from a macro variable" "lib.rs:1: $macro" <<'EOF'
+macro_rules! m { ($k:ident) => { #[$k = "other.txt"] mod q; } }
+m!(path);
+EOF
+rust fail "an attribute made of macro variables, behind cfg_attr" "lib.rs:1: $macro" <<'EOF'
+macro_rules! m { ($a:tt $b:tt $c:tt) => { #![cfg_attr(all(), $a $b $c)] } }
+EOF
+rust fail "an attribute whose brackets come from a macro variable" "lib.rs:1: $macro" <<'EOF'
+macro_rules! m { ($g:tt) => { # $g mod q; } }
+m!([path = "other.txt"]);
+EOF
+rust fail "an attribute whose # and name come from macro variables" "lib.rs:2: $macro" <<'EOF'
+fn f() {}
+macro_rules! m { ($h:tt, $k:ident) => { $h [$k = "other.txt"] mod q; } }
+m!(#, path);
+EOF
+rust fail "macro_rules as a raw identifier" "lib.rs:1: $macro" <<'EOF'
+r#macro_rules! m { ($h:tt) => { $h } }
+EOF
+rust fail "a macro by the keyword" "lib.rs:1: $macro" <<'EOF'
+pub macro m($h:tt) { $h }
+EOF
+rust pass "path = outside an attribute, attributes without it, a macro only in a longer name" "ok sql-lint" <<'EOF'
+#![forbid(unsafe_code)]
+#[derive(Debug)]
+#[cfg_attr(test, allow(dead_code), doc(alias("x[]")))]
+struct S { r#type: [u8; 2] }
+fn macro_rules_of(path: &str) { info!(path = path, "seen"); }
+EOF
+rust fail "a first line that Rust skips, with a quote in it" "lib.rs:1: a first line that starts with \`#!\`" <<'EOF'
+#! x "
+fn f(s: &str) { sqlx::query(s); } // "
+EOF
+rust pass "an inner attribute on the first line" "ok sql-lint" <<'EOF'
+#![forbid(unsafe_code)]
+fn f() { sqlx::query("select 1"); }
 EOF
 rust pass "include_str!, and the word path used otherwise" "ok sql-lint" <<'EOF'
 fn f(path: &str) -> bool {
     let text = include_str!("notes.txt");
+    let path = path.trim();
+    let _ = [path]; let path = "y";
     path == "x" && text.is_empty()
 }
 EOF
@@ -296,6 +355,29 @@ expect fail "sqlx renamed in Cargo.toml" renamed "one renames sqlx to db"
 workspace named 'sqlx = "=0.9.1"'
 printf 'fn f() { sqlx::query("select 1"); }\n' > "$tmp/named/crates/one/src/lib.rs"
 expect pass "sqlx under its own name" named "ok sql-lint: 1 files"
+
+workspace vendored 'foo = { path = "../../vendor/foo" }'
+printf 'exclude = ["vendor/foo"]\n' >> "$tmp/vendored/Cargo.toml"
+printf 'fn f() {}\n' > "$tmp/vendored/crates/one/src/lib.rs"
+mkdir -p "$tmp/vendored/vendor/foo/src"
+printf '[package]\nname = "foo"\nversion = "0.1.0"\nedition = "2024"\n' > "$tmp/vendored/vendor/foo/Cargo.toml"
+printf 'pub fn f(s: &str) { sqlx::query(s); }\n' > "$tmp/vendored/vendor/foo/src/lib.rs"
+expect fail "a path dependency outside the workspace members" vendored "one depends on foo by a path that is not a workspace member"
+
+workspace member-dep 'two = { path = "../two" }'
+printf 'fn f() {}\n' > "$tmp/member-dep/crates/one/src/lib.rs"
+mkdir -p "$tmp/member-dep/crates/two/src"
+printf '[package]\nname = "two"\nversion = "0.1.0"\nedition = "2024"\n' > "$tmp/member-dep/crates/two/Cargo.toml"
+printf 'pub fn f() { sqlx::query("select 1"); }\n' > "$tmp/member-dep/crates/two/src/lib.rs"
+expect pass "a path dependency on a workspace member" member-dep "ok sql-lint: 2 files"
+
+workspace patched
+printf 'fn f() {}\n' > "$tmp/patched/crates/one/src/lib.rs"
+printf '\n[patch.crates-io]\nsqlx = { path = "vendor/sqlx" }\n' >> "$tmp/patched/Cargo.toml"
+mkdir -p "$tmp/patched/vendor/sqlx/src"
+printf '[package]\nname = "sqlx"\nversion = "0.9.1"\nedition = "2024"\n' > "$tmp/patched/vendor/sqlx/Cargo.toml"
+: > "$tmp/patched/vendor/sqlx/src/lib.rs"
+expect fail "a patched dependency" patched "a [patch] or [replace] table"
 
 workspace linked
 printf 'fn f() {}\n' > "$tmp/linked/crates/one/src/lib.rs"
