@@ -30,7 +30,7 @@ pub fn init() {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::test_support::{get, send, static_dir};
     use axum::body::Body;
@@ -40,7 +40,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     #[derive(Clone, Default)]
-    struct Capture(Arc<Mutex<Vec<u8>>>);
+    pub(crate) struct Capture(Arc<Mutex<Vec<u8>>>);
 
     impl io::Write for Capture {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -54,11 +54,11 @@ mod tests {
     }
 
     impl Capture {
-        fn text(&self) -> String {
+        pub(crate) fn text(&self) -> String {
             String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
         }
 
-        fn lines(&self) -> Vec<Value> {
+        pub(crate) fn lines(&self) -> Vec<Value> {
             self.text()
                 .lines()
                 .map(|line| serde_json::from_str(line).expect("each line is one JSON object"))
@@ -73,7 +73,7 @@ mod tests {
     /// which has no subscriber, the statement is cached as off and this thread's line is
     /// lost. A second subscriber kept for the life of the test process makes `tracing` ask
     /// every subscriber instead. The server sets one global subscriber and is not affected.
-    fn capture() -> (Capture, tracing::subscriber::DefaultGuard) {
+    pub(crate) fn capture() -> (Capture, tracing::subscriber::DefaultGuard) {
         static SECOND: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
         SECOND.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
         let capture = Capture::default();
