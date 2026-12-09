@@ -17,6 +17,9 @@ it.each([
   [-5, "0"],
   [140, "100"],
   [33.4, "33"],
+  [Number.NaN, "0"], // 0 of 0 done
+  [Number.POSITIVE_INFINITY, "100"],
+  [Number.NEGATIVE_INFINITY, "0"],
 ])("clamps and rounds %d to %s", (value, shown) => {
   render(<ProgressRing value={value} label="Progress" />);
   expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(

@@ -8,7 +8,10 @@ export type ProgressRingProps = { value: number; label: string };
 const RADIUS = 45;
 
 export function ProgressRing({ value, label }: ProgressRingProps) {
-  const shown = Math.round(Math.min(100, Math.max(0, value)));
+  // Not a number (0 of 0 done) shows as nothing done, never as "NaN%".
+  const shown = Number.isNaN(value)
+    ? 0
+    : Math.round(Math.min(100, Math.max(0, value)));
   const transition = useSpring();
   return (
     <div

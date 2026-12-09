@@ -32,9 +32,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<(ToastContent & { id: number }) | null>(
     null,
   );
-  const [held, setHeld] = useState(false);
+  // Two separate holds: the pointer leaving must not release a toast that still has the focus.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = hovered || focused;
   const show = useCallback((content: ToastContent) => {
-    setHeld(false);
+    setHovered(false);
+    setFocused(false);
     setToast((before) => ({ ...content, id: (before?.id ?? 0) + 1 }));
   }, []);
 
@@ -55,10 +59,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={toast.id}
             className="toast"
             role="presentation"
-            onMouseEnter={() => setHeld(true)}
-            onMouseLeave={() => setHeld(false)}
-            onFocus={() => setHeld(true)}
-            onBlur={() => setHeld(false)}
+            onMouseEnter={() => setHovered(true)}
+            onMouseLeave={() => setHovered(false)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
           >
             <span className="toast-message">{toast.message}</span>
             {toast.action && (

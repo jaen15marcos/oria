@@ -75,6 +75,38 @@ it("stays while hovered or focused, then leaves 4 seconds after", () => {
   expect(screen.queryByText("Match hidden")).toBeNull();
 });
 
+it("hover and focus hold separately: leaving one does not release the other", () => {
+  show("Hide");
+  const toast = screen.getByText("Match hidden").parentElement as HTMLElement;
+  const action = screen.getByRole("button", { name: "Undo" });
+
+  fireEvent.focus(action);
+  fireEvent.mouseEnter(toast);
+  fireEvent.mouseLeave(toast); // the focus is still on the action
+  wait(10_000);
+  expect(screen.queryByText("Match hidden")).not.toBeNull();
+
+  fireEvent.mouseEnter(toast);
+  fireEvent.blur(action); // the pointer is still on the toast
+  wait(10_000);
+  expect(screen.queryByText("Match hidden")).not.toBeNull();
+
+  fireEvent.mouseLeave(toast);
+  wait(4000);
+  expect(screen.queryByText("Match hidden")).toBeNull();
+});
+
+it("a hold on one toast does not carry over to the next", () => {
+  show("Hide");
+  fireEvent.mouseEnter(
+    screen.getByText("Match hidden").parentElement as HTMLElement,
+  );
+  fireEvent.focus(screen.getByRole("button", { name: "Undo" }));
+  show("Approve");
+  wait(4000);
+  expect(screen.queryByText("Application approved")).toBeNull();
+});
+
 it("has at most one action, which runs and dismisses the toast", () => {
   show("Approve");
   expect(screen.getByRole("status").querySelectorAll("button")).toHaveLength(0);

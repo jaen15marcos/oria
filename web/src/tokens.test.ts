@@ -202,6 +202,9 @@ describe("text meets WCAG AA (4.5 to 1) in light and dark", () => {
       ["tint-text", [...page, "tint-wash"]], // secondary button
       ["destructive-text", [...page, "fill"]], // destructive secondary button
       ["label", [...page, "fill"]], // segmented control track, skeleton
+      ["label", [...page, "tint-wash"]], // selected question option
+      ["label", [...page, "bar", "tint-wash"]], // current sidebar item
+      ["tint-text", [...page, "bar", "tint-wash"]],
       ["label", [...page, "bar"]], // navigation and tab bars
       ["secondary-text", [...page, "bar"]],
       ["tint-text", [...page, "bar"]],

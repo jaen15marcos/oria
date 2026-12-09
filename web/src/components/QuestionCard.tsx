@@ -31,7 +31,9 @@ export function questionProgress(
   complete: boolean,
 ): number {
   if (complete) return 100;
-  const done = Math.min(Math.max(step, 1), total) - 1;
+  // Numbers that make no sense show the start, never an empty or a full bar.
+  if (!Number.isFinite(total) || total < 1) return START;
+  const done = Math.min(Math.max(Number.isNaN(step) ? 1 : step, 1), total) - 1;
   return START + ((100 - START) * done) / total;
 }
 

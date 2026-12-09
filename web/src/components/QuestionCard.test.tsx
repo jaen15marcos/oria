@@ -87,6 +87,19 @@ it("starts the bar at 15%, never empty, and reaches 100% only at completion", ()
   expect(questionProgress(10, 10, true)).toBe(100);
   expect(questionProgress(0, 10, false)).toBe(15);
   expect(questionProgress(99, 10, false)).toBeLessThan(100);
+  // Never empty and never full by accident, whatever numbers arrive.
+  for (const [step, total] of [
+    [Number.NaN, 10],
+    [3, Number.NaN],
+    [3, 0],
+    [3, -2],
+    [Number.POSITIVE_INFINITY, 10],
+    [3, Number.POSITIVE_INFINITY],
+  ] as const) {
+    const now = questionProgress(step, total, false);
+    expect(now).toBeGreaterThanOrEqual(15);
+    expect(now).toBeLessThan(100);
+  }
 
   const { unmount } = render(<Card step={1} />);
   expect(bar()).toBe(15);
