@@ -22,6 +22,8 @@ scripts/tests/boundaries.sh
 scripts/tests/coverage.sh
 scripts/tests/deny.sh
 scripts/tests/ci.sh
+scripts/tests/hooks.sh
+scripts/tests/agent-setup.sh
 
 step "tests with coverage"
 cargo llvm-cov --workspace --locked --no-report
