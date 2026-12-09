@@ -35,4 +35,12 @@ fi
 if has "${start}find[[:space:]].*[[:space:]]-delete${end}"; then
   refuse "find -delete is a recursive delete; remove named files one at a time (spec 9.5)"
 fi
+
+# `git clean` deletes untracked (and with -x, ignored) files and directories and cannot be undone.
+# Only a dry run is allowed.
+if has "${start}git${end}" && has "${start}clean${end}"; then
+  if ! has "[[:space:]](-[[:alnum:]]*n[[:alnum:]]*|--dry-run)${end}"; then
+    refuse "git clean deletes untracked files and directories; only a dry run (-n) is allowed (spec 9.5)"
+  fi
+fi
 exit 0

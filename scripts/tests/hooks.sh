@@ -112,6 +112,12 @@ true && rm -r a b
 /bin/rm -rf target
 find . -name '*.tmp' -delete
 find target -type f -delete
+git clean -fd
+git clean -fdx
+git clean -df
+git clean -d -f
+git clean -f
+git -C crates clean -xfd
 EOF
 while IFS= read -r cmd; do
   run guard-shell "$(shell "$cmd")"
@@ -129,6 +135,9 @@ cargo test --workspace --locked
 git commit -m "perform a cleanup"
 find . -name '*.rs'
 ls -R crates
+git clean -n
+git clean -nd
+git clean --dry-run -d
 EOF
 run guard-shell "$(shell "$(printf 'echo one\nrm -rf target')")"
 expect 2 "guard-shell refuses a recursive delete on a second line"
