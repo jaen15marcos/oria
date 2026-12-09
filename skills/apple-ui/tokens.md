@@ -20,6 +20,20 @@ All values live in `web/src/tokens.css` and nowhere else. This file is the refer
 
 `tint` means "tap here" and nothing else. `success`, `warning` and `destructive` carry status, always with a word or an icon as well, never colour alone. Text on a coloured or tinted surface must still meet WCAG AA; `tertiary-label` is for decoration and placeholders, not for text a person must read.
 
+### Text variants
+
+The table values of `tint`, `secondary-label` and `destructive` are below WCAG AA as text (`docs/decisions/OPEN.md` #15). Keep them for marks that are not text. For text use:
+
+| Token | For |
+|---|---|
+| `tint-text` | Text and icons in the signal colour on any background |
+| `tint-fill` with `on-tint` | The primary button: fill and the text on it |
+| `tint-wash` | The tinted background of a secondary button or a selected row |
+| `secondary-text` | Secondary text a person must read |
+| `destructive-text` | Error messages and destructive actions |
+
+`web/src/tokens.test.ts` computes the contrast of every pairing in light and dark; add the pairing there when a component introduces a new one.
+
 ## Type
 
 Font stack: `-apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif`. Do not bundle or self-host Apple font files.
