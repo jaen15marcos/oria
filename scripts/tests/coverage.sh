@@ -19,6 +19,9 @@ git config commit.gpgsign false
 git config diff.noprefix true
 git config diff.interHunkContext 100
 printf 'old 1\nold 2\n' > "src/my lib.rs"
+# Repository files that change what git lists or diffs must not switch the check off either.
+printf '*.rs -diff\n' > .gitattributes
+printf 'extra file.rs\n' > .gitignore
 git add . && git commit -q -m base
 git branch base
 # Paths contain a space on purpose. Ten changed lines in a tracked file (lines 3-12), five in an untracked one (lines 1-5).
@@ -80,17 +83,19 @@ expect fail "unknown base" "cannot find base" "$tmp/full.info" no-such-ref
 expect fail "report with no files" "lists no source files" "$tmp/empty.info" base
 
 # A path the line format cannot carry fails closed instead of being dropped.
-echo "fresh" > "src/tab$(printf '\t')name.rs"
-expect fail "path with a tab" "unsupported path" "$tmp/full.info" base
-rm "src/tab$(printf '\t')name.rs"
+{ cat "$tmp/full.info"; printf 'SF:%s/src/tab\tname.rs\nDA:1,1\nend_of_record\n' "$root"; } > "$tmp/tab.info"
+expect fail "path with a tab" "unsupported path" "$tmp/tab.info" base
 
-git add . && git commit -q -m change
+# The ignored file is committed too, so nothing on disk differs from HEAD.
+git add -f . && git commit -q -m change
 # The report file does not exist: passing proves the report command is not run when nothing changed.
 expect pass "nothing changed" "no changed lines" "$tmp/absent.info" HEAD
 
 # Two uncovered changed lines far apart, every line between them covered and unchanged:
 # the unchanged lines must not be counted, whatever hunk-merging the developer has configured.
 sed -i.bak -e '1s/.*/changed first/' -e '12s/.*/changed last/' "src/my lib.rs" && rm "src/my lib.rs.bak"
+# A NUL byte must not make the comparison treat the file as binary and report no changes.
+printf '// \0\n' >> "src/my lib.rs"
 {
   echo "SF:$root/src/my lib.rs"
   for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
