@@ -20,6 +20,9 @@ scripts/boundaries.sh
 step "dependency pins (spec 8)"
 scripts/pins.sh
 
+step "container image rules (spec 7.10)"
+scripts/image-lint.sh
+
 step "script tests"
 scripts/tests/workspace.sh
 scripts/tests/boundaries.sh
@@ -31,6 +34,7 @@ scripts/tests/agent-setup.sh
 scripts/tests/web.sh
 scripts/tests/pins.sh
 scripts/tests/app.sh
+scripts/tests/image.sh
 
 step "tests with coverage"
 cargo llvm-cov --workspace --locked --no-report

@@ -38,6 +38,7 @@ Only `apply` changes an application's state, and only after the validator return
 | `cargo build --workspace --locked` | Build |
 | `cargo test --workspace --locked` | Tests only |
 | `scripts/tests/<name>.sh` | One acceptance test for the repository tooling |
+| `scripts/image-smoke.sh` | Build the container image and drive it. Needs a Docker daemon and port 8080, so it is a CI job, not part of `scripts/check.sh` |
 | `scripts/install-agent-setup.sh --check` | Is the agent set-up in `.claude/` and `.mcp.json` the one built in `skills/` and `agent-setup/`? Only the owner installs it |
 
 Inside the agent sandbox `scripts/check.sh` needs the environment written in `docs/STATUS.md`.
