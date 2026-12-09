@@ -18,19 +18,33 @@ fi
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 
-# "<path>\t<line>" for every added line.
-changed=$(
-  git -c core.quotepath=off diff --no-color --no-ext-diff -U0 "$from" -- '*.rs' | awk '
-    /^\+\+\+ / { path = ($2 == "/dev/null") ? "" : substr($0, 7); next }
-    /^@@ / && path != "" {
+# "<path>\t<line>" for every added line. Paths come from NUL-separated lists and line numbers
+# from hunk headers of one file at a time, so nothing depends on how git prints or quotes paths.
+tab=$(printf '\t')
+newline='
+'
+changed=""
+add_lines() { # <path> <awk program printing line numbers> <awk input on stdin>
+  case "$1" in
+    *"$tab"* | *"$newline"*)
+      echo "FAIL coverage: unsupported path (tab or newline in the name): $1"
+      exit 1
+      ;;
+  esac
+  changed+=$(P=$1 awk "$2")$newline
+}
+while IFS= read -r -d '' path; do
+  add_lines "$path" '
+    /^@@ / {
       split(substr($3, 2), span, ",")
       n = (span[2] == "") ? 1 : span[2]
-      for (i = 0; i < n; i++) print path "\t" span[1] + i
-    }'
-  git -c core.quotepath=off ls-files --others --exclude-standard -- '*.rs' | while IFS= read -r path; do
-    awk -v path="$path" '{ print path "\t" NR }' "$path"
-  done
-)
+      for (i = 0; i < n; i++) print ENVIRON["P"] "\t" span[1] + i
+    }' < <(GIT_LITERAL_PATHSPECS=1 git diff --no-color --no-ext-diff -U0 "$from" -- "$path")
+done < <(git diff --name-only -z --diff-filter=d "$from" -- '*.rs')
+while IFS= read -r -d '' path; do
+  add_lines "$path" '{ print ENVIRON["P"] "\t" NR }' < "$path"
+done < <(git ls-files -z --others --exclude-standard -- '*.rs')
+changed=$(printf '%s' "$changed" | awk 'NF')
 
 if [ -z "$changed" ]; then
   echo "ok coverage: no changed lines since $base"
@@ -44,7 +58,7 @@ fi
 
 awk -F '\t' -v root="$root/" -v minimum="$minimum" -v base="$base" '
   NR == FNR { changed[$1 ":" $2] = 1; next }
-  /^SF:/ { file = substr($0, 4); if (index(file, root) == 1) file = substr(file, length(root) + 1); next }
+  /^SF:/ { files++; file = substr($0, 4); if (index(file, root) == 1) file = substr(file, length(root) + 1); next }
   /^DA:/ {
     split(substr($0, 4), da, ",")
     key = file ":" da[1]
@@ -53,6 +67,7 @@ awk -F '\t' -v root="$root/" -v minimum="$minimum" -v base="$base" '
     if (da[2] > 0) covered++; else missed[++misses] = key
   }
   END {
+    if (files == 0) { print "FAIL coverage: the report lists no source files"; exit 1 }
     if (total == 0) { print "ok coverage: no changed executable lines since " base; exit 0 }
     summary = sprintf("%d of %d changed executable lines covered (%d%%, minimum %d%%)", covered, total, covered * 100 / total, minimum)
     if (covered * 100 >= minimum * total) { print "ok coverage: " summary; exit 0 }

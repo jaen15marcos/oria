@@ -21,7 +21,7 @@ need "does not fetch full history for changed-line coverage" '^          fetch-d
 need "does not pin the Rust toolchain" '^  RUST_TOOLCHAIN: "[0-9]+\.[0-9]+\.[0-9]+"$'
 
 # Read-only token, and nothing wider anywhere in the file.
-if [ "$(grep -A1 '^permissions:$' "$ci" | tail -n 1)" != "  contents: read" ] || grep -Eq ': write( |$)' "$ci"; then
+if [ "$(grep -A1 '^permissions:$' "$ci" | tail -n 1)" != "  contents: read" ] || grep -Eq 'write-all|: write( |$)' "$ci"; then
   echo "FAIL $ci: permissions are not read-only"
   fail=1
 fi
