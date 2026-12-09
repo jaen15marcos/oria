@@ -23,6 +23,9 @@ scripts/pins.sh
 step "container image rules (spec 7.10)"
 scripts/image-lint.sh
 
+step "SQL is a string literal at the call (spec 11)"
+scripts/sql-lint.sh
+
 step "script tests"
 scripts/tests/workspace.sh
 scripts/tests/boundaries.sh
@@ -35,6 +38,7 @@ scripts/tests/web.sh
 scripts/tests/pins.sh
 scripts/tests/app.sh
 scripts/tests/image.sh
+scripts/tests/sql-lint.sh
 
 step "tests with coverage"
 cargo llvm-cov --workspace --locked --no-report

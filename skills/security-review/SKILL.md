@@ -24,7 +24,7 @@ On any diff that touches the areas in the description; by the `security-reviewer
 | 1 | Reading another user's data by ID | Query functions take the acting user; row-level security; random UUIDs | User A requests user B's record on every endpoint |
 | 2 | Role escalation, or setting `role` at sign-up | Role checked in server middleware; allow-listed input fields | Candidate calls every employer and admin route; sign-up with extra fields |
 | 3 | De-anonymisation through employer search | Index holds only anonymised fields; free text scrubbed; reveal only on acceptance | Results never contain a seeded name, email or phone |
-| 4 | SQL injection | `sqlx` bound parameters | Lint bans `format!` in queries |
+| 4 | SQL injection | `sqlx` bound parameters | Lint bans `format!` in queries (`scripts/sql-lint.sh`) |
 | 5 | Script injection | React escaping, strict CSP, `ammonia` and `dompurify` | Header check; script tag as a job title |
 | 6 | CSRF | SameSite cookies and an origin check | Forged origin |
 | 7 | Session theft | HttpOnly, Secure, SameSite cookies; revocable server sessions | Header check; sign-out-everywhere |
