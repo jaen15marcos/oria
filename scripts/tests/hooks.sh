@@ -202,7 +202,15 @@ if ! printf '%s\n' "$out" | grep -q 'the-broken-thing'; then
   fail=1
 fi
 run stop-check '{"hook_event_name":"Stop","stop_hook_active":true}'
-expect 2 "stop-check keeps blocking on a second stop while check.sh fails"
+# The owner's guard (2026-12-09): a stop is blocked at most once per turn, so a check the agent
+# cannot fix never keeps a session running and spending credit.
+expect 0 "stop-check lets the second stop of a turn through while check.sh fails"
+if ! printf '%s\n' "$out" | grep -q 'docs/STATUS.md'; then
+  echo "FAIL stop-check does not say to record what still fails when it lets a second stop through"
+  fail=1
+fi
+run stop-check '{"hook_event_name":"Stop","stop_hook_active": true}'
+expect 0 "stop-check reads stop_hook_active with a space after the colon"
 rm "$repo/scripts/check.sh"
 run stop-check '{"hook_event_name":"Stop"}'
 expect 2 "stop-check blocks when check.sh is missing"
