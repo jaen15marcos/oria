@@ -1,0 +1,43 @@
+# cargo-deny configuration (spec 8, dependency rule). Run through scripts/check.sh.
+
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+# Permissive licences only. Copyleft or unlicensed code goes to the owner (spec 8):
+# add a licence here only after reading the licence file and recording it.
+allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
+unused-allowed-license = "allow"
+
+[licenses.private]
+# Workspace crates are unpublished and carry no licence field.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+# The spec 8 "Do not add" list.
+deny = [
+  { crate = "docx-rs", reason = "pulls zip 8.6.0 with 8 advisories; read Word files with zip and quick-xml (spec 7.6)" },
+  { crate = "openidconnect", reason = "pulls rsa 0.9.10 (RUSTSEC-2023-0071); validate ID tokens with jsonwebtoken (spec 3.1)" },
+  { crate = "object_store", reason = "banned in spec 8; use rusty-s3" },
+  { crate = "pdf-extract", reason = "banned in spec 8; PDF text is extracted in a sandboxed process (spec 7.6)" },
+  { crate = "lopdf", reason = "banned in spec 8; PDF text is extracted in a sandboxed process (spec 7.6)" },
+  { crate = "askama", reason = "banned in spec 8; use minijinja" },
+  { crate = "testcontainers", reason = "unmaintained transitive crates (spec 8)" },
+  { crate = "async-stripe", reason = "pre-release; call Stripe hosted checkout and verify webhooks with hmac (spec 5)" },
+  { crate = "openssl", reason = "no OpenSSL-linked TLS (spec 8); use rustls" },
+  { crate = "openssl-sys", reason = "no OpenSSL-linked TLS (spec 8); use rustls" },
+  { crate = "native-tls", reason = "no OpenSSL-linked TLS (spec 8); use rustls" },
+  { crate = "ort", reason = "no embedding runtime (spec 8); full-text ranking plus rerank until a test set says otherwise (spec 3.4)" },
+  { crate = "fastembed", reason = "no embedding runtime (spec 8)" },
+  { crate = "candle-core", reason = "no embedding runtime (spec 8)" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
