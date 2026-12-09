@@ -376,6 +376,8 @@ describe("text meets WCAG AA (4.5 to 1) in light and dark", () => {
       "tint-text",
       ["grouped-background", "secondary-grouped-background", "tint-wash"],
     ],
+    ["label", ["overlay"]], // toast, a plane above the bars
+    ["tint-text", ["overlay"]],
     ["on-tint", ["tint-fill"]], // primary button
     ["on-tint", ["tint-fill-hover"]], // primary and secondary button under the pointer
     ["on-tint", ["tint-fill-pressed"]], // primary button, pressed

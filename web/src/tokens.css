@@ -59,6 +59,7 @@
   --color-bar: light-dark(rgba(249, 249, 249, 0.8), rgba(29, 29, 31, 0.8));
   --color-bar-solid: light-dark(#f9f9f9, #1d1d1f);
   --color-sheet: light-dark(#f5f5f7, #1d1d1f);
+  --color-overlay: light-dark(#ffffff, #2c2c2e);
   --color-scrim: light-dark(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.6));
   --shadow-overlay: 0 8px 32px
     light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.4));

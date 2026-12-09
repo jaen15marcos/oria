@@ -16,7 +16,7 @@
   min-height: var(--target);
   padding: 0 var(--space-16);
   border-radius: var(--radius-card);
-  background: var(--color-secondary-grouped-background);
+  background: var(--color-overlay);
   box-shadow: var(--shadow-overlay);
   pointer-events: auto;
   animation: toast-in var(--duration) ease-out;
