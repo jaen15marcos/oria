@@ -17,6 +17,7 @@ git config user.name test
 git config commit.gpgsign false
 # A developer setting that changes how git prints paths must not switch the check off.
 git config diff.noprefix true
+git config diff.interHunkContext 100
 printf 'old 1\nold 2\n' > "src/my lib.rs"
 git add . && git commit -q -m base
 git branch base
@@ -68,6 +69,7 @@ expect pass "exactly 80%" "12 of 15" "$tmp/edge.info" base
 report "$tmp/low.info" "1 1 1 1 1 1 1 1 0 0" "1 1 1 0 0"
 expect fail "below 80%" "11 of 15" "$tmp/low.info" base
 expect fail "uncovered lines are listed" "src/my lib.rs:11" "$tmp/low.info" base
+GIT_LITERAL_PATHSPECS=1 expect fail "pathspec settings in the environment" "11 of 15" "$tmp/low.info" base
 
 # Only the untracked file is uncovered: 10 of 15, so untracked files count.
 report "$tmp/untracked.info" "1 1 1 1 1 1 1 1 1 1" "0 0 0 0 0"
@@ -85,6 +87,18 @@ rm "src/tab$(printf '\t')name.rs"
 git add . && git commit -q -m change
 # The report file does not exist: passing proves the report command is not run when nothing changed.
 expect pass "nothing changed" "no changed lines" "$tmp/absent.info" HEAD
+
+# Two uncovered changed lines far apart, every line between them covered and unchanged:
+# the unchanged lines must not be counted, whatever hunk-merging the developer has configured.
+sed -i.bak -e '1s/.*/changed first/' -e '12s/.*/changed last/' "src/my lib.rs" && rm "src/my lib.rs.bak"
+{
+  echo "SF:$root/src/my lib.rs"
+  for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    case $n in 1 | 12) echo "DA:$n,0" ;; *) echo "DA:$n,1" ;; esac
+  done
+  echo "end_of_record"
+} > "$tmp/apart.info"
+expect fail "unchanged lines between hunks are not counted" "0 of 2" "$tmp/apart.info" HEAD
 
 [ "$fail" -eq 0 ] && echo "ok coverage: 80% floor on changed lines, untracked files counted, fails closed"
 exit "$fail"

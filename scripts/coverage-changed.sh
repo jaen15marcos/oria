@@ -20,6 +20,8 @@ cd "$root"
 
 # "<path>\t<line>" for every added line. Paths come from NUL-separated lists and line numbers
 # from hunk headers of one file at a time, so nothing depends on how git prints or quotes paths.
+# Settings that change which paths match or how hunks are cut are overridden, not trusted.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 tab=$(printf '\t')
 newline='
 '
@@ -39,7 +41,7 @@ while IFS= read -r -d '' path; do
       split(substr($3, 2), span, ",")
       n = (span[2] == "") ? 1 : span[2]
       for (i = 0; i < n; i++) print ENVIRON["P"] "\t" span[1] + i
-    }' < <(GIT_LITERAL_PATHSPECS=1 git diff --no-color --no-ext-diff -U0 "$from" -- "$path")
+    }' < <(GIT_LITERAL_PATHSPECS=1 git diff --no-color --no-ext-diff --no-textconv -U0 --inter-hunk-context=0 "$from" -- "$path")
 done < <(git diff --name-only -z --diff-filter=d "$from" -- '*.rs')
 while IFS= read -r -d '' path; do
   add_lines "$path" '{ print ENVIRON["P"] "\t" NR }' < "$path"
