@@ -1,6 +1,7 @@
 //! Routes, sessions, rate limits, request IDs, static files, health and server-sent events.
 
 pub mod config;
+pub mod db;
 pub mod error;
 pub mod flags;
 pub mod health;
@@ -9,6 +10,7 @@ pub mod request;
 
 use std::any::Any;
 use std::path::Path;
+use std::time::Duration;
 
 use axum::Router;
 use axum::http::StatusCode;
@@ -22,23 +24,39 @@ use tower_http::services::{ServeDir, ServeFile};
 use crate::config::Config;
 use crate::error::ApiError;
 
+/// What every handler can reach: the database and the feature flags in use.
+#[derive(Clone)]
+pub struct AppState {
+    pub pool: sqlx::PgPool,
+    pub flags: flags::LiveFlags,
+}
+
+impl AppState {
+    /// Every flag is off until `flags` is first refreshed.
+    pub fn new(pool: sqlx::PgPool) -> Self {
+        let flags = flags::LiveFlags::default();
+        Self { pool, flags }
+    }
+}
+
 /// The whole application: the routes, then the built front end for every other path. The
 /// front end routes in the browser, so an unknown path answers with `index.html`.
-pub fn router(static_dir: &Path) -> Router {
+pub fn router(static_dir: &Path, state: AppState) -> Router {
     let front_end =
         ServeDir::new(static_dir).fallback(ServeFile::new(static_dir.join("index.html")));
-    with_middleware(routes().fallback_service(front_end))
+    with_middleware(routes(state).fallback_service(front_end))
 }
 
 /// The routes the server answers itself. An unknown path under `/api` is an error, never
 /// the front end.
-fn routes() -> Router {
+fn routes(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
         .route("/api", any(api_not_found))
         .route("/api/", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
+        .with_state(state)
 }
 
 async fn api_not_found() -> ApiError {
@@ -67,20 +85,33 @@ pub async fn run(mode: Option<&str>) -> Result<(), String> {
             let config = Config::from_env().map_err(|error| error.to_string())?;
             serve(&config).await
         }
+        Some("migrate") => {
+            let url = Config::database_url_from_env().map_err(|error| error.to_string())?;
+            let applied = db::migrate(&db::pool(&url)?).await?;
+            println!("app: {applied} migrations applied");
+            Ok(())
+        }
         Some("worker") => Err("the worker mode is not built yet: it arrives with the queue".into()),
-        Some(other) => Err(format!("unknown mode '{other}': use web or worker")),
-        None => Err("usage: app <web|worker>".into()),
+        Some(other) => Err(format!(
+            "unknown mode '{other}': use web, worker or migrate"
+        )),
+        None => Err("usage: app <web|worker|migrate>".into()),
     }
 }
 
 async fn serve(config: &Config) -> Result<(), String> {
+    let state = AppState::new(db::pool(&config.database_url)?);
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await
         .map_err(|error| format!("cannot listen on {}: {error}", config.bind))?;
     let stop = stop_signal().map_err(|error| format!("cannot wait for a stop signal: {error}"))?;
     logging::init();
     tracing::info!(bind = %config.bind, "listening");
-    serve_until(listener, router(&config.static_dir), stop).await
+    let every = Duration::from_secs(config.flags_refresh_seconds.get());
+    let refresh = state.flags.clone().refresh_every(state.pool.clone(), every);
+    let served = serve_until(listener, router(&config.static_dir, state), stop).await;
+    refresh.abort();
+    served
 }
 
 /// A future that resolves when the process is told to stop: SIGTERM (a balancer draining the
@@ -125,6 +156,7 @@ where
 mod test_support {
     use std::path::PathBuf;
 
+    use crate::AppState;
     use axum::Router;
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
@@ -146,6 +178,13 @@ mod test_support {
 
     pub async fn body_json(response: Response) -> serde_json::Value {
         serde_json::from_str(&body_text(response).await).expect("a JSON body")
+    }
+
+    /// A state whose database is a port nobody listens on. No connection is tried until a
+    /// handler asks for one, so it serves every test that is not about the database.
+    pub fn no_database() -> AppState {
+        let url = "postgres://nobody:seeded-pass@127.0.0.1:1/none";
+        AppState::new(crate::db::pool(&url.into()).unwrap())
     }
 
     /// A fresh directory that looks like a built front end, with a file beside it that must
@@ -173,7 +212,7 @@ mod test_support {
 mod tests {
     use super::*;
     use crate::logging::tests::capture;
-    use crate::test_support::{body_text, get, static_dir};
+    use crate::test_support::{body_text, get, no_database, static_dir};
     use axum::http::header;
     use std::time::Duration;
     use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
@@ -182,7 +221,7 @@ mod tests {
 
     #[tokio::test]
     async fn static_files_are_served_from_the_directory() {
-        let app = router(&static_dir("served"));
+        let app = router(&static_dir("served"), no_database());
         let response = get(app.clone(), "/assets/app.js").await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()[header::CONTENT_TYPE], "text/javascript");
@@ -195,7 +234,7 @@ mod tests {
 
     #[tokio::test]
     async fn static_files_unknown_path_answers_with_index_html() {
-        let app = router(&static_dir("fallback"));
+        let app = router(&static_dir("fallback"), no_database());
         for path in ["/onboarding/3", "/assets/missing.js", "/apiary"] {
             let response = get(app.clone(), path).await;
             assert_eq!(response.status(), StatusCode::OK, "{path}");
@@ -205,7 +244,7 @@ mod tests {
 
     #[tokio::test]
     async fn static_files_never_answer_under_api_or_for_the_server_routes() {
-        let app = router(&static_dir("api"));
+        let app = router(&static_dir("api"), no_database());
         for path in ["/api", "/api/", "/api/v1/nothing", "/api/index.html"] {
             let response = get(app.clone(), path).await;
             assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
@@ -217,7 +256,7 @@ mod tests {
 
     #[tokio::test]
     async fn static_files_outside_the_directory_are_not_served() {
-        let app = router(&static_dir("outside"));
+        let app = router(&static_dir("outside"), no_database());
         for path in [
             "/../outside.txt",
             "/..%2Foutside.txt",
@@ -241,6 +280,8 @@ mod tests {
         let config = Config {
             bind: "192.0.2.1:8080".parse().unwrap(),
             static_dir: static_dir("serve"),
+            database_url: "postgres://nobody:seeded-pass@127.0.0.1:1/none".into(),
+            flags_refresh_seconds: std::num::NonZeroU64::MIN,
         };
         let error = serve(&config).await.unwrap_err();
         assert!(error.contains("cannot listen on 192.0.2.1:8080"), "{error}");
@@ -276,7 +317,7 @@ mod tests {
         fn start(name: &str) -> Self {
             let (wires, listener) = mpsc::unbounded_channel();
             let (stop, stopped) = oneshot::channel::<()>();
-            let app = router(&static_dir(name));
+            let app = router(&static_dir(name), no_database());
             let done = tokio::spawn(serve_until(Wires(listener), app, async {
                 let _ = stopped.await;
             }));

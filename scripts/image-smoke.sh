@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the image and drives it (spec 7.10). Needs a Docker daemon, curl, jq and a free port,
+# Builds the image and drives it (spec 7.10), against the PostgreSQL of compose.yaml: the image
+# migrates the development database, then serves. Needs a Docker daemon, curl, jq and a free port,
 # so it is a CI step of its own and not part of scripts/check.sh.
 # Usage: scripts/image-smoke.sh            IMAGE_PORT (default 8080) is the host port used.
 set -euo pipefail
@@ -31,9 +32,29 @@ printf '%s\n' "$user" | grep -Eq '^[1-9][0-9]*(:[1-9][0-9]*)?$' || bad "the imag
 size=$(docker image inspect --format '{{.Size}}' "$image")
 [ "$size" -le "$max_bytes" ] || bad "the image is $size bytes, over $max_bytes"
 
+# The database: the one of compose.yaml, reached by its service name on the compose network.
+scripts/dev-env.sh > /dev/null
+docker compose up --detach --wait --quiet-pull
+password=$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)
+network=$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$(docker compose ps --quiet postgres)")
+[ -n "$password" ] && [ -n "$network" ] || {
+  echo "FAIL image-smoke: no POSTGRES_PASSWORD in .env, or the database container is on no network"
+  exit 1
+}
+# Passed by name, so the value is on no command line.
+export APP_DATABASE_URL="postgres://postgres:$password@postgres:5432/app"
+
+# Migrations run once, before the server (spec 7.3). A second run finds nothing to do.
+migrate() {
+  docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --network "$network" --env APP_DATABASE_URL "$image" migrate 2>&1
+}
+migrate | grep -q 'migrations applied$' || bad "the image did not migrate the database"
+[ "$(migrate)" = "app: 0 migrations applied" ] || bad "a second migrate did not say it applied nothing"
+
 # Nothing in the image may need to write to its file system or hold a privilege.
 container=$(docker run --detach --read-only --cap-drop ALL --security-opt no-new-privileges \
-  --publish "127.0.0.1:$port:8080" "$image")
+  --network "$network" --env APP_DATABASE_URL --publish "127.0.0.1:$port:8080" "$image")
 
 up=0
 for _ in $(seq 1 60); do
@@ -79,6 +100,7 @@ exit_code=$(docker inspect --format '{{.State.ExitCode}}' "$container")
 # Every line the container wrote is one JSON object, and the stop is among them.
 docker logs "$container" > "$tmp/log" 2>&1
 [ -s "$tmp/log" ] || bad "the container logged nothing"
+! grep -qF -- "$password" "$tmp/log" || bad "the log shows the database password"
 jq --exit-status --slurp 'all(type == "object")' "$tmp/log" > /dev/null || bad "a log line is not a JSON object"
 grep -q '"message":"stopped"' "$tmp/log" || bad "the log does not say the server stopped"
 
@@ -87,4 +109,4 @@ if [ "$fail" -ne 0 ]; then
   sed 's/^/  /' "$tmp/log"
   exit 1
 fi
-echo "ok image-smoke: built ($size bytes, user $user), served, stopped cleanly in ${took}s"
+echo "ok image-smoke: built ($size bytes, user $user), migrated, ready with its database, served, stopped cleanly in ${took}s"

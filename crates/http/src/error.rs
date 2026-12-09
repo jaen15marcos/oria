@@ -83,7 +83,7 @@ mod tests {
                 "/broken",
                 on_get(|| async { (StatusCode::BAD_GATEWAY, "seeded upstream detail") }),
             );
-        crate::with_middleware(routes.merge(crate::routes()))
+        crate::with_middleware(routes.merge(crate::routes(crate::test_support::no_database())))
     }
 
     /// Asserts the body is exactly the error shape and returns (code, message).

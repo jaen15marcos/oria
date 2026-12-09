@@ -22,8 +22,18 @@ need "does not pin the Rust toolchain" '^  RUST_TOOLCHAIN: "[0-9]+\.[0-9]+\.[0-9
 need "does not pin Node" '^  NODE_VERSION: "[0-9]+\.[0-9]+\.[0-9]+"$'
 need "does not install the pinned Node" '^          node-version: \$\{\{ env\.NODE_VERSION \}\}$'
 need "does not install Node with a pinned action" '^        uses: actions/setup-node@[0-9a-f]{40} '
+need "does not write .env for the database" '^          scripts/dev-env\.sh$'
+need "does not start the PostgreSQL of compose.yaml" '^          docker compose up --detach --wait --quiet-pull$'
 need "does not build and drive the container image" '^        run: scripts/image-smoke\.sh$'
 need "does not run the image job after the check" '^    needs: check$'
+
+# The database is started before the check, and by nothing but compose.yaml.
+start=$(grep -n '^          docker compose up ' "$ci" | head -n 1 | cut -d: -f1)
+check=$(grep -n '^        run: scripts/check\.sh$' "$ci" | head -n 1 | cut -d: -f1)
+if [ -z "$start" ] || [ -z "$check" ] || [ "$start" -ge "$check" ] || grep -Eq '^\s*services:|postgres:[0-9]' "$ci"; then
+  echo "FAIL $ci: PostgreSQL is not started from compose.yaml before scripts/check.sh"
+  fail=1
+fi
 
 # Read-only token, and nothing wider anywhere in the file.
 if [ "$(grep -A1 '^permissions:$' "$ci" | tail -n 1)" != "  contents: read" ] || grep -Eq 'write-all|: write( |$)' "$ci"; then

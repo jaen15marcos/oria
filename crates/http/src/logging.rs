@@ -108,7 +108,10 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn logging_writes_one_json_line_per_request_with_its_id() {
         let (log, _guard) = capture();
-        let app = crate::router(&static_dir("logging-line"));
+        let app = crate::router(
+            &static_dir("logging-line"),
+            crate::test_support::no_database(),
+        );
         let response = get(app, "/healthz?probe=1").await;
         let request_id = response.headers()["x-request-id"].to_str().unwrap();
 
@@ -129,7 +132,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn logging_an_error_and_a_panic_carry_the_request_id() {
         let (log, _guard) = capture();
-        let app = crate::with_middleware(crate::routes().route(
+        let app = crate::with_middleware(crate::routes(crate::test_support::no_database()).route(
             "/panic",
             axum::routing::get(|| async {
                 if true {
@@ -169,7 +172,10 @@ pub(crate) mod tests {
             "whsec_seededbody",
         ];
         let (log, _guard) = capture();
-        let app = crate::router(&static_dir("logging-secrets"));
+        let app = crate::router(
+            &static_dir("logging-secrets"),
+            crate::test_support::no_database(),
+        );
         for path in ["/healthz", "/api/v1/sign-in", "/onboarding"] {
             let uri = format!("{path}?token={}&password={}", seeded[2], seeded[3]);
             let request = Request::post(uri)
