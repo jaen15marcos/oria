@@ -74,11 +74,11 @@ fn error_shape(response: Response, request_id: &str) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{get, send};
+    use crate::test_support::{get, send, static_dir};
     use axum::Router;
 
     fn app() -> Router {
-        crate::with_middleware(crate::routes())
+        crate::router(&static_dir("request"))
     }
 
     fn id_of(response: &Response) -> Uuid {
@@ -88,7 +88,14 @@ mod tests {
 
     #[tokio::test]
     async fn request_id_is_a_uuid_v7_on_every_response() {
-        for path in ["/healthz", "/readyz", "/api/v1/nothing"] {
+        for path in [
+            "/healthz",
+            "/readyz",
+            "/api/v1/nothing",
+            "/",
+            "/assets/app.js",
+            "/onboarding",
+        ] {
             let response = get(app(), path).await;
             assert_eq!(id_of(&response).get_version_num(), 7, "{path}");
         }
