@@ -27,20 +27,45 @@ if [ -n "$outside" ]; then
   fail=1
 fi
 
+# Code that writes code: a procedural macro or a build script can put a query together from parts,
+# or write a file, that no rule here sees.
+writers=$(printf '%s' "$metadata" |
+  jq -r '.packages[] | .name as $crate | .targets[] | select(.kind | any(. == "proc-macro" or . == "custom-build")) |
+    "\($crate): the target \(.name) is a procedural macro or a build script: this lint cannot read what it writes"')
+if [ -n "$writers" ]; then
+  printf 'FAIL sql-lint: %s\n' "$writers"
+  fail=1
+fi
+
 # A path dependency that is not a workspace member is compiled but is in no list above.
 strangers=$(printf '%s' "$metadata" |
   jq -r '[.packages[].manifest_path | rtrimstr("/Cargo.toml")] as $members | .packages[] | .name as $crate | .dependencies[] |
-    select(.path != null and ([.path] | inside($members) | not)) | "\($crate) depends on \(.name) by a path that is not a workspace member"')
+    select(.path != null and (.path as $path | $members | index($path) | not)) | "\($crate) depends on \(.name) by a path that is not a workspace member"')
 if [ -n "$strangers" ]; then
   printf 'FAIL sql-lint: %s\n' "$strangers"
   fail=1
 fi
 
-# A patched or replaced dependency is code under a name the registry does not vouch for.
-if grep -Eq '^[[:space:]]*\[[[:space:]]*(patch|replace)([].[:space:]]|$)' "$root/Cargo.toml"; then
-  echo "FAIL sql-lint: a [patch] or [replace] table in Cargo.toml"
+# A patched or replaced dependency is code under a name the registry does not vouch for, and TOML
+# has many spellings for one (a table, a dotted key, a quoted or escaped key). So the root manifest
+# is held to what it may be: `[workspace]` tables and nothing before the first of them.
+strays=$(awk '
+  /^[ \t]*(#.*)?$/ { next }
+  /^[ \t]*\[/ { seen = 1; if ($0 !~ /^\[workspace(\.[A-Za-z0-9_-]+)*\][ \t]*(#.*)?$/) print NR; next }
+  !seen { print NR }
+' "$root/Cargo.toml")
+for line in $strays; do
+  echo "FAIL sql-lint: Cargo.toml:$line: the root manifest holds only [workspace] tables (a patch or a replacement, under any spelling, swaps the code of a dependency)"
   fail=1
-fi
+done
+
+# Cargo's own configuration can patch a dependency too, or override one with `paths`.
+for config in "$root/.cargo/config" "$root/.cargo/config.toml"; do
+  if [ -e "$config" ] || [ -L "$config" ]; then
+    echo "FAIL sql-lint: ${config#"$root/"}: a cargo configuration file in the repository can patch or override a dependency"
+    fail=1
+  fi
+done
 
 # A symbolic link could point at code outside the files read here.
 if [ -n "$(find "$root/crates" -type l -print -quit)" ]; then

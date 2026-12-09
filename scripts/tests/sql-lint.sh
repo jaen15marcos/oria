@@ -377,7 +377,61 @@ printf '\n[patch.crates-io]\nsqlx = { path = "vendor/sqlx" }\n' >> "$tmp/patched
 mkdir -p "$tmp/patched/vendor/sqlx/src"
 printf '[package]\nname = "sqlx"\nversion = "0.9.1"\nedition = "2024"\n' > "$tmp/patched/vendor/sqlx/Cargo.toml"
 : > "$tmp/patched/vendor/sqlx/src/lib.rs"
-expect fail "a patched dependency" patched "a [patch] or [replace] table"
+expect fail "a patched dependency" patched "Cargo.toml:5: the root manifest holds only [workspace] tables"
+
+# The same patch in TOML's other spellings, and a replacement.
+workspace dotted
+printf 'fn f() {}\n' > "$tmp/dotted/crates/one/src/lib.rs"
+printf 'patch.crates-io.sqlx = { path = "vendor/sqlx" }\n[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n' > "$tmp/dotted/Cargo.toml"
+expect fail "a patch as a dotted key before the first table" dotted "Cargo.toml:1: the root manifest holds only [workspace] tables"
+
+spelt=0
+for spelling in '[ patch . crates-io ]' '["patch".crates-io]' '["patch".crates-io]' '  [replace]'; do
+  spelt=$((spelt + 1))
+  workspace "spelt$spelt"
+  printf 'fn f() {}\n' > "$tmp/spelt$spelt/crates/one/src/lib.rs"
+  printf '%s\n' "$spelling" >> "$tmp/spelt$spelt/Cargo.toml"
+  expect fail "a patch or replacement, spelling $spelt" "spelt$spelt" "Cargo.toml:4: the root manifest holds only [workspace] tables"
+done
+
+workspace tables
+printf 'fn f() {}\n' > "$tmp/tables/crates/one/src/lib.rs"
+printf '# The workspace.\n\n[workspace] # one\nresolver = "3"\nmembers = ["crates/*"]\n\n[workspace.lints.rust]\nunsafe_code = "forbid"\n' > "$tmp/tables/Cargo.toml"
+expect pass "a root manifest of workspace tables and comments" tables "ok sql-lint: 1 files"
+
+for name in config config.toml; do
+  workspace "cargo-$name"
+  printf 'fn f() {}\n' > "$tmp/cargo-$name/crates/one/src/lib.rs"
+  mkdir "$tmp/cargo-$name/.cargo"
+  printf '[net]\noffline = true\n' > "$tmp/cargo-$name/.cargo/$name"
+  expect fail "a cargo configuration file, .cargo/$name" "cargo-$name" ".cargo/$name: a cargo configuration file in the repository"
+done
+
+# The outside path is the start of a member's path: only the whole path makes it a member.
+workspace near 'cr = { path = "../../cr" }'
+printf 'exclude = ["cr"]\n' >> "$tmp/near/Cargo.toml"
+printf 'fn f() {}\n' > "$tmp/near/crates/one/src/lib.rs"
+mkdir -p "$tmp/near/cr/src"
+printf '[package]\nname = "cr"\nversion = "0.1.0"\nedition = "2024"\n' > "$tmp/near/cr/Cargo.toml"
+printf 'pub fn f(s: &str) { sqlx::query(s); }\n' > "$tmp/near/cr/src/lib.rs"
+expect fail "a path dependency whose path is the start of a member's" near "one depends on cr by a path that is not a workspace member"
+
+workspace writer
+printf 'fn f() {}\n' > "$tmp/writer/crates/one/src/lib.rs"
+mkdir -p "$tmp/writer/crates/pm/src"
+printf '[package]\nname = "pm"\nversion = "0.1.0"\nedition = "2024"\n\n[lib]\nproc-macro = true\n' > "$tmp/writer/crates/pm/Cargo.toml"
+cat > "$tmp/writer/crates/pm/src/lib.rs" <<'EOF'
+#[proc_macro]
+pub fn q(i: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    format!("::sq{}::query(&format!(\"select {{}}\", {}))", "lx", i).parse().unwrap()
+}
+EOF
+expect fail "a procedural macro crate in the workspace" writer "pm: the target pm is a procedural macro or a build script"
+
+workspace built
+printf 'fn f() {}\n' > "$tmp/built/crates/one/src/lib.rs"
+printf 'fn main() {}\n' > "$tmp/built/crates/one/build.rs"
+expect fail "a build script" built "one: the target build-script-build is a procedural macro or a build script"
 
 workspace linked
 printf 'fn f() {}\n' > "$tmp/linked/crates/one/src/lib.rs"
