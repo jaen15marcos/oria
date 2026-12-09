@@ -1,0 +1,53 @@
+/* Page defaults. Values come from tokens.css. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-grouped-background);
+  color: var(--color-label);
+  font: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+/* One focus ring everywhere, in the signal colour, for keyboard users only. */
+:focus-visible {
+  outline: var(--focus-ring) solid var(--color-tint);
+  outline-offset: var(--hairline);
+}
+
+svg.lucide {
+  width: var(--icon);
+  height: var(--icon);
+  stroke-width: var(--icon-stroke);
+  flex: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: var(--pixel);
+  height: var(--pixel);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Coverage on changed lines (spec 7.11): at least 80% of the executable Rust lines added
+# Coverage on changed lines (spec 7.11): at least 80% of the executable lines added
 # since the merge base with <base> must be hit by a test.
 # Usage: scripts/coverage-changed.sh <base ref> <command that prints an lcov report>...
+# COVERAGE_SUFFIXES (default "rs") names the source files the report covers, for example
+# "ts tsx" for the front end. The report must name its files by absolute path.
 #
 # Counts committed, uncommitted, untracked and ignored changes. Lines the compiler does not
 # instrument (comments, declarations) have no entry in the report and are not counted.
@@ -22,9 +24,23 @@ fi
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 
+names=()
+# read, not word splitting: a suffix must never be expanded as a file pattern.
+read -ra suffixes <<< "${COVERAGE_SUFFIXES:-rs}"
+for suffix in "${suffixes[@]}"; do
+  case "$suffix" in
+    *[!a-z]*)
+      echo "FAIL coverage: COVERAGE_SUFFIXES takes file suffixes in lower-case letters, got '$suffix'"
+      exit 1
+      ;;
+  esac
+  [ "${#names[@]}" -eq 0 ] || names+=(-o)
+  names+=(-name "*.$suffix")
+done
+
 # The report cannot be built for a workspace with no executable code, so it is built only
-# when some Rust file on disk differs from the base. Build output is skipped; anything else
-# that differs, tracked or not, makes the report necessary.
+# when some source file on disk differs from the base. Build output and installed packages
+# are skipped; anything else that differs, tracked or not, makes the report necessary.
 differs=0
 while IFS= read -r -d '' path; do
   path=${path#./}
@@ -32,7 +48,7 @@ while IFS= read -r -d '' path; do
     differs=1
     break
   fi
-done < <(find . \( -path ./.git -o -path ./target -o -path ./.tools \) -prune -o -type f -name '*.rs' -print0)
+done < <(find . \( -path ./.git -o -path ./target -o -path ./.tools -o -name node_modules \) -prune -o -type f \( "${names[@]}" \) -print0)
 
 if [ "$differs" -eq 0 ]; then
   echo "ok coverage: no changed lines since $base"

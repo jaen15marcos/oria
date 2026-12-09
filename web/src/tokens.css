@@ -1,0 +1,132 @@
+/*
+ * Design tokens (spec 10.2). Every colour, type, space, radius, shadow and duration value
+ * of the front end lives in this file and nowhere else; src/tokens.test.ts enforces it.
+ * The one value CSS cannot read from here is the 834px breakpoint of an @media rule.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Colour: the table of spec 10.2, light values. */
+  --color-tint: #007aff;
+  --color-label: #000000;
+  --color-secondary-label: rgba(60, 60, 67, 0.6);
+  --color-tertiary-label: rgba(60, 60, 67, 0.3);
+  --color-background: #ffffff;
+  --color-grouped-background: #f2f2f7;
+  --color-secondary-grouped-background: #ffffff;
+  --color-separator: rgba(60, 60, 67, 0.29);
+  --color-success: #34c759;
+  --color-warning: #ff9500;
+  --color-destructive: #ff3b30;
+
+  /*
+   * Text variants. The table values above do not reach WCAG AA (4.5 to 1) as text, which
+   * spec 10.5 requires, so text uses these darker values of the same hues. The table values
+   * stay for marks that are not text: the focus ring, progress, the current tab's icon.
+   */
+  --color-tint-text: #005fbf;
+  --color-tint-fill: #005fbf;
+  --color-on-tint: #ffffff;
+  --color-tint-wash: rgba(0, 122, 255, 0.12);
+  --color-secondary-text: rgba(60, 60, 67, 0.75);
+  --color-destructive-text: #c9000f;
+
+  /* Surfaces. */
+  --color-fill: rgba(120, 120, 128, 0.16);
+  --color-thumb: #ffffff;
+  --color-bar: rgba(249, 249, 249, 0.8);
+  --color-bar-solid: #f9f9f9;
+  --color-scrim: rgba(0, 0, 0, 0.4);
+  --shadow-overlay: 0 8px 32px rgba(0, 0, 0, 0.12);
+  --shadow-thumb: 0 1px 4px rgba(0, 0, 0, 0.12);
+
+  /* Type: size / line height in rem (px divided by 16), so text scales with the user's setting. */
+  --font-stack:
+    -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-large-title: 400 2.125rem/2.5625rem var(--font-stack);
+  --font-title-1: 400 1.75rem/2.125rem var(--font-stack);
+  --font-title-2: 400 1.375rem/1.75rem var(--font-stack);
+  --font-title-3: 400 1.25rem/1.5625rem var(--font-stack);
+  --font-headline: 600 1.0625rem/1.375rem var(--font-stack);
+  --font-body: 400 1.0625rem/1.375rem var(--font-stack);
+  --font-callout: 400 1rem/1.3125rem var(--font-stack);
+  --font-subheadline: 400 0.9375rem/1.25rem var(--font-stack);
+  --font-footnote: 400 0.8125rem/1.125rem var(--font-stack);
+  --font-caption: 400 0.75rem/1rem var(--font-stack);
+  --weight-emphasis: 600;
+
+  /* Space: the 8-point grid, with 4 for fine adjustment. */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --gutter: 16px;
+
+  /* Shape and size. */
+  --target: 44px;
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-thumb: 8px;
+  --radius-pill: 999px;
+  --hairline: 0.5px;
+  --pixel: 1px;
+  --focus-ring: 3px;
+  --progress-bar: 4px;
+  --grabber-width: 36px;
+  --grabber-height: 5px;
+  --icon: 1.375rem;
+  --icon-stroke: 1.5;
+  --ring: 7.5rem;
+  --ring-stroke: 10;
+  --sidebar: 240px;
+  --content: 640px;
+  --bar: 44px;
+  --tab-bar: 56px;
+
+  /* Materials and motion. */
+  --blur-bar: blur(20px) saturate(180%);
+  --duration: 250ms;
+  --duration-shimmer: 1600ms;
+  --dim-disabled: 0.4;
+  --dim-pressed: 0.7;
+}
+
+@media (min-width: 834px) {
+  :root {
+    --gutter: 24px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Colour: the table of spec 10.2, dark values. */
+    --color-tint: #0a84ff;
+    --color-label: #ffffff;
+    --color-secondary-label: rgba(235, 235, 245, 0.6);
+    --color-tertiary-label: rgba(235, 235, 245, 0.3);
+    --color-background: #000000;
+    --color-grouped-background: #000000;
+    --color-secondary-grouped-background: #1c1c1e;
+    --color-separator: rgba(84, 84, 88, 0.6);
+    --color-success: #30d158;
+    --color-warning: #ff9f0a;
+    --color-destructive: #ff453a;
+
+    --color-tint-text: #409cff;
+    --color-tint-fill: #0071e3;
+    --color-tint-wash: rgba(10, 132, 255, 0.2);
+    --color-secondary-text: rgba(235, 235, 245, 0.6);
+    --color-destructive-text: #ff8580;
+
+    --color-fill: rgba(120, 120, 128, 0.32);
+    --color-thumb: #636366;
+    --color-bar: rgba(29, 29, 31, 0.8);
+    --color-bar-solid: #1d1d1f;
+    --color-scrim: rgba(0, 0, 0, 0.6);
+    --shadow-overlay: 0 8px 32px rgba(0, 0, 0, 0.4);
+    --shadow-thumb: 0 1px 4px rgba(0, 0, 0, 0.4);
+  }
+}

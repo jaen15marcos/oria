@@ -1,0 +1,38 @@
+.skeleton {
+  border-radius: var(--radius-card);
+  background: var(--color-secondary-grouped-background);
+}
+
+.skeleton-row {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-16);
+}
+
+.skeleton-block {
+  height: var(--space-12);
+  border-radius: var(--radius-pill);
+  background: var(--color-fill);
+  animation: skeleton-shimmer var(--duration-shimmer) ease-in-out infinite
+    alternate;
+}
+
+.skeleton-title {
+  width: 55%;
+}
+
+.skeleton-detail {
+  width: 80%;
+}
+
+@keyframes skeleton-shimmer {
+  to {
+    opacity: var(--dim-disabled);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-block {
+    animation: none;
+  }
+}

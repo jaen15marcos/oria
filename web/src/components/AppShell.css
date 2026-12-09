@@ -1,0 +1,97 @@
+.shell-main {
+  max-width: var(--content);
+  margin: 0 auto;
+  /* Room for the tab bar, so the last content can scroll clear of it. */
+  padding-bottom: calc(
+    var(--tab-bar) + env(safe-area-inset-bottom) + var(--space-32)
+  );
+}
+
+.shell-nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 2;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--color-bar);
+  -webkit-backdrop-filter: var(--blur-bar);
+  backdrop-filter: var(--blur-bar);
+  box-shadow: 0 calc(-1 * var(--hairline)) 0 var(--color-separator);
+}
+
+@supports not ((backdrop-filter: none) or (-webkit-backdrop-filter: none)) {
+  .shell-nav {
+    background: var(--color-bar-solid);
+  }
+}
+
+.shell-nav ul {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shell-nav a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  min-height: var(--tab-bar);
+  font: var(--font-caption);
+  color: var(--color-secondary-text);
+  text-decoration: none;
+  outline-offset: calc(-1 * var(--focus-ring));
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shell-nav a[aria-current="page"] {
+  color: var(--color-tint-text);
+}
+
+.shell-icon {
+  display: grid;
+}
+
+@media (min-width: 834px) {
+  .shell {
+    display: grid;
+    grid-template-columns: var(--sidebar) 1fr;
+    min-height: 100vh;
+  }
+
+  .shell-main {
+    width: 100%;
+    padding-bottom: var(--space-48);
+  }
+
+  .shell-nav {
+    position: sticky;
+    inset: 0 auto auto;
+    height: 100vh;
+    padding: var(--space-24) var(--space-12);
+    box-shadow: var(--hairline) 0 0 var(--color-separator);
+  }
+
+  .shell-nav ul {
+    grid-auto-flow: row;
+    gap: var(--space-4);
+  }
+
+  .shell-nav a {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--space-12);
+    min-height: var(--target);
+    padding: 0 var(--space-12);
+    border-radius: var(--radius-control);
+    font: var(--font-body);
+    color: var(--color-label);
+  }
+
+  .shell-nav a[aria-current="page"] {
+    background: var(--color-tint-wash);
+  }
+}
