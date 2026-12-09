@@ -1,7 +1,7 @@
 ---
 name: db-and-migrations
 description: Use when adding or changing a table, a column, an index, a query or a migration. sqlx patterns with bound parameters, the acting user on every query, row-level security on every user-data table, reversible expand-then-contract migrations, and testing a migration on a copy before it merges.
-paths: migrations/**
+paths: crates/*/migrations/**
 ---
 
 # Database and migrations
@@ -12,7 +12,7 @@ One PostgreSQL database holds the data, the queue and the sessions. Two rules ca
 
 ## When to use
 
-Any change under `migrations/`, any new `sqlx` query, any new table or column.
+Any change under `crates/*/migrations/`, any new `sqlx` query, any new table or column.
 
 ## Steps
 

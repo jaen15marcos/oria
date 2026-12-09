@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 # Stop hook (spec 9.5): run scripts/check.sh; if it fails, the agent continues working.
 # Exit 2 blocks the stop and shows stderr to the agent.

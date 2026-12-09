@@ -5,3 +5,5 @@
 /web/coverage
 /.playwright-mcp
 /.env
+/.claude/settings.json.bak
+/.claude/.cc-writes
