@@ -118,6 +118,13 @@ git clean -df
 git clean -d -f
 git clean -f
 git -C crates clean -xfd
+git clean -fdx && head -n 5 log
+git clean -fd; git log -n 1
+git clean -fd | sort -n
+git clean -fd $(echo -n)
+git clean -fd -e -n
+git clean -fd # -n
+head -n 1 log && git clean -fd
 EOF
 while IFS= read -r cmd; do
   run guard-shell "$(shell "$cmd")"
@@ -138,9 +145,12 @@ ls -R crates
 git clean -n
 git clean -nd
 git clean --dry-run -d
+git clean -d -n && git status
 EOF
 run guard-shell "$(shell "$(printf 'echo one\nrm -rf target')")"
 expect 2 "guard-shell refuses a recursive delete on a second line"
+run guard-shell "$(shell "$(printf 'git clean -fd\nhead -n 5 log')")"
+expect 2 "guard-shell refuses git clean when the -n belongs to a command on the next line"
 for json in '' 'not json' '{}' '{"tool_input":{"command":7}}'; do
   run guard-shell "$json"
   expect 2 "guard-shell refuses unreadable input '$json'"

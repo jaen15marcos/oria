@@ -38,9 +38,20 @@ fi
 
 # `git clean` deletes untracked (and with -x, ignored) files and directories and cannot be undone.
 # Only a dry run is allowed.
+# The dry-run flag must belong to that `git clean` itself: the command is cut into simple commands at
+# `;`, `&`, `|`, newlines, parentheses, backticks and `#`, and in every piece that mentions `clean`
+# the flag has to follow `clean` with nothing but short flags in between (not `-e`, which takes a value).
 if has "${start}git${end}" && has "${start}clean${end}"; then
-  if ! has "[[:space:]](-[[:alnum:]]*n[[:alnum:]]*|--dry-run)${end}"; then
-    refuse "git clean deletes untracked files and directories; only a dry run (-n) is allowed (spec 9.5)"
-  fi
+  flag='-[a-df-zA-DF-Z]+'
+  dry="${start}clean([[:space:]]+${flag})*[[:space:]]+(-[a-df-zA-DF-Z]*n[a-df-zA-DF-Z]*|--dry-run)${end}"
+  pieces=$(printf '%s\n' "$cmd" | tr -d "'\"\\\\" | tr ';&|()`#' '\n\n\n\n\n\n\n' | tr '\t' ' ')
+  while IFS= read -r piece; do
+    if printf '%s\n' "$piece" | grep -Eq -- "${start}clean${end}" &&
+      ! printf '%s\n' "$piece" | grep -Eq -- "$dry"; then
+      refuse "git clean deletes untracked files and directories; only a dry run (-n) is allowed (spec 9.5)"
+    fi
+  done <<EOF
+$pieces
+EOF
 fi
 exit 0
