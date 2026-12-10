@@ -21,7 +21,7 @@ Any new route, or a change to a route's input, output, authorisation or status c
 3. **Authorise in middleware.** The session gives the acting user and role. Role checks are in server middleware on the route group, not in the handler body and never in the browser.
 4. **Call the owning crate** through a public function whose first argument is the acting user. The function uses `sqlx` bound parameters and runs with the user set for row-level security (`db-and-migrations`). Asking for another user's record returns "not found", not "forbidden", so IDs cannot be probed.
 5. **Errors.** Map every failure to `{ "error": { "code", "message", "request_id" } }` with the right status. No stack trace, SQL text or internal detail to the client. Log the cause with the request ID (`errors-and-logging` rules: never CV text, self-identification, email bodies, passwords, tokens or keys).
-6. **State-changing requests** accept an `Idempotency-Key`; a repeat with the same key returns the first result and does nothing twice. Check the request origin (CSRF).
+6. **State-changing requests** accept an `Idempotency-Key`; a repeat with the same key returns the first result and does nothing twice. The origin check (CSRF) is already done for every route by `crates/http/src/origin.rs`; do not add one per route, and keep the route inside `with_middleware`.
 7. **Lists** use cursor pagination with a server-side maximum page size.
 8. **Rate limit** the route group with `tower_governor`; tighter on sign-in and anything that costs model money.
 9. **Tests** (in this order, before the handler is finished):
