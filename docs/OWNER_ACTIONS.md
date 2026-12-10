@@ -13,6 +13,10 @@ Only what needs a human: accounts, passwords, payments, legal text, design taste
 - #71, matching leaves out postings first published more than 14 days ago (spec 3.6's default). On the live boards that removes about nine in ten roles that otherwise fit; 30 or 45 days would give new users more first matches.
 - #59, #60, #63, #68: the fee-waiver answers, the occupation codes and city list, PDFs read by the model, the fallback pay bands.
 - #37, the database connection trusts the operating system's certificate authorities.
+- #72, the minimum age is 16 ("I am 16 or older"); check consent rules for 16 and 17 year-olds where you launch.
+- #79, PDFs are read to text by `unpdf` in a limited child process; the model reads the whole PDF only when that fails.
+- #81, deleting the account needs the session, not the password again (re-authentication comes with payments in M3).
+- Objective 28, the weekly summary email of spec 3.9: not built, because you asked for fewer emails. Say whether active users should get one.
 
 ## Things only you can do
 
