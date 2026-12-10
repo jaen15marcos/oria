@@ -25,6 +25,38 @@ pub struct Config {
     /// (`APP_FLAGS_REFRESH_SECONDS`).
     #[serde(default = "default_flags_refresh_seconds")]
     pub flags_refresh_seconds: NonZeroU64,
+    /// The model gateway's main route (`APP_ANTHROPIC_API_KEY`). Without it no model is
+    /// called and the features that need one say so.
+    #[serde(default)]
+    pub anthropic_api_key: Option<SecretString>,
+    #[serde(default = "default_anthropic_base_url")]
+    pub anthropic_base_url: String,
+    /// The second route, OpenAI-compatible (spec 6.4, OWNER SET): `APP_MODEL_ROUTE2_URL`,
+    /// `APP_MODEL_ROUTE2_KEY`, `APP_MODEL_ROUTE2_PREFIX`.
+    #[serde(default)]
+    pub model_route2_url: Option<String>,
+    #[serde(default)]
+    pub model_route2_key: Option<SecretString>,
+    #[serde(default)]
+    pub model_route2_prefix: String,
+    /// Spending ceilings in US dollars (spec 6.5, OWNER SET): `APP_AI_USER_DAILY_USD`,
+    /// `APP_AI_PRODUCT_MONTHLY_USD`.
+    #[serde(default = "default_user_daily_usd")]
+    pub ai_user_daily_usd: f64,
+    #[serde(default = "default_product_monthly_usd")]
+    pub ai_product_monthly_usd: f64,
+}
+
+fn default_anthropic_base_url() -> String {
+    "https://api.anthropic.com".into()
+}
+
+fn default_user_daily_usd() -> f64 {
+    0.50
+}
+
+fn default_product_monthly_usd() -> f64 {
+    50.0
 }
 
 fn default_flags_refresh_seconds() -> NonZeroU64 {

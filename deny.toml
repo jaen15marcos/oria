@@ -11,6 +11,11 @@ yanked = "deny"
 # add a licence here only after reading the licence file and recording it.
 allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
 unused-allowed-license = "allow"
+# The Mozilla root-certificate data that reqwest's platform verifier carries (LOG #62).
+# Permissive; allowed for this crate only.
+exceptions = [
+  { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+]
 
 [licenses.private]
 # Workspace crates are unpublished and carry no licence field.

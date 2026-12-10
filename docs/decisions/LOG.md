@@ -69,6 +69,8 @@ Append-only. Never read it whole: search it (`grep -n "^| 37 |" docs/decisions/L
 | 60 | 2026-12-10 | M1-04: 23 roles in two families, 2021 NOC codes, 73 cities | The examples of spec 3.2 plus the common titles of the two beta families; each role carries title phrases used to classify postings (whole-word match). Cities: the largest by population and every capital. OWNER CONFIRM the codes and the list | A bigger list from NOC; a city API | `crates/profile/data/` |
 | 61 | 2026-12-10 | M1-03: one `profiles` row with typed columns; questions answered in order | Typed columns let matching filter in SQL (spec 3.4). A question after the first unanswered one is refused (409), because 6 depends on 3 and 7 on 3 to 5; earlier answers can be changed at any time, and a new role family clears question 6. Pay bands fall back to a table (OWNER CONFIRM the figures) until the job index has 8 posted ranges for the person | A JSON column of answers | `crates/http/src/profile.rs`, `crates/profile/src/pay.rs` |
 
+| 62 | 2026-12-10 | M1-07: the gateway, its ceilings and one licence exception | Routes in order with three tries and a breaker per route (3 failures, 30 s); ceilings checked before each call from `model_calls` (US$0.50 a user a day, US$50 a month by default, OWNER SET); when spending cannot be read every call is refused. No prompt is stored yet (spec 6.5 asks for them encrypted: later, with the key management of M2). `reqwest`'s platform verifier carries `webpki-root-certs` (CDLA-Permissive-2.0, the Mozilla root data): allowed in `deny.toml` for that crate only | Storing prompts now; `webpki-roots` | `crates/ai`, `crates/http/src/ai_ledger.rs`, `deny.toml` |
+
 ## OWNER CONFIRM items built so far
 
 None yet.

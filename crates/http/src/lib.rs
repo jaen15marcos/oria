@@ -1,6 +1,7 @@
 //! Routes, sessions, rate limits, request IDs, static files, health and server-sent events.
 
 pub mod accounts;
+pub mod ai_ledger;
 pub mod cache;
 pub mod config;
 pub mod db;
@@ -30,18 +31,39 @@ use tower_http::services::{ServeDir, ServeFile};
 use crate::config::Config;
 use crate::error::ApiError;
 
-/// What every handler can reach: the database and the feature flags in use.
+/// What every handler can reach: the database, the feature flags in use and the model
+/// gateway.
 #[derive(Clone)]
 pub struct AppState {
     pub pool: sqlx::PgPool,
     pub flags: flags::LiveFlags,
+    pub ai: std::sync::Arc<ai::Gateway>,
 }
 
+/// The ceilings used when the configuration does not set them (spec 6.5, OWNER SET).
+pub const DEFAULT_CEILINGS: ai::Ceilings = ai::Ceilings {
+    user_daily_usd: 0.50,
+    product_monthly_usd: 50.0,
+};
+
 impl AppState {
-    /// Every flag is off until `flags` is first refreshed.
+    /// Every flag is off until `flags` is first refreshed; the gateway has no route.
     pub fn new(pool: sqlx::PgPool) -> Self {
+        let gateway = ai::Gateway::new(
+            Vec::new(),
+            ai_ledger::DbLedger::new(pool.clone()),
+            DEFAULT_CEILINGS,
+        );
+        Self::with_gateway(pool, gateway)
+    }
+
+    pub fn with_gateway(pool: sqlx::PgPool, gateway: ai::Gateway) -> Self {
         let flags = flags::LiveFlags::default();
-        Self { pool, flags }
+        Self {
+            pool,
+            flags,
+            ai: std::sync::Arc::new(gateway),
+        }
     }
 }
 
@@ -132,7 +154,19 @@ pub async fn run(mode: Option<&str>) -> Result<(), String> {
 }
 
 async fn serve(config: &Config) -> Result<(), String> {
-    let state = AppState::new(db::pool(&config.database_url)?);
+    let pool = db::pool(&config.database_url)?;
+    let routes = ai_ledger::Routes {
+        anthropic_base_url: config.anthropic_base_url.clone(),
+        anthropic_api_key: config.anthropic_api_key.clone(),
+        route2_url: config.model_route2_url.clone(),
+        route2_key: config.model_route2_key.clone(),
+        route2_model_prefix: config.model_route2_prefix.clone(),
+    };
+    let ceilings = ai::Ceilings {
+        user_daily_usd: config.ai_user_daily_usd,
+        product_monthly_usd: config.ai_product_monthly_usd,
+    };
+    let state = AppState::with_gateway(pool.clone(), ai_ledger::gateway(pool, routes, ceilings));
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await
         .map_err(|error| format!("cannot listen on {}: {error}", config.bind))?;
@@ -314,6 +348,13 @@ mod tests {
             static_dir: static_dir("serve"),
             database_url: "postgres://nobody:seeded-pass@127.0.0.1:1/none".into(),
             flags_refresh_seconds: std::num::NonZeroU64::MIN,
+            anthropic_api_key: Some("sk-test".to_owned().into()),
+            anthropic_base_url: "https://api.anthropic.com".into(),
+            model_route2_url: None,
+            model_route2_key: None,
+            model_route2_prefix: String::new(),
+            ai_user_daily_usd: 0.5,
+            ai_product_monthly_usd: 50.0,
         };
         let error = serve(&config).await.unwrap_err();
         assert!(error.contains("cannot listen on 192.0.2.1:8080"), "{error}");
