@@ -1,5 +1,6 @@
 //! Routes, sessions, rate limits, request IDs, static files, health and server-sent events.
 
+pub mod cache;
 pub mod config;
 pub mod db;
 pub mod error;
@@ -42,10 +43,15 @@ impl AppState {
 }
 
 /// The whole application: the routes, then the built front end for every other path. The
-/// front end routes in the browser, so an unknown path answers with `index.html`.
+/// front end routes in the browser, so an unknown path answers with `index.html`; an unknown
+/// path under `/assets` does not, because a page sent where a script was asked for would be
+/// kept as one (`cache`).
 pub fn router(static_dir: &Path, state: AppState) -> Router {
-    let front_end =
-        ServeDir::new(static_dir).fallback(ServeFile::new(static_dir.join("index.html")));
+    let pages = ServeDir::new(static_dir).fallback(ServeFile::new(static_dir.join("index.html")));
+    let front_end = Router::new()
+        .nest_service("/assets", ServeDir::new(static_dir.join("assets")))
+        .fallback_service(pages)
+        .layer(axum::middleware::from_fn(cache::front_end));
     with_middleware(routes(state).fallback_service(front_end))
 }
 
@@ -239,7 +245,7 @@ mod tests {
     #[tokio::test]
     async fn static_files_unknown_path_answers_with_index_html() {
         let app = router(&static_dir("fallback"), no_database());
-        for path in ["/onboarding/3", "/assets/missing.js", "/apiary"] {
+        for path in ["/onboarding/3", "/apiary"] {
             let response = get(app.clone(), path).await;
             assert_eq!(response.status(), StatusCode::OK, "{path}");
             assert!(body_text(response).await.contains("front end"), "{path}");
