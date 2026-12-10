@@ -13,3 +13,5 @@ Rules learned the hard way. Read at the start of every session; add one line whe
 9. Documentation is written after the fact it describes, in the same change: never say "is recorded in X" before X says it.
 10. Build the feature the milestone asks for before hardening around it; tooling that is not in the spec needs a reason in the task contract.
 11. Code that reads the outside world (job boards, files people upload, model answers) is tried on the real thing before it is called done: recorded fixtures missed five problems the live boards showed in one run (LOG #70).
+12. Text from outside is never sliced by byte position: take characters, or use `get`. A reader of outside data gets a test that feeds it thousands of awkward inputs (`hostile.rs`); two crashes that fixtures and the live boards had both missed were found that way in a minute.
+13. A screen is judged by looking at it: screenshots of every state at phone and desktop width, light and dark, side by side. Three layout jumps, two invisible fields and a home screen crowded with account controls had all passed their tests.

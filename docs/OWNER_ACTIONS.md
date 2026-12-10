@@ -10,13 +10,13 @@ Only what needs a human: accounts, passwords, payments, legal text, design taste
 - #49, the origin check lets through a request with neither `Origin` nor `Sec-Fetch-Site` (old browsers, non-browser clients).
 - #53, sign-up answers 409 when an address already has an account (reveals that it is registered, until email sending exists).
 - #54, five failed sign-ins lock an address for 15 minutes (someone who knows the address can keep it locked).
-- #71, matching leaves out postings first published more than 14 days ago (spec 3.6's default). On the live boards that removes about nine in ten roles that otherwise fit; 30 or 45 days would give new users more first matches.
+- #84 (was #71), matching now keeps postings up to 30 days old; the spec named 14, which left common profiles with no match at all (349 of 1,817 open roles against 725). Say if you want 14 back, or 45.
 - #59, #60, #63, #68: the fee-waiver answers, the occupation codes and city list, PDFs read by the model, the fallback pay bands.
 - #37, the database connection trusts the operating system's certificate authorities.
 - #72, the minimum age is 16 ("I am 16 or older"); check consent rules for 16 and 17 year-olds where you launch.
 - #79, PDFs are read to text by `unpdf` in a limited child process; the model reads the whole PDF only when that fails.
-- #81, deleting the account needs the session, not the password again (re-authentication comes with payments in M3).
-- Objective 28, the weekly summary email of spec 3.9: not built, because you asked for fewer emails. Say whether active users should get one.
+- #83, your answers: a summary every two weeks (to people seen in the last 3 days; none when nothing new was found), and deleting an account by typing its email address.
+- #86, the product's name shows as "oria" on the sign-in screens (`web/src/brand.ts`) until you fix the name.
 
 ## Things only you can do
 
@@ -26,5 +26,6 @@ Only what needs a human: accounts, passwords, payments, legal text, design taste
 4. Hosting for the two instances behind a balancer (spec 6.4), the product name and domain (spec 15.7). The server's database user must not be a superuser or have `BYPASSRLS`, or row-level security does nothing (#56).
 5. To let agents read CI results: give the GitHub token "Actions: read" on this repository.
 6. Everything else in spec section 15 (prices, waiver text, quotes, avatar art, test-set labels). M1 builds around each with a config value.
-7. Wider coverage (#78): an Adzuna developer key (`APP_ADZUNA_APP_ID`, `APP_ADZUNA_APP_KEY`) and their agreement for commercial use; and a yes or no on reading Workday career sites (banks, telecoms, retailers).
-8. Run one build loop at a time (`pgrep -fl "claude -p"` before starting `build.sh`).
+7. Before strangers can sign up: a limit on sign-ups and uploads per network address at the balancer. Each account can spend up to US$0.50 a day on the model, and the product stops at US$50 a month, so a flood of fake accounts cannot cost more than that, but it could use the month's budget up.
+8. Wider coverage (#78): an Adzuna developer key (`APP_ADZUNA_APP_ID`, `APP_ADZUNA_APP_KEY`) and their agreement for commercial use; and a yes or no on reading Workday career sites (banks, telecoms, retailers).
+9. Run one build loop at a time (`pgrep -fl "claude -p"` before starting `build.sh`).
