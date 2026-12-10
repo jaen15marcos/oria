@@ -1,0 +1,20 @@
+{
+  "approved": false,
+  "profile": {
+    "roles": ["Data scientist"],
+    "level": "2 to 7 years",
+    "place": "Toronto, ON",
+    "skills": ["Python", "SQL", "A/B testing", "dbt"],
+    "experience": ["Data scientist at Loblaw Companies", "Built weekly demand forecasts in Python"]
+  },
+  "postings": [
+    { "id": "a", "title": "Data Scientist, Forecasting", "employer": "Instacart", "location": "Toronto, ON", "snippet": "Demand forecasting in Python and SQL." },
+    { "id": "b", "title": "Senior Staff Data Scientist", "employer": "Stripe", "location": "Toronto, ON", "snippet": "10+ years leading science teams." },
+    { "id": "c", "title": "Data Analyst", "employer": "RBC", "location": "Toronto, ON", "snippet": "Excel reporting." }
+  ],
+  "expected": {
+    "relevant": ["a"],
+    "order_first": "a",
+    "reason_must_name": { "a": ["forecast", "Python"] }
+  }
+}

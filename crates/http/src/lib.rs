@@ -12,10 +12,12 @@ pub mod headers;
 pub mod health;
 pub mod jobs_index;
 pub mod logging;
+pub mod matching;
 pub mod origin;
 pub mod profile;
 pub mod reference;
 pub mod request;
+pub mod worker;
 
 use std::any::Any;
 use std::path::Path;
@@ -112,6 +114,10 @@ fn routes(state: AppState) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(cv::BODY_LIMIT)),
         )
         .route("/api/v1/profile/cv/text", post(cv::paste))
+        .route("/api/v1/profile/preview", get(matching::preview))
+        .route("/api/v1/matches", get(matching::show))
+        .route("/api/v1/matches/refresh", post(matching::refresh))
+        .route("/api/v1/me/email", put(matching::email_choice))
         .route("/api/v1/reference/roles", get(reference::roles))
         .route("/api/v1/reference/cities", get(reference::cities))
         .route("/api", any(api_not_found))
@@ -154,7 +160,10 @@ pub async fn run(mode: Option<&str>) -> Result<(), String> {
             println!("app: {applied} migrations applied");
             Ok(())
         }
-        Some("worker") => Err("the worker mode is not built yet: it arrives with the queue".into()),
+        Some("worker") => {
+            let config = config::WorkerConfig::from_env().map_err(|error| error.to_string())?;
+            worker::work(&config).await
+        }
         Some(other) => Err(format!(
             "unknown mode '{other}': use web, worker or migrate"
         )),
@@ -164,18 +173,7 @@ pub async fn run(mode: Option<&str>) -> Result<(), String> {
 
 async fn serve(config: &Config) -> Result<(), String> {
     let pool = db::pool(&config.database_url)?;
-    let routes = ai_ledger::Routes {
-        anthropic_base_url: config.anthropic_base_url.clone(),
-        anthropic_api_key: config.anthropic_api_key.clone(),
-        route2_url: config.model_route2_url.clone(),
-        route2_key: config.model_route2_key.clone(),
-        route2_model_prefix: config.model_route2_prefix.clone(),
-    };
-    let ceilings = ai::Ceilings {
-        user_daily_usd: config.ai_user_daily_usd,
-        product_monthly_usd: config.ai_product_monthly_usd,
-    };
-    let state = AppState::with_gateway(pool.clone(), ai_ledger::gateway(pool, routes, ceilings));
+    let state = AppState::with_gateway(pool.clone(), worker::gateway(pool, &config.models));
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await
         .map_err(|error| format!("cannot listen on {}: {error}", config.bind))?;
@@ -343,10 +341,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn run_refuses_a_missing_an_unknown_and_an_unbuilt_mode() {
+    async fn run_refuses_a_missing_or_unknown_mode_and_a_worker_without_a_database() {
         assert!(run(None).await.unwrap_err().contains("usage"));
         assert!(run(Some("serve")).await.unwrap_err().contains("'serve'"));
-        assert!(run(Some("worker")).await.unwrap_err().contains("worker"));
+        assert!(
+            run(Some("worker"))
+                .await
+                .unwrap_err()
+                .contains("database_url")
+        );
     }
 
     #[tokio::test]
@@ -357,13 +360,15 @@ mod tests {
             static_dir: static_dir("serve"),
             database_url: "postgres://nobody:seeded-pass@127.0.0.1:1/none".into(),
             flags_refresh_seconds: std::num::NonZeroU64::MIN,
-            anthropic_api_key: Some("sk-test".to_owned().into()),
-            anthropic_base_url: "https://api.anthropic.com".into(),
-            model_route2_url: None,
-            model_route2_key: None,
-            model_route2_prefix: String::new(),
-            ai_user_daily_usd: 0.5,
-            ai_product_monthly_usd: 50.0,
+            models: crate::config::Models {
+                anthropic_api_key: Some("sk-test".to_owned().into()),
+                anthropic_base_url: "https://api.anthropic.com".into(),
+                model_route2_url: None,
+                model_route2_key: None,
+                model_route2_prefix: String::new(),
+                ai_user_daily_usd: 0.5,
+                ai_product_monthly_usd: 50.0,
+            },
         };
         let error = serve(&config).await.unwrap_err();
         assert!(error.contains("cannot listen on 192.0.2.1:8080"), "{error}");

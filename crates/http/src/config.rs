@@ -25,6 +25,13 @@ pub struct Config {
     /// (`APP_FLAGS_REFRESH_SECONDS`).
     #[serde(default = "default_flags_refresh_seconds")]
     pub flags_refresh_seconds: NonZeroU64,
+    #[serde(flatten)]
+    pub models: Models,
+}
+
+/// The model gateway's settings, shared by `web` and `worker`.
+#[derive(Debug, Deserialize)]
+pub struct Models {
     /// The model gateway's main route (`APP_ANTHROPIC_API_KEY`). Without it no model is
     /// called and the features that need one say so.
     #[serde(default)]
@@ -45,6 +52,41 @@ pub struct Config {
     pub ai_user_daily_usd: f64,
     #[serde(default = "default_product_monthly_usd")]
     pub ai_product_monthly_usd: f64,
+}
+
+/// The `worker` mode: the database, the models, and how often the boards are read
+/// (`APP_BOARDS_EVERY_HOURS`, 6 by default) and where the app is for links in email
+/// (`APP_PUBLIC_URL`).
+#[derive(Debug, Deserialize)]
+pub struct WorkerConfig {
+    pub database_url: SecretString,
+    #[serde(flatten)]
+    pub models: Models,
+    #[serde(default = "default_boards_every_hours")]
+    pub boards_every_hours: NonZeroU64,
+    #[serde(default = "default_public_url")]
+    pub public_url: String,
+}
+
+fn default_boards_every_hours() -> NonZeroU64 {
+    const DEFAULT: NonZeroU64 = NonZeroU64::new(6).unwrap();
+    DEFAULT
+}
+
+fn default_public_url() -> String {
+    "http://localhost:8080".into()
+}
+
+impl WorkerConfig {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Self::load(Env::prefixed(ENV_PREFIX))
+    }
+
+    pub fn load(provider: impl Provider) -> Result<Self, ConfigError> {
+        Figment::from(provider)
+            .extract()
+            .map_err(|error| ConfigError(error.to_string()))
+    }
 }
 
 fn default_anthropic_base_url() -> String {

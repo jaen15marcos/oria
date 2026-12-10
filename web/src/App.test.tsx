@@ -34,6 +34,7 @@ export const completeProfile = {
     weekly_applications: 15,
     cv_later: true,
     complete: true,
+    daily_email: true,
   },
   next_step: 11,
 };
@@ -51,7 +52,9 @@ function server(routes: Routes) {
         routes[key] ??
         (key === "GET /api/v1/profile"
           ? { status: 200, body: completeProfile }
-          : undefined);
+          : key === "POST /api/v1/matches/refresh"
+            ? { status: 200, body: { matches: [], ran_at: null } }
+            : undefined);
       const reply =
         typeof route === "function"
           ? route(body)
@@ -93,7 +96,7 @@ describe("App", () => {
     type(/email/i, "ada@example.ca");
     type(/password/i, "a long enough password");
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByText("Signed in as ada@example.ca.");
+    await screen.findByText(/Signed in as ada@example\.ca\./);
     expect(window.location.pathname).toBe("/");
     expect(calls.find((call) => call.key.startsWith("POST"))).toEqual({
       key: "POST /api/v1/auth/sign-in",
@@ -227,7 +230,7 @@ describe("App", () => {
     type(/password/i, "a long enough password");
     fireEvent.click(screen.getByLabelText("I am 18 or older"));
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-    await screen.findByRole("heading", { name: "You're in" });
+    await screen.findByRole("heading", { name: "Your matches" });
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
@@ -247,7 +250,7 @@ describe("App", () => {
         <App />
       </ToastProvider>,
     );
-    await screen.findByRole("heading", { name: "You're in" });
+    await screen.findByRole("heading", { name: "Your matches" });
     expect(window.location.pathname).toBe("/");
 
     vi.stubGlobal(
@@ -269,7 +272,7 @@ describe("App", () => {
       { timeout: 4000 },
     );
     act(() => window.history.back());
-    await screen.findByRole("heading", { name: "You're in" });
+    await screen.findByRole("heading", { name: "Your matches" });
   });
 });
 

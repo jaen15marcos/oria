@@ -5,6 +5,8 @@ import {
   ApiError,
   UNREACHABLE,
   cv as cvApi,
+  matches as matchesApi,
+  type Match,
   profile as profileApi,
   type CvState,
   reference,
@@ -17,6 +19,7 @@ import { Button } from "../components/Button";
 import { QuestionCard, type QuestionOption } from "../components/QuestionCard";
 import { SearchablePicker } from "../components/SearchablePicker";
 import { TextField } from "../components/TextField";
+import { MatchList } from "./MatchList";
 import "./Onboarding.css";
 
 /** Saves one answer; resolves to whether it was stored. */
@@ -45,6 +48,7 @@ export function Onboarding({
   const [done, setDone] = useState(false);
   const [reading, setReading] = useState(false);
   const [read, setRead] = useState<CvState>();
+  const [fitting, setFitting] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
@@ -54,6 +58,13 @@ export function Onboarding({
     try {
       const next = await profileApi.answer(step, body);
       setState(next);
+      if (next.profile.roles.length > 0) {
+        // "Give, then take": how many open roles fit so far (spec 3.3).
+        matchesApi
+          .preview()
+          .then((preview) => setFitting(preview.count))
+          .catch(() => undefined);
+      }
       if (next.profile.complete && step === TOTAL) setDone(true);
       else setStep(Math.min(step + 1, next.next_step, TOTAL));
       return true;
@@ -103,6 +114,13 @@ export function Onboarding({
                   Back
                 </Button>
               </div>
+            )}
+            {fitting !== null && step > 3 && (
+              <p className="onboarding-note" aria-live="polite">
+                {fitting === 1
+                  ? "1 open role fits so far."
+                  : `${fitting} open roles fit so far.`}
+              </p>
             )}
             <Step key={step} step={step} {...props} />
           </>
@@ -689,12 +707,24 @@ function Done({
 }) {
   const strength = read?.strength;
   const problem = read?.document?.problem;
+  const [first, setFirst] = useState<Match[]>();
+
+  useEffect(() => {
+    let current = true;
+    matchesApi
+      .refresh()
+      .then((found) => current && setFirst(found.matches.slice(0, 3)))
+      .catch(() => current && setFirst([]));
+    return () => {
+      current = false;
+    };
+  }, []);
   return (
     <div className="onboarding-done">
       <QuestionCard<string>
         step={TOTAL}
         question="You're all set"
-        lead="We're finding your first matches. They appear here as soon as they're ready."
+        lead="Here is what your agent found first. It keeps looking every day."
         options={[]}
         value={null}
         onChange={() => undefined}
@@ -714,6 +744,18 @@ function Done({
           </div>
         )}
         {!strength && problem && <p className="onboarding-note">{problem}</p>}
+        {first === undefined ? (
+          <p className="onboarding-note" aria-busy="true">
+            Finding your first matches…
+          </p>
+        ) : first.length > 0 ? (
+          <MatchList matches={first} label="Your first matches" />
+        ) : (
+          <p className="onboarding-note">
+            No open roles fit yet. New postings arrive every few hours, and
+            we'll email you.
+          </p>
+        )}
       </QuestionCard>
       <Confetti />
     </div>

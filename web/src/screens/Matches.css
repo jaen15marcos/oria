@@ -1,0 +1,73 @@
+/* The matches: one card per role, the reason first after the title. */
+.matches {
+  display: grid;
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.match {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-16);
+  border-radius: var(--radius-card);
+  background: var(--color-secondary-grouped-background);
+}
+
+.match-title {
+  font: var(--font-headline);
+  letter-spacing: var(--tracking-headline);
+}
+
+.match-where {
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
+  color: var(--color-secondary-text);
+}
+
+.match-reason {
+  color: var(--color-label);
+}
+
+.match-link {
+  justify-self: start;
+  min-height: var(--target);
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-tint-text);
+}
+
+.home {
+  display: grid;
+  justify-items: center;
+  min-height: var(--viewport-height);
+  padding: var(--space-32) var(--gutter) var(--space-48);
+}
+
+.home-column {
+  display: grid;
+  gap: var(--space-24);
+  align-content: start;
+  width: 100%;
+  max-width: var(--content);
+}
+
+.home-settings {
+  display: grid;
+  gap: var(--space-12);
+  justify-items: start;
+}
+
+.home-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: var(--target);
+}
+
+.home-check input {
+  width: var(--icon);
+  height: var(--icon);
+  accent-color: var(--color-tint);
+}

@@ -35,6 +35,7 @@ pub struct Profile {
     pub cv_later: bool,
     pub completed: bool,
     pub version: i32,
+    pub daily_email: bool,
 }
 
 impl Profile {
@@ -76,6 +77,7 @@ impl Profile {
             "weekly_applications": self.weekly_applications,
             "cv_later": self.cv_later,
             "complete": self.completed,
+            "daily_email": self.daily_email,
         })
     }
 }
@@ -89,13 +91,17 @@ pub async fn load(
         "SELECT search_stage, work_status, requires_fee_waiver, role_ids, role_waitlist,
                 experience, location_mode, city_id, employer_kind, target_companies, pay_floor,
                 agent_mode, weekly_applications, cv_later, completed_at IS NOT NULL AS completed,
-                version
+                version, daily_email
          FROM profiles WHERE user_id = $1",
     )
     .bind(user)
     .fetch_optional(&mut **transaction)
     .await?;
-    Ok(found.unwrap_or_default())
+    // No row yet: nothing answered, and the daily email on, as the column's default.
+    Ok(found.unwrap_or(Profile {
+        daily_email: true,
+        ..Profile::default()
+    }))
 }
 
 fn answer_json(profile: &Profile) -> Json<Value> {

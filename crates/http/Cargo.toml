@@ -17,6 +17,7 @@ ai = { path = "../ai" }
 auth = { path = "../auth" }
 jobs = { path = "../jobs" }
 matching = { path = "../matching" }
+notify = { path = "../notify" }
 profile = { path = "../profile" }
 axum.workspace = true
 figment.workspace = true

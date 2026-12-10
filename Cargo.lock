@@ -704,6 +704,7 @@ dependencies = [
  "figment",
  "jobs",
  "matching",
+ "notify",
  "profile",
  "secrecy",
  "serde",
@@ -1115,7 +1116,6 @@ name = "matching"
 version = "0.1.0"
 dependencies = [
  "ai",
- "jobs",
  "profile",
  "serde",
  "serde_json",

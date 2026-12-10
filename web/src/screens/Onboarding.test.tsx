@@ -27,6 +27,7 @@ const empty: ProfileState = {
     weekly_applications: null,
     cv_later: false,
     complete: false,
+    daily_email: true,
   },
   next_step: 1,
 };
@@ -36,7 +37,11 @@ type Call = { key: string; body?: Record<string, unknown> };
 /** A server that accepts every answer and moves on; `fail` makes the next answer fail. */
 function server(start: ProfileState = empty) {
   const calls: Call[] = [];
-  const control = { fail: false, stages: [] as string[] };
+  const control = {
+    fail: false,
+    stages: [] as string[],
+    matches: [] as Record<string, unknown>[],
+  };
   let state = structuredClone(start);
   vi.stubGlobal(
     "fetch",
@@ -62,6 +67,14 @@ function server(start: ProfileState = empty) {
             { id: "toronto-on", label: "Toronto, ON" },
             { id: "ottawa-on", label: "Ottawa, ON" },
           ],
+        });
+      }
+      if (key === "GET /api/v1/profile/preview")
+        return json(200, { count: 12 });
+      if (key === "POST /api/v1/matches/refresh") {
+        return json(200, {
+          ran_at: null,
+          matches: control.matches,
         });
       }
       if (key === "GET /api/v1/profile/pay-bands") {
@@ -207,6 +220,7 @@ describe("Onboarding", () => {
     next();
 
     await heading(4);
+    expect(screen.getByText("12 open roles fit so far.")).toBeTruthy();
     choose("2 to 7 years");
     next();
 
@@ -382,6 +396,18 @@ describe("the CV", () => {
   it("uploads a file, shows the reading stages, then the profile strength", async () => {
     const { calls, control } = server(atTen);
     control.stages = ["reading", "understanding", "done"];
+    control.matches = [1, 2, 3, 4].map((n) => ({
+      id: `j${n}`,
+      title: `Role ${n}`,
+      employer: "Faire",
+      location: "Toronto, ON",
+      remote: false,
+      url: "https://jobs.example",
+      pay_min: null,
+      pay_max: null,
+      posted_on: null,
+      reason: `Reason ${n}.`,
+    }));
     const done = vi.fn();
     render(<Onboarding initial={atTen} onDone={done} />);
     await heading(10);
@@ -401,6 +427,10 @@ describe("the CV", () => {
       { timeout: 4000 },
     );
     expect(screen.getByText("Your profile is 54% complete.")).toBeTruthy();
+    const first = await screen.findByRole("list", {
+      name: "Your first matches",
+    });
+    expect(first.querySelectorAll("li")).toHaveLength(3);
     expect(
       screen.getByRole("list", { name: "Ways to raise it" }).textContent,
     ).toContain("Add a project");
@@ -449,6 +479,7 @@ describe("the CV", () => {
     expect(
       screen.getByText("We'll read your CV shortly. You can carry on."),
     ).toBeTruthy();
+    expect(await screen.findByText(/No open roles fit yet/)).toBeTruthy();
     expect(
       calls.find((call) => call.key === "POST /api/v1/profile/cv/text")?.body,
     ).toEqual({

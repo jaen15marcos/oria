@@ -87,6 +87,7 @@ export type Profile = {
   weekly_applications: number | null;
   cv_later: boolean;
   complete: boolean;
+  daily_email: boolean;
 };
 
 export type ProfileState = { profile: Profile; next_step: number };
@@ -131,6 +132,30 @@ export const cv = {
       },
       body: file,
     }),
+};
+
+/** A role that fits, with the one sentence saying why (spec 3.4). */
+export type Match = {
+  id: string;
+  title: string;
+  employer: string;
+  location: string;
+  remote: boolean;
+  url: string;
+  pay_min: number | null;
+  pay_max: number | null;
+  posted_on: string | null;
+  reason: string;
+};
+
+export type Matches = { matches: Match[]; ran_at: string | null };
+
+export const matches = {
+  get: () => api<Matches>("/api/v1/matches"),
+  refresh: () => api<Matches>("/api/v1/matches/refresh", { method: "POST" }),
+  preview: () => api<{ count: number | null }>("/api/v1/profile/preview"),
+  dailyEmail: (daily: boolean) =>
+    api<undefined>("/api/v1/me/email", { method: "PUT", body: { daily } }),
 };
 
 export type RoleOption = { id: string; label: string; family: string };

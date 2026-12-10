@@ -61,7 +61,7 @@ refuses() {
 
 refuses "no mode" "usage: app <web|worker|migrate>" X=1
 refuses "an unknown mode" "unknown mode 'serve'" X=1 -- serve
-refuses "the worker mode" "worker mode is not built yet" X=1 -- worker
+refuses "the worker without a database" "missing field \`database_url\`" X=1 -- worker
 refuses "web without configuration" "missing field \`bind\`" X=1 -- web
 # The next message names static_dir and not bind: APP_BIND was read from the environment.
 refuses "web with only APP_BIND" "missing field \`static_dir\`" APP_BIND=127.0.0.1:8080 -- web

@@ -80,6 +80,17 @@ impl FromRequestParts<AppState> for CurrentUser {
         .fetch_optional(&mut *transaction)
         .await
         .map_err(database)?;
+        if let Some((id, _, _)) = &row {
+            // Active means seen in the last 7 days (spec 3.4); written at most hourly.
+            sqlx::query(
+                "UPDATE users SET last_seen_at = now()
+                 WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '1 hour')",
+            )
+            .bind(id)
+            .execute(&mut *transaction)
+            .await
+            .map_err(database)?;
+        }
         transaction.commit().await.map_err(database)?;
         let (id, email, role) = row.ok_or_else(unauthenticated)?;
         Ok(Self { id, email, role })
@@ -269,6 +280,12 @@ async fn signed_in(
     .execute(&mut *transaction)
     .await
     .map_err(database)?;
+    // A sign-in makes the user active again: the daily runs resume (spec 3.4).
+    sqlx::query("UPDATE users SET last_seen_at = now() WHERE id = $1")
+        .bind(user.id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(database)?;
     transaction.commit().await.map_err(database)?;
     let cookie = format!(
         "{COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age={SESSION_SECONDS}"

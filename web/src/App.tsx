@@ -128,5 +128,11 @@ function SignedIn({
   if (!state.profile.complete) {
     return <Onboarding initial={state} onDone={setState} />;
   }
-  return <Home user={user} onSignedOut={onSignedOut} />;
+  return (
+    <Home
+      user={user}
+      dailyEmail={state.profile.daily_email}
+      onSignedOut={onSignedOut}
+    />
+  );
 }

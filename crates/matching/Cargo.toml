@@ -10,7 +10,6 @@ workspace = true
 
 [dependencies]
 ai = { path = "../ai" }
-jobs = { path = "../jobs" }
 profile = { path = "../profile" }
 serde.workspace = true
 serde_json.workspace = true
