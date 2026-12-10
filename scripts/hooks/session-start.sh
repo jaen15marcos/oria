@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SessionStart hook (spec 9.5): print the running total from docs/budget.md and the stop thresholds.
+# SessionStart hook (spec 9.5): print the limit, the running total and the thresholds written in docs/budget.md.
 set -uo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd -P)
@@ -20,5 +20,6 @@ total=$(awk -F'|' '
   }
   END { print total }' "$budget")
 
-echo "Budget (docs/budget.md): running total US\$${total:-unknown} of US\$100. The owner's figure for this session overrides it."
-echo "Thresholds (spec 1.4): at US\$70 switch the main session to Opus 5.5; at US\$90 start no new task; at US\$95 stop building and write docs/HANDOFF.md."
+limit=$(sed -n 's/^Limit: US\$\([0-9.]*\).*/\1/p' "$budget" | head -1)
+echo "Budget (docs/budget.md): running total US\$${total:-unknown} of US\$${limit:-unknown}. The owner's figure for this session overrides it."
+grep -m1 '^Thresholds:' "$budget" || echo "Thresholds: none written in docs/budget.md; write them before starting a task."

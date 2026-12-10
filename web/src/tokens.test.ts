@@ -123,7 +123,7 @@ describe("tokens.css holds the values of spec 10.2 as the owner's notes changed 
   // in rem. The notes' small sizes (14 and 12) replace the spec's 15 and 13. Tracking is
   // the notes' for 17, 14 and 12 and the font's own for the rest.
   const type: [string, number, number, number, string][] = [
-    ["large-title", 34, 41, 400, "normal"],
+    ["large-title", 34, 41, 600, "normal"],
     ["question", 32, 36, 600, "normal"],
     ["title-1", 28, 34, 400, "normal"],
     ["title-2", 22, 28, 400, "normal"],

@@ -5,8 +5,7 @@ use std::time::Duration;
 use secrecy::{ExposeSecret, SecretString};
 
 // The migrations are the files in `crates/http/migrations`, compiled into the binary by
-// `sqlx::migrate!()` where they are used. The migrator's type is not named: it can also read
-// SQL from a directory at run time, and scripts/sql-lint.sh refuses the path for that reason.
+// `sqlx::migrate!()` where they are used.
 
 /// How long `/readyz` waits for the database.
 pub const READY_LIMIT: Duration = Duration::from_secs(2);
@@ -117,7 +116,7 @@ pub(crate) mod tests {
                 .expect(HOW_TO)
                 .expect(HOW_TO);
             // A schema cannot take its name as a bound value, and SQL is a literal at the
-            // call (scripts/sql-lint.sh): the name travels as a setting of this connection.
+            // call (sqlx accepts only a &'static str): the name travels as a setting of this connection.
             sqlx::query("SELECT set_config('test.schema', $1, false)")
                 .bind(&schema)
                 .execute(&mut *connection)

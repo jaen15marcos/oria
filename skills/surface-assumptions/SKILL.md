@@ -1,6 +1,6 @@
 ---
 name: surface-assumptions
-description: Use when a task is large or unclear, touches an OWNER CONFIRM item, or needs a decision that belongs to the owner (dependency, price, limit, model route, compliance switch). Lists every assumption in the task contract, picks the safest reversible option and logs open ones in docs/decisions/OPEN.md without waiting for an answer.
+description: Use when a task is large or unclear, touches an OWNER CONFIRM item, or needs a decision that belongs to the owner (dependency, price, limit, model route, compliance switch). Lists every assumption in the task contract, picks the safest reversible option and logs open ones in docs/decisions/LOG.md without waiting for an answer.
 ---
 
 # Surface assumptions
@@ -22,7 +22,7 @@ Before the first edit of a task when any of these is true: the spec is silent or
    - off rather than on; refuse rather than allow; ask the candidate rather than guess;
    - no new dependency rather than one;
    - never a change to a section 12 default.
-4. For each assumption that is really the owner's decision, add a row to `docs/decisions/OPEN.md`: date, topic, what was chosen, the alternative, where it lives. OWNER CONFIRM items also go in the list at the bottom of that file and in the pull request.
+4. For each assumption that is really the owner's decision, add a row to `docs/decisions/LOG.md`: date, topic, what was chosen, the alternative, where it lives. OWNER CONFIRM items also go in the list at the bottom of that file and in the pull request.
 5. Carry on with the task. Do not wait and do not use the AskUserQuestion tool.
 
 ## Excuses, answered
@@ -38,9 +38,9 @@ Before the first edit of a task when any of these is true: the spec is silent or
 
 - A constant in code for something the spec calls OWNER CONFIRM or OWNER SET.
 - An "Assumptions" section that is empty on a task touching money, consent, or another user's data.
-- A new entry in `Cargo.toml` or `package.json` with no row in `docs/decisions/OPEN.md` and no `add-dependency` record.
+- A new entry in `Cargo.toml` or `package.json` with no row in `docs/decisions/LOG.md` and no `add-dependency` record.
 
 ## Verify
 
-- Every OWNER CONFIRM item the task builds has a config value, a default and a row in `docs/decisions/OPEN.md`.
-- `git diff main -- docs/decisions/OPEN.md` shows the rows added by this task.
+- Every OWNER CONFIRM item the task builds has a config value, a default and a row in `docs/decisions/LOG.md`.
+- `git diff main -- docs/decisions/LOG.md` shows the rows added by this task.

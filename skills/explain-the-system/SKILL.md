@@ -15,12 +15,12 @@ After the last task of a milestone passes the gate, before the next milestone st
 
 ## Steps
 
-1. Gather facts only from the repository: `docs/STATUS.md`, the contracts in `docs/tasks/`, `docs/decisions/OPEN.md`, `docs/lessons.md`, `docs/budget.md`, `docs/sim/`. Do not write from memory of the session.
+1. Gather facts only from the repository: `docs/STATUS.md`, the contracts in `docs/tasks/`, `docs/decisions/LOG.md`, `docs/lessons.md`, `docs/budget.md`, `docs/sim/`. Do not write from memory of the session.
 2. Write `docs/explain/<milestone>.md` with these parts, in this order:
    - **What you can do now.** Things the owner can run or open, each with the exact command or address.
    - **What was built.** One short paragraph per task: what it is and the one design choice that matters, with the reason.
    - **What is not done.** Anything the milestone lists that is missing, partly done, or waiting for the owner, said plainly.
-   - **Decisions waiting for you.** The open rows of `docs/decisions/OPEN.md`, each with what was chosen and what changing it would cost.
+   - **Decisions waiting for you.** The open rows of `docs/decisions/LOG.md`, each with what was chosen and what changing it would cost.
    - **What went wrong and what prevents it now.** From `docs/lessons.md`.
    - **Cost.** Spend for the milestone and what is left.
 3. Use whole sentences and the words the owner uses. Define a technical term the first time, or do not use it. No internal task shorthand without its meaning.

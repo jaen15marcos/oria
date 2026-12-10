@@ -73,7 +73,7 @@
    */
   --font-stack:
     -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
-  --font-large-title: 400 2.125rem/2.5625rem var(--font-stack);
+  --font-large-title: 600 2.125rem/2.5625rem var(--font-stack);
   --font-question: 600 2rem/2.25rem var(--font-stack);
   --font-title-1: 400 1.75rem/2.125rem var(--font-stack);
   --font-title-2: 400 1.375rem/1.75rem var(--font-stack);

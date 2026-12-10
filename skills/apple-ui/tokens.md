@@ -22,7 +22,7 @@ All values live in `web/src/tokens.css` and nowhere else. This file is the refer
 
 ### Text variants
 
-The table values of `tint`, `secondary-label` and `destructive` are below WCAG AA as text (`docs/decisions/OPEN.md` #15). Keep them for marks that are not text. For text use:
+The table values of `tint`, `secondary-label` and `destructive` are below WCAG AA as text (`docs/decisions/LOG.md` #15). Keep them for marks that are not text. For text use:
 
 | Token | For |
 |---|---|

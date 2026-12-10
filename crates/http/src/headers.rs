@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, header};
 /// inline script, no `eval`, no `style` attribute in markup, no plug-in, no frame around the
 /// page, no `<base>`. The one exception is `style-src-elem 'unsafe-inline'`: the sheet's scroll
 /// lock (Radix Dialog) adds a `<style>` element at run time, and without it the page behind an
-/// open sheet scrolls (`docs/decisions/OPEN.md` #47). A screen that needs more (an image host,
+/// open sheet scrolls (`docs/decisions/LOG.md` #47). A screen that needs more (an image host,
 /// a payment redirect) adds it here with a test.
 pub const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; \
      style-src 'self'; style-src-elem 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; \
@@ -15,7 +15,7 @@ pub const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'
 
 /// Browsers ignore this header on a plain-HTTP answer, so it is safe on a developer's machine
 /// and takes effect behind the balancer's TLS. One year, this host only
-/// (`docs/decisions/OPEN.md` #46).
+/// (`docs/decisions/LOG.md` #46).
 pub const STRICT_TRANSPORT_SECURITY: &str = "max-age=31536000";
 
 const HEADERS: [(HeaderName, &str); 7] = [

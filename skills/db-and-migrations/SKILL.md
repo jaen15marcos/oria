@@ -25,7 +25,7 @@ Any change under `crates/*/migrations/`, any new `sqlx` query, any new table or 
 
 ### Queries
 
-5. `sqlx` with bound parameters only. Never build SQL with `format!` or string concatenation. `scripts/sql-lint.sh` (in `scripts/check.sh`) fails any query function whose SQL is not one string literal written at the call, and any `sqlx::` path that is not on its list; a task that needs a new path adds it to the list in `scripts/sql-lint.awk` and a case to `scripts/tests/sql-lint.sh` in the same change.
+5. `sqlx` with bound parameters only. Never build SQL with `format!` or string concatenation. sqlx 0.9 accepts only a `&'static str` as SQL, so a `format!` query does not compile; `clippy.toml` bans the escape hatches (`AssertSqlSafe`, `QueryBuilder`, `raw_sql`).
 6. Every query function takes the acting user as its first argument, opens a transaction, sets the user for row-level security with `set_config(..., true)` (transaction-local), and filters by owner in the SQL as well. Both layers must hold.
 7. Name the columns; no `SELECT *`.
 8. Money and credits change inside one transaction with the thing they pay for (spend a credit and queue the submission together), under a unique key.

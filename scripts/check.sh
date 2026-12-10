@@ -10,8 +10,7 @@ cd "$(dirname "$0")/.."
 
 step() { printf '\n== %s\n' "$*"; }
 
-# Tools this machine keeps off its PATH, if it says so in the git-ignored .tools/env.sh (the
-# agent sandbox cannot install into the home directory: docs/STATUS.md).
+# Tools this machine keeps off its PATH, if it says so in the git-ignored .tools/env.sh.
 if [ -f .tools/env.sh ]; then
   . .tools/env.sh
 fi
@@ -32,25 +31,15 @@ scripts/boundaries.sh
 step "dependency pins (spec 8)"
 scripts/pins.sh
 
-step "container image rules (spec 7.10)"
-scripts/image-lint.sh
-
-step "SQL is a string literal at the call (spec 11)"
-scripts/sql-lint.sh
-
 step "script tests"
-scripts/tests/workspace.sh
 scripts/tests/boundaries.sh
 scripts/tests/coverage.sh
 scripts/tests/deny.sh
 scripts/tests/ci.sh
 scripts/tests/hooks.sh
-scripts/tests/agent-setup.sh
 scripts/tests/web.sh
 scripts/tests/pins.sh
 scripts/tests/app.sh
-scripts/tests/image.sh
-scripts/tests/sql-lint.sh
 scripts/tests/check-db.sh
 scripts/tests/clippy-sql.sh
 

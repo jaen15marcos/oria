@@ -23,7 +23,7 @@ What a reader might expect here that this task does not do, and which task does 
 
 ## Assumptions
 
-Each assumption, the safest reversible reading chosen, and whether it is logged in `docs/decisions/OPEN.md`.
+Each assumption, the safest reversible reading chosen, and whether it is logged in `docs/decisions/LOG.md`.
 
 ## OWNER CONFIRM items
 

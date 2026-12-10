@@ -8,9 +8,9 @@ Three things matter most, in this order: the code is correct and safe, the front
 
 ### 1.1 Authority and stopping
 
-- **Order of authority:** the owner's instruction in the session, then this spec, then `AGENTS.md`, then your own judgment. If two conflict, follow the higher one and log the conflict in `docs/decisions/OPEN.md`.
+- **Order of authority:** the owner's instruction in the session, then this spec, then `AGENTS.md`, then your own judgment. If two conflict, follow the higher one and log the conflict in `docs/decisions/LOG.md`.
 - **Items marked OWNER CONFIRM** are a best reading of an unclear instruction. Build them behind a config value and list them in the pull request.
-- **Do not stop to ask the owner, and never use the AskUserQuestion tool.** Work continuously. When a decision belongs to the owner (a dependency not in section 8; a price, limit or model route; anything in section 12; an OWNER CONFIRM item), take the safest reversible option, record it in `docs/decisions/OPEN.md` with the alternative, and carry on. A new dependency still has to pass the `add-dependency` skill.
+- **Do not stop to ask the owner, and never use the AskUserQuestion tool.** Work continuously. When a decision belongs to the owner (a dependency not in section 8; a price, limit or model route; anything in section 12; an OWNER CONFIRM item), take the safest reversible option, record it in `docs/decisions/LOG.md` with the alternative, and carry on. A new dependency still has to pass the `add-dependency` skill.
 - **Never, in any case:** send a real email, charge a real card, submit a real application, deploy to production, delete anything outside the repository, or edit an applied migration. Leave these for the owner and keep working on everything else.
 - **Never** put a secret in code, a prompt, a log or a commit. Never weaken, skip or delete a check to make a build pass. A failing test is reported as failing.
 
@@ -38,15 +38,10 @@ One task per session. `main` is always deployable.
 
 ### 1.4 Credit budget (hard limit)
 
-The owner has US$100 of credits, usable until Friday 11 December 2026. Building ends when they are spent.
+The owner writes the limit and two thresholds at the top of `docs/budget.md` (revised 2026-12-10; the first US$100 is in `docs/history/`). AGENTS.md section 1.4 has the rules: log spend after each task; at the first threshold start no new task; at the second make `main` pass `scripts/check.sh`, write `docs/HANDOFF.md`, push and stop. The model is chosen by the owner at start-up.
 
-- **Before each task**, read your session cost (`/cost`) and the running total in `docs/budget.md`. Append a line after each task: task id, cost, running total.
-- **Model choice (owner's decision):** the main session builds on Fable 5.2 (`claude-fable-5-2`) until the running total reaches US$70, then switches to Opus 5.5 (`claude-opus-5-5`) with `/model` and stays there. Every subagent runs on Opus 5.5. Record the switch in `docs/budget.md`.
-- **Split:** about 70% building, 15% quality gate, 10% user simulation, 5% reserve.
-- **At US$90 total:** start no new task. Finish or revert the current one so `main` passes `scripts/check.sh`.
-- **At US$95 total:** stop building. Write `docs/HANDOFF.md`: what is finished, what is half-done and where, open OWNER CONFIRM items, the next three tasks. Commit, push, stop.
-- **Never** start a milestone you cannot finish with the remaining budget. Prefer finishing and hardening what exists over starting something new.
-- Keep context small: load only the files a task needs, use the Explore subagent for searches, and do not paste large logs into the main session.
+- **Spend on the product first.** Build the milestone's tasks in order. Hardening or tooling the spec does not list needs a reason in the task contract.
+- Keep context small: load only the files a task needs, and do not paste large logs into the main session.
 - If the provider refuses a request for lack of credit, do not retry. Stop.
 
 ### 1.5 Speed
@@ -389,7 +384,7 @@ Resolved, compiled together and scanned on 9 December 2026: 0 known vulnerabilit
 |---|---|
 | `task-loop` | Section 1.3, with the contract template |
 | `budget-check` | Section 1.4: read cost, append to `docs/budget.md`, apply the stop rules |
-| `surface-assumptions` | Before a large or unclear task, list every assumption in the task contract, choose the safest, and log the open ones in `docs/decisions/OPEN.md`. Do not wait for answers |
+| `surface-assumptions` | Before a large or unclear task, list every assumption in the task contract, choose the safest, and log the open ones in `docs/decisions/LOG.md`. Do not wait for answers |
 | `debug-reproduce-first` | Reproduce in a test, fix, verify, write the lesson |
 | `explain-the-system` | After each milestone, write a plain account of what was built and why, for the owner |
 | `git-workflow` | Branch per task, small commits, pull request template with OWNER CONFIRM list |
@@ -669,7 +664,7 @@ Wrap the web app with Capacitor (`@capacitor/core 9.1.1`). Add push notification
 
 ## 15. Open items for the owner
 
-Build around these with config values, choose a safe default, and list each one in `docs/decisions/OPEN.md`.
+Build around these with config values, choose a safe default, and list each one in `docs/decisions/LOG.md`.
 
 1. Questions 6, 8 and 9, the age threshold, and the progress-bar wording (section 3).
 2. The meaning of the posting-age rule (3.6).

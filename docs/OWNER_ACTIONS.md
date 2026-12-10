@@ -1,25 +1,18 @@
 # Owner actions
 
-Only what needs a human: accounts, passwords, payments, legal text, design taste. Everything else the agent does itself (`docs/OWNER_ANSWERS.md`, "Full access"). The numbers are rows of `docs/decisions/OPEN.md`.
+Only what needs a human: accounts, passwords, payments, legal text, design taste. Agents add a line here when they need one, and do everything else themselves. Numbers are rows of `docs/decisions/LOG.md`. None of these blocks M1.
 
-## Design taste
+## Decisions taken for you (confirm or change)
 
-1. Open the component gallery: `cd web && npm ci && npm run dev`, then `http://localhost:5173`. The Appearance control at the top switches light and dark. It is your notes (`docs/OWNER_DESIGN_NOTES.md`) applied to the first components, and it passed the design review on 2026-12-09.
-2. Say whether these readings of your notes are right:
-   - #40: the app's bars (collapsing title bar, tab bar, sidebar) stay a light material in light mode. Your measured black bar is kept for the marketing navigation of the landing page.
-   - #41: your 14 px and 12 px replace the spec's 15 px and 13 px. The large sizes (34, 28, 22, 20) keep the system font's own tracking, because the notes give none for them.
-   - #42: no shadows on content; the sheet, the toast and the segmented control's thumb keep a subtle one.
-   - #43: light and dark are written with `light-dark()`, which browsers from 2024 on understand. Older ones get no colours.
-   - #44: dark links `#2997ff` (you marked it as not measured); the toast in dark stands on `#2c2c2e`.
+- #40 to #44, design: the app's bars stay light in light mode (the measured black bar is for the marketing pages); 14 and 12 px replace the spec's 15 and 13; subtle shadows only on sheets, toasts and the segmented control; colours written with `light-dark()` (browsers from 2024 on); dark links `#2997ff`. Look at the gallery: `cd web && npm ci && npm run dev`, then http://localhost:5173.
+- #46, `Strict-Transport-Security` for one year on this host.
+- #47, the content security policy allows inline `<style>` elements (needed by the sheet's scroll lock).
+- #49, the origin check lets through a request with neither `Origin` nor `Sec-Fetch-Site` (old browsers, non-browser clients).
+- #37, the database connection trusts the operating system's certificate authorities.
 
-## Running the build
+## Things only you can do
 
-3. Run one build loop at a time. On 2026-12-09 a session of the loop that was stopped lived on beside the new one (#45). Before starting `build.sh` again, check with `pgrep -fl "claude -p"`.
-4. The agent cannot read CI. The git credential on this machine may push, but GitHub refuses it the Actions, check-run and status endpoints ("Resource not accessible by personal access token"). Give the token "Actions: read" and "Commit statuses: read" on the repository, or paste the failing lines of a red run into `docs/OWNER_ANSWERS.md` (the place for them still says "PASTE THE LINES HERE").
-5. `.claude/settings.json` (installed) has no Stop hook; `agent-setup/settings.json` (canonical) has one. Say which is meant (#38).
-
-## Accounts and decisions
-
-6. The database connection trusts the operating system's certificates (#37). Confirm, or name the certificate authority of the host you choose.
-7. Hosting for the two instances behind a balancer (spec 6.4, #28), the product name and domain (spec 15.7).
-8. Everything in spec section 15 is still open; M1 builds around each with a config value.
+1. Hosting for the two instances behind a balancer (spec 6.4), the product name and domain (spec 15.7).
+2. To let agents read CI results: give the GitHub token "Actions: read" on this repository.
+3. Everything else in spec section 15 (prices, waiver text, quotes, avatar art, test-set labels). M1 builds around each with a config value.
+4. Run one build loop at a time (`pgrep -fl "claude -p"` before starting `build.sh`).

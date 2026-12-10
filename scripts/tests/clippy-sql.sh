@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Acceptance test for M0-07 (the owner's answer to docs/decisions/OPEN.md #30): the clippy
+# Acceptance test for M0-07 (the owner's answer to docs/decisions/LOG.md #30): the clippy
 # lists in clippy.toml refuse the three ways sqlx offers to use built text as SQL, and accept
 # a query that is a string literal. A crate is made for each case; its dependencies are the
 # workspace's own (same lockfile), built once into target/clippy-sql.

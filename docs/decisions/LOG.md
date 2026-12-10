@@ -1,6 +1,6 @@
-# Open decisions for the owner
+# Decision log
 
-Each entry: what was chosen (the safest reversible option), the alternative, and where it lives. Spec section 15 items are added here as the code that depends on them is built.
+Append-only. Never read it whole: search it (`grep -n "^| 37 |" docs/decisions/LOG.md`). Decisions waiting for the owner are listed in `docs/OWNER_ACTIONS.md`. Each entry: what was chosen (the safest reversible option), the alternative, and where it lives. Spec section 15 items are added here as the code that depends on them is built.
 
 ## Decisions taken without the owner
 

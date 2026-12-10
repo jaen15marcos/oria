@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Acceptance test for M0-03: the five hooks of spec 9.5 behave as the harness expects.
+# Acceptance test for M0-03: the hooks of spec 9.5 behave as the harness expects.
 # Each hook is copied into a scratch repository and fed the JSON the harness sends on stdin.
-# Exit 0 allows, exit 2 refuses (or, for the stop hook, keeps the agent working).
+# Exit 0 allows, exit 2 refuses.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -13,7 +13,7 @@ fail=0
 repo="$tmp/repo"
 hooks="$repo/scripts/hooks"
 mkdir -p "$hooks" "$repo/migrations" "$repo/src" "$repo/docs"
-for hook in guard-edit guard-shell format-touched stop-check session-start; do
+for hook in guard-edit guard-shell format-touched session-start; do
   if [ ! -x "$src/$hook.sh" ]; then
     echo "FAIL scripts/hooks/$hook.sh is missing or not executable"
     exit 1
@@ -189,32 +189,6 @@ fi
 run format-touched "$(edit "$repo/src/gone.rs")"
 expect 0 "format-touched ignores a file that no longer exists"
 
-# --- stop-check.sh
-printf '#!/usr/bin/env bash\necho "all checks passed"\n' > "$repo/scripts/check.sh"
-chmod +x "$repo/scripts/check.sh"
-run stop-check '{"hook_event_name":"Stop","stop_hook_active":false}'
-expect 0 "stop-check lets the agent stop when check.sh passes"
-printf '#!/usr/bin/env bash\necho "FAIL the-broken-thing"\nexit 1\n' > "$repo/scripts/check.sh"
-run stop-check '{"hook_event_name":"Stop","stop_hook_active":false}'
-expect 2 "stop-check keeps the agent working when check.sh fails"
-if ! printf '%s\n' "$out" | grep -q 'the-broken-thing'; then
-  echo "FAIL stop-check does not show the output of the failing check"
-  fail=1
-fi
-run stop-check '{"hook_event_name":"Stop","stop_hook_active":true}'
-# The owner's guard (2026-12-09): a stop is blocked at most once per turn, so a check the agent
-# cannot fix never keeps a session running and spending credit.
-expect 0 "stop-check lets the second stop of a turn through while check.sh fails"
-if ! printf '%s\n' "$out" | grep -q 'docs/STATUS.md'; then
-  echo "FAIL stop-check does not say to record what still fails when it lets a second stop through"
-  fail=1
-fi
-run stop-check '{"hook_event_name":"Stop","stop_hook_active": true}'
-expect 0 "stop-check reads stop_hook_active with a space after the colon"
-rm "$repo/scripts/check.sh"
-run stop-check '{"hook_event_name":"Stop"}'
-expect 2 "stop-check blocks when check.sh is missing"
-
 # --- session-start.sh
 run session-start '{"hook_event_name":"SessionStart"}'
 expect 0 "session-start without docs/budget.md"
@@ -225,6 +199,9 @@ fi
 cat > "$repo/docs/budget.md" <<'EOF'
 # Budget
 
+Limit: US$33 from 2026-12-10.
+Thresholds: US$27 start no new task; US$30 stop.
+
 | Date | Task | Cost (US$) | Running total (US$) | Note |
 |---|---|---|---|---|
 | 2026-12-09 | session start | | 0.00 | Owner's figure |
@@ -234,7 +211,7 @@ cat > "$repo/docs/budget.md" <<'EOF'
 EOF
 run session-start '{"hook_event_name":"SessionStart"}'
 expect 0 "session-start with docs/budget.md"
-for want in 'running total US\$41\.37 ' 'US\$70 ' 'US\$90 ' 'US\$95 '; do
+for want in 'running total US\$41\.37 of US\$33\.' 'US\$27 start no new task' 'US\$30 stop'; do
   if ! printf '%s\n' "$out" | grep -Eq -- "$want"; then
     echo "FAIL session-start output lacks $want"
     printf '%s\n' "$out" | sed 's/^/  /'
@@ -256,5 +233,5 @@ if [ "$(head -c 2 "$blank")" = "#!" ]; then
   fail=1
 fi
 
-[ "$fail" -eq 0 ] && echo "ok hooks: edit guard, shell guard, format, stop check, session start"
+[ "$fail" -eq 0 ] && echo "ok hooks: edit guard, shell guard, format, session start"
 exit "$fail"

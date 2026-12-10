@@ -23,7 +23,7 @@ Each item, its config value and its default. "None" if none.
 
 ### Decisions taken without the owner
 
-The rows added to `docs/decisions/OPEN.md`. "None" if none.
+The rows added to `docs/decisions/LOG.md`. "None" if none.
 
 ### Not done
 

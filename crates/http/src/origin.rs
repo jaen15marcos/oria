@@ -27,7 +27,7 @@ pub async fn check(request: Request, next: Next) -> Response {
 
 /// `Sec-Fetch-Site` first, when the browser sent it; then `Origin` against the request's
 /// host. A request with neither is not a browser acting for another site, so it passes
-/// (`docs/decisions/OPEN.md` #49).
+/// (`docs/decisions/LOG.md` #49).
 fn allowed(request: &Request) -> bool {
     if matches!(
         *request.method(),

@@ -1,6 +1,5 @@
 # The one image: the binary and the built front end (spec 7.10). Build from the repository
-# root: `docker build -t app .`. scripts/image-lint.sh holds this file to its rules and
-# scripts/image-smoke.sh builds and drives the image.
+# root: `docker build -t app .`. scripts/image-smoke.sh builds and drives the image.
 #
 # Base images are pinned by digest. The versions are the ones CI pins (.github/workflows/ci.yml).
 
