@@ -2,7 +2,7 @@
 
 Limit: US$100, usable until Friday 11 December 2026. Thresholds: US$70 switch the main session to Opus 5.5; US$90 start no new task; US$95 stop and write `docs/HANDOFF.md`.
 
-Main session model: Fable 5.2 (`claude-fable-5-2`). Subagents: Opus 5.5.
+Main session model: Fable 5.2 (`claude-fable-5-2`) until 2026-12-09 (M0-10), Opus 5.5 (`claude-opus-5-5`) after it. Subagents: Opus 5.5.
 
 Costs marked "est." are the agent's rough estimate, because `/cost` cannot be read from inside a headless session (`docs/decisions/OPEN.md` #2). The owner's figure at the start of each session overrides the running total.
 
@@ -29,3 +29,6 @@ Costs marked "est." are the agent's rough estimate, because `/cost` cannot be re
 | 2026-12-09 | session start | | 45.00 | Owner's figure. The M0-07 session was still running when this figure was taken and went on for about 25 minutes (two more commits, a status update); what it spent after that is in no ledger, so the true total is somewhat higher than the lines below (`docs/decisions/OPEN.md` #45) |
 | 2026-12-09 | M0-07 (gate and merge) | 1.50 est. | 46.50 est. | One fresh Opus 5.5 quality gate without a sandbox (107k tokens): PASS; merged |
 | 2026-12-09 | M0-09 | 13.00 est. | 59.50 est. | About 8.50 main session (a long one: the tokens from the owner's notes, 13 components touched, 68 new tests, four rounds of design fixes, two rounds of gate fixes, status), 2.50 design review (one Opus 5.5 `apple-design-reviewer`, four passes: FAIL, FAIL, FAIL, PASS; 219k tokens by the end), 2.00 quality gate (one Opus 5.5 reviewer, three reviews: FAIL, FAIL, PASS; 116k tokens). Main session still on Fable 5.2; the switch to Opus 5.5 comes at 70 |
+| 2026-12-09 | session start | | 66.97 | Owner's figure; replaces the estimate above (the M0-09 session and what followed it really cost about 22) |
+| 2026-12-09 | M0-10 | 6.00 est. | 72.97 est. | About 4.50 main session (the spec and the documents read, the headers module with five tests, the browser check of the policy, one front-end test, three decisions), 1.50 quality gate (one Opus 5.5 reviewer, two reviews: FAIL, then PASS; 53k tokens). No M1 task was started (`docs/decisions/OPEN.md` #48) |
+| 2026-12-09 | model switch | | 72.97 est. | The total passed US$70 during M0-10, which was finished on Fable 5.2 (a headless session cannot run `/model`). **From the next session on the main session runs on Opus 5.5** (`claude-opus-5-5`): start the build loop with that model |
