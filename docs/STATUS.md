@@ -24,7 +24,7 @@ Read this, `docs/lessons.md` and the top of `docs/budget.md` at the start of eve
 - [ ] 26 Co-pilot apply kit · [ ] 27 Dashboard with server-sent events · [ ] 29 Routing step up and down (needs the owner's test sets)
 - [x] 28 A summary every two weeks, the owner's answer (LOG #83)
 - [x] 30 Export (`GET /api/v1/me/export`, "Download my data"); deletion needs the email address typed
-- [x] Audit and design pass (LOG #85 to #87): read these rows before touching `crates/jobs`, `jobs_index.rs`, a prompt or any screen.
+- [x] Audit and design pass (LOG #85 to #88): read these rows before touching `crates/jobs`, `jobs_index.rs`, a prompt or any screen.
 
 ## M1 tasks
 
@@ -58,6 +58,7 @@ Read this, `docs/lessons.md` and the top of `docs/budget.md` at the start of eve
 - **Row-level security (M1-01b):** `users`, `sessions`, `feature_flag_users`, `sign_in_failures` force it. Work for a signed-in user runs in `db::as_user(&pool, id)`; sign-up, sign-in, sessions, flags and workers in `db::as_system(&pool)`. A query outside both sees no rows. Tests run as the plain role `oria_app_test`; write fixtures through `TestDb.admin`. A new table fails `every_table_but_the_listed_ones_forces_row_level_security` until it has a policy.
 - **Flags:** `state.flags.current().is_enabled(key, user)`; flags are set with SQL until the owner console.
 - **Front end:** React in `web/`. Every colour, size and space value lives in `web/src/tokens.css` (`tokens.test.ts` fails on a literal anywhere else and computes WCAG AA for every text pairing). Components are in `web/src/components/`, plain CSS. `web/src/App.tsx` decides the screen from the path (`web/src/router.tsx`: `usePath`, `navigate`, `Link`; no router library) and from `GET /api/v1/me`: signed out goes to `/sign-in`, signed in to `/`. `/gallery` is the component gallery, loaded lazily. Calls go through `web/src/api.ts` (`api()`, `account`, `ApiError` with the server's code and message). `npm run dev` proxies `/api` to the Rust server on 127.0.0.1:8080. Screens live in `web/src/screens/`: `Auth` (centred), `Onboarding`, `Home` (the matches only, under `NavigationBar`), `Settings` (`/settings`, loaded when opened: grouped lists, the email switch, export, sign out, delete in a `Sheet` that asks for the email address). One primary button a screen; fields inside a white card take `--field-surface`. Bundle: 153 KB of a 200 KB budget.
+- **Two at once:** anything that rewrites a set of a person's rows (matches, evidence lines) first calls `db::one_at_a_time`; a new one gets a test that runs it many times at once.
 - **Untrusted input:** every reader of other people's data (board answers, CVs, titles) has a `hostile.rs` test that feeds it thousands of awkward inputs; add the new reader to it in the same change.
 - **Design:** `docs/OWNER_DESIGN_NOTES.md` wins over spec section 10 where they differ. Screens are checked in a real browser at 390 and 1440 wide, light and dark (`docs/sim/m1-walkthrough.mjs`), before they are called done. Design review: `cd web && npm run dev`, then the `apple-design-reviewer` subagent with the address and the screen.
 - **Rust dependencies** are pinned with `=` in the root `Cargo.toml` to the versions of spec section 8 (`scripts/pins.sh`). `cargo -p http` is ambiguous (the registry crate `http` exists): use `--workspace` or `--bin app`.

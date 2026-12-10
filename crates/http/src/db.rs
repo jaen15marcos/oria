@@ -21,6 +21,32 @@ pub async fn as_user(
     Ok(transaction)
 }
 
+/// Work that one transaction at a time may do for a person. Two at once (a double tap, two
+/// tabs, the worker and a visit) would write the same rows in different orders: the database
+/// kills one as a deadlock, or both leave their rows behind.
+#[derive(Debug, Clone, Copy)]
+pub enum OneAtATime {
+    /// Writing the person's matches.
+    Matches = 1,
+    /// Replacing the person's evidence lines.
+    Evidence = 2,
+}
+
+/// Waits until no other transaction is doing `work` for `user`, then holds that place until
+/// this transaction ends (an advisory lock: it locks no row, only this pair of keys).
+pub async fn one_at_a_time(
+    transaction: &mut sqlx::Transaction<'static, sqlx::Postgres>,
+    work: OneAtATime,
+    user: uuid::Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock($1, hashtext($2::text))")
+        .bind(work as i32)
+        .bind(user)
+        .execute(&mut **transaction)
+        .await?;
+    Ok(())
+}
+
 /// A transaction that sees every row. Only for work no single user owns: sign-up, sign-in,
 /// reading a session, loading flags, and workers. Everything else uses [`as_user`].
 pub async fn as_system(

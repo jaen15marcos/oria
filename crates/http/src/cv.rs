@@ -197,11 +197,30 @@ pub const MAX_ATTEMPTS: i16 = 5;
 /// Reads one document into the evidence profile. Never panics the server: every failure
 /// becomes the document's status.
 pub async fn read(state: &AppState, user: Uuid, id: Uuid) {
-    if let Err(error) = read_inner(state, user, id).await {
-        let _ = error;
-        tracing::error!(alert = true, document = %id, "a CV could not be read: database");
-        let _ = set_status(state, user, id, "failed", Some(COULD_NOT_READ)).await;
+    if read_inner(state, user, id).await.is_ok() {
+        return;
     }
+    // The usual cause is no fault at all: the person deleted the CV's account while it was
+    // being read. Only a document that is still there is a problem worth an alert.
+    if gone(state, id).await {
+        tracing::info!(document = %id, "a CV's account was deleted while it was read");
+        return;
+    }
+    tracing::error!(alert = true, document = %id, "a CV could not be read: database");
+    let _ = set_status(state, user, id, "failed", Some(COULD_NOT_READ)).await;
+}
+
+/// Whether the document no longer exists (asked as the system: its owner may be gone too).
+async fn gone(state: &AppState, id: Uuid) -> bool {
+    let Ok(mut transaction) = db::as_system(&state.pool).await else {
+        return false;
+    };
+    let exists: Result<bool, sqlx::Error> =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM documents WHERE id = $1)")
+            .bind(id)
+            .fetch_one(&mut *transaction)
+            .await;
+    matches!(exists, Ok(false))
 }
 
 async fn read_inner(state: &AppState, user: Uuid, id: Uuid) -> Result<(), sqlx::Error> {
@@ -299,24 +318,7 @@ async fn store(
         }
     }
     let mut transaction = db::as_user(&state.pool, user).await?;
-    sqlx::query("DELETE FROM evidence_items WHERE user_id = $1")
-        .bind(user)
-        .execute(&mut *transaction)
-        .await?;
-    for (position, (kind, text, details)) in rows.into_iter().enumerate() {
-        sqlx::query(
-            "INSERT INTO evidence_items (user_id, document_id, kind, position, text, details)
-             VALUES ($1, $2, $3, $4, $5, $6)",
-        )
-        .bind(user)
-        .bind(id)
-        .bind(kind)
-        .bind(i32::try_from(position).unwrap_or(i32::MAX))
-        .bind(text)
-        .bind(details)
-        .execute(&mut *transaction)
-        .await?;
-    }
+    db::one_at_a_time(&mut transaction, db::OneAtATime::Evidence, user).await?;
     sqlx::query(
         "UPDATE documents SET status = 'done', problem = NULL, evidence = $3 WHERE id = $2 AND user_id = $1",
     )
@@ -325,6 +327,38 @@ async fn store(
     .bind(serde_json::to_value(evidence).unwrap_or_default())
     .execute(&mut *transaction)
     .await?;
+    // The evidence lines are those of the newest CV that has been read. Two uploaded close
+    // together can finish in either order: the older one, finishing last, replaces nothing.
+    let newest: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (
+           SELECT 1 FROM documents newer JOIN documents this ON this.id = $2
+           WHERE newer.user_id = $1 AND newer.status = 'done'
+             AND (newer.created_at, newer.id) > (this.created_at, this.id))",
+    )
+    .bind(user)
+    .bind(id)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if newest {
+        sqlx::query("DELETE FROM evidence_items WHERE user_id = $1")
+            .bind(user)
+            .execute(&mut *transaction)
+            .await?;
+        for (position, (kind, text, details)) in rows.into_iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO evidence_items (user_id, document_id, kind, position, text, details)
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(user)
+            .bind(id)
+            .bind(kind)
+            .bind(i32::try_from(position).unwrap_or(i32::MAX))
+            .bind(text)
+            .bind(details)
+            .execute(&mut *transaction)
+            .await?;
+        }
+    }
     // A new evidence profile is a new profile version: match reasons are cached by it.
     sqlx::query("UPDATE profiles SET version = version + 1 WHERE user_id = $1")
         .bind(user)
@@ -763,6 +797,59 @@ mod tests {
         db.drop_schema().await;
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn cvs_read_at_once_leave_the_evidence_of_the_newest_only() {
+        let db = TestDb::migrated().await;
+        let (state, _) = state(&db, vec![]);
+        let (_, ada) = signed_up(&state, "ada@example.ca").await;
+        // Six CVs uploaded close together (a double tap, an impatient second try).
+        let mut documents = Vec::new();
+        for n in 0..6 {
+            let id: Uuid = sqlx::query_scalar(
+                "INSERT INTO documents (user_id, kind, source, size_bytes, sha256, text, status, created_at)
+                 VALUES ($1, 'cv', 'pasted', 1, sha256($2::text::bytea), 'x', 'understanding',
+                         now() + make_interval(secs => $3))
+                 RETURNING id",
+            )
+            .bind(ada)
+            .bind(n.to_string())
+            .bind(f64::from(n))
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+            documents.push(id);
+        }
+        let evidence = |n: usize| Evidence {
+            skills: vec![format!("skill of CV {n}"), "SQL".into()],
+            ..Evidence::default()
+        };
+        // They finish in no particular order, the newest in the middle of the others.
+        let finishing: Vec<_> = [3, 5, 0, 4, 1, 2]
+            .into_iter()
+            .map(|n| {
+                let (state, id, evidence) = (state.clone(), documents[n], evidence(n));
+                tokio::spawn(async move { store(&state, ada, id, &evidence).await })
+            })
+            .collect();
+        for one in finishing {
+            one.await.unwrap().expect("no store fails");
+        }
+        let lines: Vec<(Uuid, String)> =
+            sqlx::query_as("SELECT document_id, text FROM evidence_items ORDER BY position")
+                .fetch_all(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!(
+            lines,
+            [
+                (documents[5], "skill of CV 5".to_owned()),
+                (documents[5], "SQL".to_owned())
+            ],
+            "one CV's lines, the newest's, whatever order they finished in"
+        );
+        db.drop_schema().await;
+    }
+
     #[tokio::test]
     async fn a_provider_that_refuses_is_tried_again_later_and_only_then_given_up() {
         let db = TestDb::migrated().await;
@@ -822,7 +909,8 @@ mod tests {
     async fn a_database_failure_while_reading_marks_nothing_and_does_not_panic() {
         let db = TestDb::migrated().await;
         let (state, _) = state(&db, vec![]);
-        // A document that does not exist: the read fails inside and is logged.
+        // A document that does not exist (its account was deleted while it waited): the
+        // read fails inside, quietly, and nothing is written.
         read(&state, Uuid::now_v7(), Uuid::now_v7()).await;
         let (documents, evidence): (i64, i64) = sqlx::query_as(
             "SELECT (SELECT count(*) FROM documents), (SELECT count(*) FROM evidence_items)",

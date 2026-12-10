@@ -336,6 +336,7 @@ pub async fn run_for(state: &AppState, user: Uuid) -> Result<Run, sqlx::Error> {
         .collect();
 
     let mut transaction = db::as_user(&state.pool, user).await?;
+    db::one_at_a_time(&mut transaction, db::OneAtATime::Matches, user).await?;
     let before: Vec<Uuid> =
         sqlx::query_scalar("SELECT job_id FROM matches WHERE user_id = $1 AND reason IS NOT NULL")
             .bind(user)
@@ -827,6 +828,51 @@ pub(crate) mod tests {
         // Now everything is the model's: the next run has nothing to do and asks nothing.
         assert!(!run_for(&with, ada).await.unwrap().ran);
         assert_eq!(provider.asked().len(), 1);
+        db.drop_schema().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn many_runs_at_once_for_one_person_all_succeed() {
+        let db = TestDb::migrated().await;
+        for n in 0..12 {
+            posting(
+                &db,
+                &format!("Data Scientist {n}"),
+                "Wealthsimple",
+                json!({}),
+            )
+            .await;
+        }
+        let state = AppState::new(db.pool.clone());
+        let (_, ada) = signed_up(&state, "ada@example.ca").await;
+        ready(&db, ada, "citizen_pr").await;
+        // A double tap, two tabs, the worker and a visit: each run writes the same rows.
+        // Without one writer at a time, the database kills some of them as deadlocks.
+        for round in 0..3 {
+            // A new posting each round, so no run is skipped.
+            posting(
+                &db,
+                &format!("Data Scientist, round {round}"),
+                "Clio",
+                json!({}),
+            )
+            .await;
+            let runs: Vec<_> = (0..8)
+                .map(|_| {
+                    let state = state.clone();
+                    tokio::spawn(async move { run_for(&state, ada).await })
+                })
+                .collect();
+            for run in runs {
+                run.await.unwrap().expect("no run fails");
+            }
+        }
+        let (rows, distinct): (i64, i64) =
+            sqlx::query_as("SELECT count(*), count(DISTINCT job_id) FROM matches WHERE current")
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!((rows, distinct), (15, 15));
         db.drop_schema().await;
     }
 

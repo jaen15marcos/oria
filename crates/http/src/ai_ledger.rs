@@ -20,10 +20,13 @@ impl DbLedger {
 
     async fn insert(&self, call: &CallRecord) -> Result<(), sqlx::Error> {
         let mut transaction = db::as_system(&self.pool).await?;
+        // A person can delete their account while a call for them is in flight: the money is
+        // spent all the same, so the call is recorded without them rather than not at all.
         sqlx::query(
             "INSERT INTO model_calls
                (user_id, task, model, route, input_tokens, output_tokens, cost_usd, latency_ms, outcome)
-             VALUES ($1, $2, $3, $4, $5, $6, $7::float8::numeric(12, 6), $8, $9)",
+             VALUES ((SELECT id FROM users WHERE id = $1), $2, $3, $4, $5, $6,
+                     $7::float8::numeric(12, 6), $8, $9)",
         )
         .bind(call.user)
         .bind(call.task.name())
@@ -163,9 +166,19 @@ mod tests {
         .await
         .unwrap();
 
+        // A call for someone who deleted their account while it ran: the money is spent, so
+        // it is recorded for the product, without them.
+        ledger.record(call(Some(Uuid::now_v7()), 0.5)).await;
+        let unowned: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM model_calls WHERE user_id IS NULL")
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!(unowned, 2);
+
         let spent = ledger.spent(Some(ada)).await;
         assert!((spent.user_today - 0.375).abs() < 1e-9, "{spent:?}");
-        assert!((spent.product_month - 1.375).abs() < 1e-9, "{spent:?}");
+        assert!((spent.product_month - 1.875).abs() < 1e-9, "{spent:?}");
         assert_eq!(ledger.spent(None).await.user_today, 0.0);
         let (route, cost, latency): (String, f64, i32) =
             sqlx::query_as("SELECT route, cost_usd::float8, latency_ms FROM model_calls WHERE user_id = $1 ORDER BY id LIMIT 1")
@@ -184,7 +197,7 @@ mod tests {
             .fetch_one(&db.admin)
             .await
             .unwrap();
-        assert_eq!(kept, 4);
+        assert_eq!(kept, 5);
         db.drop_schema().await;
     }
 
