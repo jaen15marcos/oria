@@ -19,8 +19,11 @@ export type QuestionCardProps<T extends string> = {
   complete?: boolean;
   /** The onboarding screen sets this: the step is then the page title too (spec 3.3). */
   pageTitle?: boolean;
-  /** The heading level of the question, one below the section it stands in. */
-  level?: 2 | 3;
+  /**
+   * The heading level of the question: one below the section it stands in, or 1 when the
+   * question is the page (`pageTitle`).
+   */
+  level?: 1 | 2 | 3;
   /** One line under the question: what the answer unlocks (spec 3.3, "give, then take"). */
   lead?: string;
   /** More controls after the options, such as a picker. */
@@ -67,7 +70,7 @@ export function QuestionCard<T extends string>({
   continueLabel = "Continue",
   complete = false,
   pageTitle = false,
-  level = 2,
+  level,
   lead,
   children,
   after,
@@ -76,7 +79,8 @@ export function QuestionCard<T extends string>({
   focusOnShow = false,
 }: QuestionCardProps<T>) {
   const id = useId();
-  const Heading = `h${level}` as const;
+  // On a screen of its own the question is the page's one main heading.
+  const Heading = `h${level ?? (pageTitle ? 1 : 2)}` as const;
   const transition = useSpring();
   const progress = questionProgress(step, total, complete);
   const position = `Step ${step} of ${total}`;

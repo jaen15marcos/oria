@@ -43,7 +43,7 @@ export function Home() {
   }, []);
 
   return (
-    <div className="home">
+    <main className="home">
       <title>Your matches</title>
       <NavigationBar
         title="Your matches"
@@ -53,7 +53,7 @@ export function Home() {
           </Link>
         }
       />
-      <main className="home-column">
+      <div className="home-column">
         {problem && (
           <p className="home-problem" role="alert">
             {problem}
@@ -74,7 +74,7 @@ export function Home() {
             <p className="home-note">Your agent looks again every day.</p>
           </>
         )}
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }

@@ -34,7 +34,7 @@ export function MatchList({
     <ul className="matches" aria-label={label}>
       {matches.map((match) => (
         <li key={match.id} className="match">
-          <h3 className="match-title">{match.title}</h3>
+          <h2 className="match-title">{match.title}</h2>
           <p className="match-where">{where(match)}</p>
           <p className="match-reason">{match.reason}</p>
           {match.via ? <p className="match-via">Jobs by {match.via}</p> : null}

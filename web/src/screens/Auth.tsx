@@ -179,11 +179,7 @@ export function Auth({
           {busy ? text.busy : text.action}
         </Button>
         <p className="auth-switch">
-          {text.switchText}{" "}
-          <Link to={text.switchTo}>
-            {text.switchLink}
-            <span aria-hidden="true"> ›</span>
-          </Link>
+          {text.switchText} <Link to={text.switchTo}>{text.switchLink}</Link>
         </p>
       </form>
     </main>

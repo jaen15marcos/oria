@@ -65,7 +65,7 @@ export function Settings({
   const confirmed = typed.trim().toLowerCase() === user.email.toLowerCase();
 
   return (
-    <div className="settings">
+    <main className="settings">
       <title>Settings</title>
       <NavigationBar
         title="Settings"
@@ -76,7 +76,7 @@ export function Settings({
           </Link>
         }
       />
-      <main className="settings-column">
+      <div className="settings-column">
         {problem && !deleting && (
           <p className="settings-problem" role="alert">
             {problem}
@@ -124,7 +124,7 @@ export function Settings({
             }}
           />
         </GroupedList>
-      </main>
+      </div>
       <Sheet open={deleting} onOpenChange={setDeleting} title="Delete account">
         <form
           className="settings-delete"
@@ -172,6 +172,6 @@ export function Settings({
           </Button>
         </form>
       </Sheet>
-    </div>
+    </main>
   );
 }

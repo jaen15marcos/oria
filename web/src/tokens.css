@@ -120,6 +120,7 @@
   --pixel: 1px;
   --focus-ring: 2px;
   --focus-offset: 1px;
+  --underline-offset: 0.2em;
   --progress-bar: 4px;
   --grabber-width: 36px;
   --grabber-height: 5px;

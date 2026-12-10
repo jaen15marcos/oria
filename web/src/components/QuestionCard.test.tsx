@@ -68,7 +68,8 @@ const bar = () =>
 
 it("says Step N of 10 in the heading and in the page title", () => {
   render(<Card step={3} pageTitle />);
-  const heading = screen.getByRole("heading", { level: 2 });
+  // On a screen of its own, the question is the page's one main heading.
+  const heading = screen.getByRole("heading", { level: 1 });
   expect(heading.textContent).toBe("Step 3 of 10Where are you in your search?");
   expect(document.title).toBe("Step 3 of 10");
 });

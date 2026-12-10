@@ -55,16 +55,14 @@
   color: var(--color-secondary-text);
 }
 
-/* The chevron marks the link, so it does not rest on colour alone. */
+/*
+ * A link inside a sentence keeps a fine underline: its blue is too close in lightness to the
+ * grey beside it to be told apart by colour alone (the "use of colour" rule of WCAG).
+ */
 .auth-switch a {
   color: var(--color-tint-text);
-  text-decoration: none;
-}
-
-@media (hover: hover) {
-  .auth-switch a:hover {
-    text-decoration: underline;
-  }
+  text-decoration-thickness: from-font;
+  text-underline-offset: var(--underline-offset);
 }
 
 .auth-form .button {
