@@ -1,0 +1,1190 @@
+{
+ "_note": "Companies whose public job boards the index reads (objectives 14 to 16). Boards were found by `app companies add` discovery and each listed at least one Canadian posting on 2026-12-10. Labels hq_country, size, industry and stage are a first draft written by the outside review (OWNER CONFIRM); areas, cities and the number of Canadian postings are derived from the postings by the server. Add companies with `app companies add \"Name\"` or `app companies import names.txt`.",
+ "companies": [
+  {
+   "name": "1Password",
+   "slug": "1password",
+   "website": "1password.com",
+   "hq_country": "CA",
+   "size": "1001-5000",
+   "industry": "security",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "1password"
+    }
+   ]
+  },
+  {
+   "name": "Achievers",
+   "slug": "achievers",
+   "website": "achievers.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "lever",
+     "board": "achievers"
+    }
+   ]
+  },
+  {
+   "name": "Affirm",
+   "slug": "affirm",
+   "website": "affirm.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "fintech",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "affirm"
+    }
+   ]
+  },
+  {
+   "name": "Airbnb",
+   "slug": "airbnb",
+   "website": "airbnb.com",
+   "hq_country": "US",
+   "size": "5001+",
+   "industry": "travel",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "airbnb"
+    }
+   ]
+  },
+  {
+   "name": "Anthropic",
+   "slug": "anthropic",
+   "website": "anthropic.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "ai",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "anthropic"
+    }
+   ]
+  },
+  {
+   "name": "Asana",
+   "slug": "asana",
+   "website": "asana.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "asana"
+    }
+   ]
+  },
+  {
+   "name": "Benevity",
+   "slug": "benevity",
+   "website": "benevity.com",
+   "hq_country": "CA",
+   "size": "1001-5000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "benevity"
+    }
+   ]
+  },
+  {
+   "name": "Block",
+   "slug": "block",
+   "website": "block.xyz",
+   "hq_country": "US",
+   "size": "5001+",
+   "industry": "fintech",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "block"
+    }
+   ]
+  },
+  {
+   "name": "Borealis AI",
+   "slug": "borealis-ai",
+   "website": "borealisai.com",
+   "hq_country": "CA",
+   "size": "51-200",
+   "industry": "ai",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "borealisai"
+    }
+   ]
+  },
+  {
+   "name": "Brex",
+   "slug": "brex",
+   "website": "brex.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "fintech",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "brex"
+    }
+   ]
+  },
+  {
+   "name": "Cerebras",
+   "slug": "cerebras",
+   "website": "cerebras.ai",
+   "hq_country": "US",
+   "size": "201-1000",
+   "industry": "hardware",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "cerebras"
+    }
+   ]
+  },
+  {
+   "name": "Clearco",
+   "slug": "clearco",
+   "website": "clear.co",
+   "hq_country": "CA",
+   "size": "51-200",
+   "industry": "fintech",
+   "stage": "startup",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "clearco"
+    }
+   ]
+  },
+  {
+   "name": "Clutch",
+   "slug": "clutch",
+   "website": "clutch.ca",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "ecommerce",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "clutch"
+    }
+   ]
+  },
+  {
+   "name": "Cockroach Labs",
+   "slug": "cockroach-labs",
+   "website": "cockroachlabs.com",
+   "hq_country": "US",
+   "size": "201-1000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "cockroachlabs"
+    }
+   ]
+  },
+  {
+   "name": "Coconut Software",
+   "slug": "coconut-software",
+   "website": "coconutsoftware.com",
+   "hq_country": "CA",
+   "size": "51-200",
+   "industry": "software",
+   "stage": "startup",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "coconutsoftware"
+    }
+   ]
+  },
+  {
+   "name": "Cohere",
+   "slug": "cohere",
+   "website": "cohere.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "ai",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "cohere"
+    }
+   ]
+  },
+  {
+   "name": "Coinbase",
+   "slug": "coinbase",
+   "website": "coinbase.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "fintech",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "coinbase"
+    }
+   ]
+  },
+  {
+   "name": "Coursera",
+   "slug": "coursera",
+   "website": "coursera.org",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "education",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "coursera"
+    }
+   ]
+  },
+  {
+   "name": "D2L",
+   "slug": "d2l",
+   "website": "d2l.com",
+   "hq_country": "CA",
+   "size": "1001-5000",
+   "industry": "education",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "d2l"
+    }
+   ]
+  },
+  {
+   "name": "Databricks",
+   "slug": "databricks",
+   "website": "databricks.com",
+   "hq_country": "US",
+   "size": "5001+",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "databricks"
+    }
+   ]
+  },
+  {
+   "name": "Docebo",
+   "slug": "docebo",
+   "website": "docebo.com",
+   "hq_country": "CA",
+   "size": "1001-5000",
+   "industry": "education",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "docebo"
+    }
+   ]
+  },
+  {
+   "name": "Dropbox",
+   "slug": "dropbox",
+   "website": "dropbox.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "dropbox"
+    }
+   ]
+  },
+  {
+   "name": "Elastic",
+   "slug": "elastic",
+   "website": "elastic.co",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "elastic"
+    }
+   ]
+  },
+  {
+   "name": "Faire",
+   "slug": "faire",
+   "website": "faire.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "ecommerce",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "faire"
+    }
+   ]
+  },
+  {
+   "name": "Felix",
+   "slug": "felix",
+   "website": "felixforyou.ca",
+   "hq_country": "CA",
+   "size": "51-200",
+   "industry": "health",
+   "stage": "startup",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "felix"
+    }
+   ]
+  },
+  {
+   "name": "Fivetran",
+   "slug": "fivetran",
+   "website": "fivetran.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "fivetran"
+    }
+   ]
+  },
+  {
+   "name": "Flipp",
+   "slug": "flipp",
+   "website": "flipp.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "flipp"
+    }
+   ]
+  },
+  {
+   "name": "Float",
+   "slug": "float",
+   "website": "floatcard.com",
+   "hq_country": "CA",
+   "size": "51-200",
+   "industry": "fintech",
+   "stage": "startup",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "float"
+    }
+   ]
+  },
+  {
+   "name": "Geotab",
+   "slug": "geotab",
+   "website": "geotab.com",
+   "hq_country": "CA",
+   "size": "1001-5000",
+   "industry": "transportation",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "geotab"
+    }
+   ]
+  },
+  {
+   "name": "GitLab",
+   "slug": "gitlab",
+   "website": "gitlab.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "gitlab"
+    }
+   ]
+  },
+  {
+   "name": "Gusto",
+   "slug": "gusto",
+   "website": "gusto.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "gusto"
+    }
+   ]
+  },
+  {
+   "name": "Hims and Hers",
+   "slug": "hims-and-hers",
+   "website": "forhims.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "health",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "hims-and-hers"
+    }
+   ]
+  },
+  {
+   "name": "Hootsuite",
+   "slug": "hootsuite",
+   "website": "hootsuite.com",
+   "hq_country": "CA",
+   "size": "1001-5000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "hootsuite"
+    }
+   ]
+  },
+  {
+   "name": "Hopper",
+   "slug": "hopper",
+   "website": "hopper.com",
+   "hq_country": "CA",
+   "size": "1001-5000",
+   "industry": "travel",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "hopper"
+    }
+   ]
+  },
+  {
+   "name": "Instacart",
+   "slug": "instacart",
+   "website": "instacart.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "ecommerce",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "instacart"
+    }
+   ]
+  },
+  {
+   "name": "Jobber",
+   "slug": "jobber",
+   "website": "getjobber.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "jobber"
+    }
+   ]
+  },
+  {
+   "name": "Klue",
+   "slug": "klue",
+   "website": "klue.com",
+   "hq_country": "CA",
+   "size": "51-200",
+   "industry": "software",
+   "stage": "startup",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "klue"
+    }
+   ]
+  },
+  {
+   "name": "Knix",
+   "slug": "knix",
+   "website": "knix.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "ecommerce",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "lever",
+     "board": "knix"
+    }
+   ]
+  },
+  {
+   "name": "KOHO",
+   "slug": "koho",
+   "website": "koho.ca",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "fintech",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "koho"
+    }
+   ]
+  },
+  {
+   "name": "Linear",
+   "slug": "linear",
+   "website": "linear.app",
+   "hq_country": "US",
+   "size": "51-200",
+   "industry": "software",
+   "stage": "startup",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Loopio",
+   "slug": "loopio",
+   "website": "loopio.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "loopio"
+    }
+   ]
+  },
+  {
+   "name": "Lyft",
+   "slug": "lyft",
+   "website": "lyft.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "transportation",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "lyft"
+    }
+   ]
+  },
+  {
+   "name": "Magnet Forensics",
+   "slug": "magnet-forensics",
+   "website": "magnetforensics.com",
+   "hq_country": "CA",
+   "size": "1001-5000",
+   "industry": "security",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "lever",
+     "board": "magnetforensics"
+    }
+   ]
+  },
+  {
+   "name": "Mercury",
+   "slug": "mercury",
+   "website": "mercury.com",
+   "hq_country": "US",
+   "size": "201-1000",
+   "industry": "fintech",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "mercury"
+    }
+   ]
+  },
+  {
+   "name": "MongoDB",
+   "slug": "mongodb",
+   "website": "mongodb.com",
+   "hq_country": "US",
+   "size": "5001+",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "mongodb"
+    }
+   ]
+  },
+  {
+   "name": "Mozilla",
+   "slug": "mozilla",
+   "website": "mozilla.org",
+   "hq_country": "US",
+   "size": "201-1000",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "mozilla"
+    }
+   ]
+  },
+  {
+   "name": "Neo Financial",
+   "slug": "neo-financial",
+   "website": "neofinancial.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "fintech",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "neofinancial"
+    }
+   ]
+  },
+  {
+   "name": "Nubank",
+   "slug": "nubank",
+   "website": "nubank.com.br",
+   "hq_country": "BR",
+   "size": "5001+",
+   "industry": "fintech",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "nubank"
+    }
+   ]
+  },
+  {
+   "name": "Okta",
+   "slug": "okta",
+   "website": "okta.com",
+   "hq_country": "US",
+   "size": "5001+",
+   "industry": "security",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "okta"
+    }
+   ]
+  },
+  {
+   "name": "OpenAI",
+   "slug": "openai",
+   "website": "openai.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "ai",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "openai"
+    }
+   ]
+  },
+  {
+   "name": "Paddle",
+   "slug": "paddle",
+   "website": "paddle.com",
+   "hq_country": "GB",
+   "size": "201-1000",
+   "industry": "fintech",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "paddle"
+    }
+   ]
+  },
+  {
+   "name": "PagerDuty",
+   "slug": "pagerduty",
+   "website": "pagerduty.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "pagerduty"
+    }
+   ]
+  },
+  {
+   "name": "Pinterest",
+   "slug": "pinterest",
+   "website": "pinterest.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "media",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "pinterest"
+    }
+   ]
+  },
+  {
+   "name": "Plooto",
+   "slug": "plooto",
+   "website": "plooto.com",
+   "hq_country": "CA",
+   "size": "51-200",
+   "industry": "fintech",
+   "stage": "startup",
+   "boards": [
+    {
+     "source": "lever",
+     "board": "plooto"
+    }
+   ]
+  },
+  {
+   "name": "PolicyMe",
+   "slug": "policyme",
+   "website": "policyme.com",
+   "hq_country": "CA",
+   "size": "51-200",
+   "industry": "insurance",
+   "stage": "startup",
+   "boards": [
+    {
+     "source": "lever",
+     "board": "policyme"
+    }
+   ]
+  },
+  {
+   "name": "Questrade",
+   "slug": "questrade",
+   "website": "questrade.com",
+   "hq_country": "CA",
+   "size": "1001-5000",
+   "industry": "fintech",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "questrade"
+    }
+   ]
+  },
+  {
+   "name": "Ramp",
+   "slug": "ramp",
+   "website": "ramp.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "fintech",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "ramp"
+    }
+   ]
+  },
+  {
+   "name": "Reddit",
+   "slug": "reddit",
+   "website": "reddit.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "media",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "reddit"
+    }
+   ]
+  },
+  {
+   "name": "Ritual",
+   "slug": "ritual",
+   "website": "ritual.co",
+   "hq_country": "CA",
+   "size": "51-200",
+   "industry": "software",
+   "stage": "startup",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "ritual"
+    }
+   ]
+  },
+  {
+   "name": "Robinhood",
+   "slug": "robinhood",
+   "website": "robinhood.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "fintech",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "robinhood"
+    }
+   ]
+  },
+  {
+   "name": "Samsara",
+   "slug": "samsara",
+   "website": "samsara.com",
+   "hq_country": "US",
+   "size": "1001-5000",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "samsara"
+    }
+   ]
+  },
+  {
+   "name": "Scale AI",
+   "slug": "scale-ai",
+   "website": "scale.com",
+   "hq_country": "US",
+   "size": "201-1000",
+   "industry": "ai",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "scaleai"
+    }
+   ]
+  },
+  {
+   "name": "Sentry",
+   "slug": "sentry",
+   "website": "sentry.io",
+   "hq_country": "US",
+   "size": "201-1000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "sentry"
+    }
+   ]
+  },
+  {
+   "name": "Shakepay",
+   "slug": "shakepay",
+   "website": "shakepay.com",
+   "hq_country": "CA",
+   "size": "51-200",
+   "industry": "fintech",
+   "stage": "startup",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "shakepay"
+    }
+   ]
+  },
+  {
+   "name": "Snowflake",
+   "slug": "snowflake",
+   "website": "snowflake.com",
+   "hq_country": "US",
+   "size": "5001+",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "snowflake"
+    }
+   ]
+  },
+  {
+   "name": "Stripe",
+   "slug": "stripe",
+   "website": "stripe.com",
+   "hq_country": "US",
+   "size": "5001+",
+   "industry": "fintech",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "stripe"
+    }
+   ]
+  },
+  {
+   "name": "Temporal",
+   "slug": "temporal",
+   "website": "temporal.io",
+   "hq_country": "US",
+   "size": "201-1000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "temporal"
+    }
+   ]
+  },
+  {
+   "name": "Tenstorrent",
+   "slug": "tenstorrent",
+   "website": "tenstorrent.com",
+   "hq_country": "CA",
+   "size": "1001-5000",
+   "industry": "hardware",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "tenstorrent"
+    }
+   ]
+  },
+  {
+   "name": "Thinkific",
+   "slug": "thinkific",
+   "website": "thinkific.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "education",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "thinkific"
+    }
+   ]
+  },
+  {
+   "name": "Toast",
+   "slug": "toast",
+   "website": "toasttab.com",
+   "hq_country": "US",
+   "size": "5001+",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "toast"
+    }
+   ]
+  },
+  {
+   "name": "Top Hat",
+   "slug": "top-hat",
+   "website": "tophat.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "education",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "top-hat"
+    }
+   ]
+  },
+  {
+   "name": "Trulioo",
+   "slug": "trulioo",
+   "website": "trulioo.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "security",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "trulioo"
+    }
+   ]
+  },
+  {
+   "name": "Twilio",
+   "slug": "twilio",
+   "website": "twilio.com",
+   "hq_country": "US",
+   "size": "5001+",
+   "industry": "software",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "twilio"
+    }
+   ]
+  },
+  {
+   "name": "Unbounce",
+   "slug": "unbounce",
+   "website": "unbounce.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "greenhouse",
+     "board": "unbounce"
+    }
+   ]
+  },
+  {
+   "name": "Visier",
+   "slug": "visier",
+   "website": "visier.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "visier"
+    }
+   ]
+  },
+  {
+   "name": "Waabi",
+   "slug": "waabi",
+   "website": "waabi.ai",
+   "hq_country": "CA",
+   "size": "51-200",
+   "industry": "ai",
+   "stage": "startup",
+   "boards": [
+    {
+     "source": "lever",
+     "board": "waabi"
+    }
+   ]
+  },
+  {
+   "name": "Wattpad",
+   "slug": "wattpad",
+   "website": "wattpad.com",
+   "hq_country": "CA",
+   "size": "201-1000",
+   "industry": "media",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "lever",
+     "board": "wattpad"
+    }
+   ]
+  },
+  {
+   "name": "Wealthsimple",
+   "slug": "wealthsimple",
+   "website": "wealthsimple.com",
+   "hq_country": "CA",
+   "size": "1001-5000",
+   "industry": "fintech",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "wealthsimple"
+    }
+   ]
+  },
+  {
+   "name": "Webflow",
+   "slug": "webflow",
+   "website": "webflow.com",
+   "hq_country": "US",
+   "size": "201-1000",
+   "industry": "software",
+   "stage": "growth",
+   "boards": [
+    {
+     "source": "ashby",
+     "board": "webflow"
+    }
+   ]
+  }
+ ]
+}

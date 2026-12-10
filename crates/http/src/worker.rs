@@ -43,7 +43,7 @@ pub async fn tick(
 ) -> Result<Tick, sqlx::Error> {
     let mut done = Tick::default();
     if boards_due {
-        jobs_index::seed(&state.pool, jobs::boards()).await?;
+        jobs_index::seed(&state.pool, jobs::companies()).await?;
         jobs_index::refresh(&state.pool, reader).await?;
         done.boards_read = true;
     }

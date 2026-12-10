@@ -6,6 +6,7 @@
 //! server stores the postings (`http::jobs_index`); a posting missing from a later read of
 //! its board is closed (the open check).
 
+pub mod discover;
 mod html;
 pub mod pay;
 pub mod reader;
@@ -52,20 +53,81 @@ pub struct Board {
     pub employer: String,
 }
 
-#[derive(Deserialize)]
-struct BoardsFile {
-    boards: Vec<Board>,
+/// A board as the company file lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct CompanyBoard {
+    pub source: Source,
+    pub board: String,
 }
 
-/// The boards in `data/boards.json`.
-pub fn boards() -> &'static [Board] {
-    static FILE: OnceLock<BoardsFile> = OnceLock::new();
+/// A company and its curated labels (objective 15). `None` where nobody has said yet.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Company {
+    pub name: String,
+    pub slug: String,
+    pub website: Option<String>,
+    /// ISO 3166 alpha-2 of the head office.
+    pub hq_country: Option<String>,
+    /// One of [`SIZES`].
+    pub size: Option<String>,
+    /// One of [`INDUSTRIES`].
+    pub industry: Option<String>,
+    /// One of [`STAGES`].
+    pub stage: Option<String>,
+    pub boards: Vec<CompanyBoard>,
+}
+
+pub const SIZES: [&str; 5] = ["1-50", "51-200", "201-1000", "1001-5000", "5001+"];
+pub const STAGES: [&str; 3] = ["startup", "growth", "enterprise"];
+pub const INDUSTRIES: [&str; 18] = [
+    "software",
+    "ai",
+    "security",
+    "hardware",
+    "fintech",
+    "banking",
+    "insurance",
+    "pension",
+    "accounting",
+    "consulting",
+    "ecommerce",
+    "education",
+    "health",
+    "media",
+    "travel",
+    "transportation",
+    "public_sector",
+    "other",
+];
+
+#[derive(Deserialize)]
+struct CompaniesFile {
+    companies: Vec<Company>,
+}
+
+/// The companies in `data/companies.json`.
+pub fn companies() -> &'static [Company] {
+    static FILE: OnceLock<CompaniesFile> = OnceLock::new();
     &FILE
         .get_or_init(|| {
-            serde_json::from_str(include_str!("../data/boards.json"))
-                .expect("data/boards.json is checked by the tests")
+            serde_json::from_str(include_str!("../data/companies.json"))
+                .expect("data/companies.json is checked by the tests")
         })
-        .boards
+        .companies
+}
+
+/// Every board of every company in the file.
+pub fn boards() -> Vec<Board> {
+    companies()
+        .iter()
+        .flat_map(|company| {
+            company.boards.iter().map(|board| Board {
+                source: board.source,
+                board: board.board.clone(),
+                employer: company.name.clone(),
+            })
+        })
+        .collect()
 }
 
 /// A yearly base-pay range in Canadian dollars.
@@ -420,6 +482,15 @@ pub fn ashby(answer: &Value) -> Vec<Posting> {
     .collect()
 }
 
+/// How many postings a board's answer holds, wherever they are.
+pub fn count(source: Source, answer: &Value) -> usize {
+    let list = match source {
+        Source::Lever => answer.as_array(),
+        _ => answer.get("jobs").and_then(Value::as_array),
+    };
+    list.map_or(0, Vec::len)
+}
+
 /// The postings in a board's answer.
 pub fn postings(source: Source, answer: &Value) -> Vec<Posting> {
     match source {
@@ -439,17 +510,57 @@ mod tests {
     }
 
     #[test]
-    fn the_board_list_parses_and_has_no_duplicates() {
-        let mut seen = std::collections::HashSet::new();
-        assert!(!boards().is_empty());
-        for board in boards() {
+    fn the_company_list_parses_with_known_labels_and_no_duplicates() {
+        let mut boards_seen = std::collections::HashSet::new();
+        let mut slugs = std::collections::HashSet::new();
+        assert!(companies().len() >= 50);
+        for company in companies() {
+            assert!(slugs.insert(company.slug.as_str()), "{}", company.slug);
             assert!(
-                seen.insert((board.source, board.board.clone())),
-                "{board:?}"
+                company
+                    .slug
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
             );
-            assert!(!board.employer.is_empty());
-            assert_eq!(Source::parse(board.source.as_str()), Some(board.source));
+            assert!(!company.boards.is_empty(), "{}", company.name);
+            for board in &company.boards {
+                assert!(
+                    boards_seen.insert((board.source, board.board.clone())),
+                    "{board:?}"
+                );
+            }
+            assert!(
+                company
+                    .size
+                    .as_deref()
+                    .is_none_or(|size| SIZES.contains(&size)),
+                "{}",
+                company.name
+            );
+            assert!(
+                company
+                    .stage
+                    .as_deref()
+                    .is_none_or(|stage| STAGES.contains(&stage)),
+                "{}",
+                company.name
+            );
+            assert!(
+                company
+                    .industry
+                    .as_deref()
+                    .is_none_or(|i| INDUSTRIES.contains(&i)),
+                "{}",
+                company.name
+            );
+            assert!(
+                company
+                    .hq_country
+                    .as_deref()
+                    .is_none_or(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase()))
+            );
         }
+        assert_eq!(boards().len(), boards_seen.len());
         assert_eq!(Source::parse("workday"), None);
     }
 

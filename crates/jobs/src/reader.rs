@@ -35,6 +35,8 @@ pub enum Fetched {
     NotModified,
     Postings {
         postings: Vec<Posting>,
+        /// Every posting on the board, in Canada or not.
+        total: usize,
         etag: Option<String>,
         last_modified: Option<String>,
     },
@@ -110,6 +112,31 @@ impl Reader {
         tokio::time::sleep(wait).await;
     }
 
+    /// A Greenhouse board's own name (`/v1/boards/{token}`), to check a discovered token.
+    pub async fn board_name(&self, board: &str) -> Option<String> {
+        if !board
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+        {
+            return None;
+        }
+        self.wait_for(Source::Greenhouse.as_str()).await;
+        let address = format!("{}/v1/boards/{board}", self.bases.greenhouse);
+        let answer: Value = self
+            .client
+            .get(address)
+            .send()
+            .await
+            .ok()?
+            .json()
+            .await
+            .ok()?;
+        answer
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    }
+
     pub async fn read(
         &self,
         source: Source,
@@ -159,6 +186,7 @@ impl Reader {
             .map_err(|_| ReadError::Failed("the board's answer was not JSON".into()))?;
         Ok(Fetched::Postings {
             postings: postings(source, &answer),
+            total: crate::count(source, &answer),
             etag,
             last_modified,
         })

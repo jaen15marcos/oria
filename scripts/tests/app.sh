@@ -59,7 +59,7 @@ refuses() {
   run_app "$label" 1 "$text" "$@"
 }
 
-refuses "no mode" "usage: app <web|worker|migrate>" X=1
+refuses "no mode" "usage: app <web|worker|migrate|companies>" X=1
 refuses "an unknown mode" "unknown mode 'serve'" X=1 -- serve
 refuses "the worker without a database" "missing field \`database_url\`" X=1 -- worker
 refuses "web without configuration" "missing field \`bind\`" X=1 -- web

@@ -173,9 +173,21 @@ async fn candidates(
         .collect();
     let rows: Vec<CandidateRow> = sqlx::query_as(concat!(
         "SELECT j.id, j.title, j.employer, j.location, j.remote, j.pay_max, left(j.description, 600)
-         FROM jobs j WHERE ",
+         FROM jobs j JOIN job_boards b ON b.id = j.board_id LEFT JOIN companies c ON c.id = b.company_id
+         WHERE ",
         filters!(),
+        // Named companies first, then the kind of employer of question 6 (from the company's
+        // labels, objective 15), then the text ranking.
         " ORDER BY (lower(j.employer) = ANY ($9)) DESC,
+                   coalesce(CASE $12::text
+                     WHEN 'startup' THEN c.stage = 'startup'
+                     WHEN 'established_tech' THEN c.stage IN ('growth', 'enterprise')
+                       AND c.industry NOT IN ('banking', 'insurance', 'pension', 'accounting', 'consulting', 'public_sector')
+                     WHEN 'enterprise_public' THEN c.stage = 'enterprise' OR c.industry IN ('banking', 'insurance', 'pension', 'public_sector')
+                     WHEN 'bank_insurer_pension' THEN c.industry IN ('banking', 'insurance', 'pension')
+                     WHEN 'accounting_firm' THEN c.industry IN ('accounting', 'consulting')
+                     WHEN 'corporate_finance' THEN c.industry NOT IN ('banking', 'insurance', 'pension', 'accounting', 'consulting')
+                     ELSE false END, false) DESC,
                    ts_rank(j.search, websearch_to_tsquery('english', $10)) DESC,
                    coalesce(j.posted_at, j.first_seen_at) DESC, j.id
           LIMIT $11"
@@ -191,6 +203,7 @@ async fn candidates(
     .bind(targets)
     .bind(inputs.search())
     .bind(TOP)
+    .bind(&inputs.profile.employer_kind)
     .fetch_all(&mut **transaction)
     .await?;
     Ok(rows
@@ -739,6 +752,38 @@ pub(crate) mod tests {
         };
         assert!(prompt.contains(&third.to_string()));
         assert!(!prompt.contains(&first.to_string()) && !prompt.contains(&second.to_string()));
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn the_kind_of_employer_chosen_ranks_first_after_named_companies() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (cookie, ada) = signed_up(&state, "ada@example.ca").await;
+        ready(&db, ada, "citizen_pr").await; // question 6: a start-up
+        let big = posting(&db, "Data Scientist", "Bigco", json!({})).await;
+        let small = posting(&db, "Data Scientist", "Smallco", json!({})).await;
+        for (job, name, stage) in [(big, "Bigco", "enterprise"), (small, "Smallco", "startup")] {
+            sqlx::query(
+                "WITH c AS (INSERT INTO companies (name, slug, stage, industry) VALUES ($2, lower($2), $3, 'software') RETURNING id),
+                      b AS (INSERT INTO job_boards (source, board, employer, company_id) SELECT 'ashby', lower($2), $2, id FROM c RETURNING id)
+                 UPDATE jobs SET board_id = (SELECT id FROM b) WHERE id = $1",
+            )
+            .bind(job)
+            .bind(name)
+            .bind(stage)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        }
+        let body = post(&state, &cookie, "/api/v1/matches/refresh").await;
+        let order: Vec<&str> = body["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["employer"].as_str().unwrap())
+            .collect();
+        assert_eq!(order, ["Smallco", "Bigco"]);
         db.drop_schema().await;
     }
 

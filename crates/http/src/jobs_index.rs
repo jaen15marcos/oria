@@ -1,27 +1,49 @@
-//! The job index (M1-06, spec 7.4): the boards of `jobs::boards()` read into `jobs`, each
+//! The job index (M1-06, spec 7.4): the boards of `jobs::companies()` read into `jobs`, each
 //! posting classified (roles, cities, level) on the way in. A posting missing from a later
 //! read of its board is closed: the open check.
 
-use jobs::{Board, Fetched, Posting, ReadError, Reader, Source};
+use jobs::{Fetched, Posting, ReadError, Reader, Source};
 use uuid::Uuid;
 
 use crate::db;
 use crate::profile::Profile;
 
-/// Puts every board of the list in `job_boards`; boards already there are left alone, so a
-/// board the reader switched off stays off.
-pub async fn seed(pool: &sqlx::PgPool, boards: &[Board]) -> Result<(), sqlx::Error> {
+/// Puts every company of the list in `companies` with its curated labels, and its boards in
+/// `job_boards`. A board already there keeps its state, so one switched off for failing
+/// stays off until its next try.
+pub async fn seed(pool: &sqlx::PgPool, companies: &[jobs::Company]) -> Result<(), sqlx::Error> {
     let mut transaction = db::as_system(pool).await?;
-    for board in boards {
-        sqlx::query(
-            "INSERT INTO job_boards (source, board, employer) VALUES ($1, $2, $3)
-             ON CONFLICT (source, board) DO NOTHING",
+    for company in companies {
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO companies (name, slug, website, hq_country, size, industry, stage, labelled_by)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'curated')
+             ON CONFLICT (slug) DO UPDATE SET name = $1, website = coalesce($3, companies.website),
+               hq_country = coalesce($4, companies.hq_country), size = coalesce($5, companies.size),
+               industry = coalesce($6, companies.industry), stage = coalesce($7, companies.stage),
+               labelled_by = CASE WHEN $4::text IS NULL THEN companies.labelled_by ELSE 'curated' END
+             RETURNING id",
         )
-        .bind(board.source.as_str())
-        .bind(&board.board)
-        .bind(&board.employer)
-        .execute(&mut *transaction)
+        .bind(&company.name)
+        .bind(&company.slug)
+        .bind(&company.website)
+        .bind(&company.hq_country)
+        .bind(&company.size)
+        .bind(&company.industry)
+        .bind(&company.stage)
+        .fetch_one(&mut *transaction)
         .await?;
+        for board in &company.boards {
+            sqlx::query(
+                "INSERT INTO job_boards (source, board, employer, company_id) VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (source, board) DO UPDATE SET company_id = $4, employer = $3",
+            )
+            .bind(board.source.as_str())
+            .bind(&board.board)
+            .bind(&company.name)
+            .bind(id)
+            .execute(&mut *transaction)
+            .await?;
+        }
     }
     transaction.commit().await
 }
@@ -51,7 +73,7 @@ pub async fn refresh(pool: &sqlx::PgPool, reader: &Reader) -> Result<Outcome, sq
     let mut transaction = db::as_system(pool).await?;
     let boards: Vec<BoardRow> = sqlx::query_as(
         "SELECT id, source, board, employer, etag, last_modified, parser_version
-         FROM job_boards WHERE active ORDER BY board",
+         FROM job_boards WHERE active OR next_read_at <= now() ORDER BY board",
     )
     .fetch_all(&mut *transaction)
     .await?;
@@ -74,17 +96,18 @@ pub async fn refresh(pool: &sqlx::PgPool, reader: &Reader) -> Result<Outcome, sq
         {
             Ok(Fetched::NotModified) => {
                 outcome.unchanged += 1;
-                note(pool, id, None, true, None, None).await?;
+                note(pool, id, Read::Ok, None, None).await?;
             }
             Ok(Fetched::Postings {
                 postings,
                 etag,
                 last_modified,
+                ..
             }) => {
                 let (stored, closed) = store(pool, id, &employer, &postings).await?;
                 outcome.postings += stored;
                 outcome.closed += closed;
-                note(pool, id, None, true, etag, last_modified).await?;
+                note(pool, id, Read::Ok, etag, last_modified).await?;
             }
             Err(ReadError::Gone) => {
                 outcome.problems += 1;
@@ -94,7 +117,7 @@ pub async fn refresh(pool: &sqlx::PgPool, reader: &Reader) -> Result<Outcome, sq
                     board,
                     "a job board is gone; switched off"
                 );
-                note(pool, id, Some("the board answered 404"), false, None, None).await?;
+                note(pool, id, Read::Gone, None, None).await?;
             }
             Err(ReadError::Failed(why)) => {
                 outcome.problems += 1;
@@ -104,10 +127,11 @@ pub async fn refresh(pool: &sqlx::PgPool, reader: &Reader) -> Result<Outcome, sq
                     why,
                     "a job board could not be read"
                 );
-                note(pool, id, Some(&why), true, etag, last_modified).await?;
+                note(pool, id, Read::Failed(&why), etag, last_modified).await?;
             }
         }
     }
+    derive_labels(pool).await?;
     tracing::info!(
         boards = outcome.boards,
         postings = outcome.postings,
@@ -117,29 +141,92 @@ pub async fn refresh(pool: &sqlx::PgPool, reader: &Reader) -> Result<Outcome, sq
     Ok(outcome)
 }
 
+/// How a read of a board went, for its health (objective 14).
+enum Read<'a> {
+    Ok,
+    /// 404: switched off, tried again in a week.
+    Gone,
+    /// Anything else: five in a row switch it off for a day.
+    Failed(&'a str),
+}
+
+/// After this many failures in a row a board rests for a day.
+pub const FAILURES_TO_REST: i16 = 5;
+
 async fn note(
     pool: &sqlx::PgPool,
     id: Uuid,
-    problem: Option<&str>,
-    active: bool,
+    read: Read<'_>,
     etag: Option<String>,
     last_modified: Option<String>,
 ) -> Result<(), sqlx::Error> {
+    let (kind, problem) = match read {
+        Read::Ok => ("ok", None),
+        Read::Gone => ("gone", Some("the board answered 404")),
+        Read::Failed(why) => ("failed", Some(why)),
+    };
     let mut transaction = db::as_system(pool).await?;
     sqlx::query(
-        "UPDATE job_boards SET last_read_at = now(), last_problem = $2, active = $3,
+        "UPDATE job_boards SET last_read_at = now(), last_problem = $3,
             etag = coalesce($4, etag), last_modified = coalesce($5, last_modified),
-            parser_version = CASE WHEN $2::text IS NULL THEN $6 ELSE parser_version END
+            parser_version = CASE WHEN $2 = 'ok' THEN $6 ELSE parser_version END,
+            failures = CASE WHEN $2 = 'ok' THEN 0 ELSE failures + 1 END,
+            active = CASE $2 WHEN 'ok' THEN true WHEN 'gone' THEN false ELSE failures + 1 < $7 END,
+            next_read_at = CASE
+              WHEN $2 = 'gone' THEN now() + interval '7 days'
+              WHEN $2 = 'failed' AND failures + 1 >= $7 THEN now() + interval '1 day'
+              ELSE NULL END
          WHERE id = $1",
     )
     .bind(id)
+    .bind(kind)
     .bind(problem)
-    .bind(active)
     .bind(etag)
     .bind(last_modified)
     .bind(jobs::PARSER_VERSION)
+    .bind(FAILURES_TO_REST)
     .execute(&mut *transaction)
     .await?;
+    transaction.commit().await
+}
+
+/// The labels the postings show (objective 15): the professional areas a company hires for,
+/// the Canadian cities, and how many open Canadian postings it has.
+pub async fn derive_labels(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
+    use std::collections::{BTreeSet, HashMap};
+    let mut transaction = db::as_system(pool).await?;
+    let rows: Vec<(Uuid, Vec<String>, Vec<String>)> = sqlx::query_as(
+        "SELECT b.company_id, j.role_ids, j.city_ids FROM jobs j JOIN job_boards b ON b.id = j.board_id
+         WHERE j.closed_at IS NULL AND b.company_id IS NOT NULL",
+    )
+    .fetch_all(&mut *transaction)
+    .await?;
+    let mut labels: HashMap<Uuid, (BTreeSet<String>, BTreeSet<String>, i32)> = HashMap::new();
+    for (company, roles, cities) in rows {
+        let entry = labels.entry(company).or_default();
+        entry.0.extend(
+            roles
+                .iter()
+                .filter_map(|id| profile::taxonomy::role(id))
+                .map(|role| role.family.clone()),
+        );
+        entry.1.extend(cities);
+        entry.2 += 1;
+    }
+    sqlx::query("UPDATE companies SET areas = '{}', cities = '{}', canada_postings = 0")
+        .execute(&mut *transaction)
+        .await?;
+    for (company, (areas, cities, count)) in labels {
+        sqlx::query(
+            "UPDATE companies SET areas = $2, cities = $3, canada_postings = $4 WHERE id = $1",
+        )
+        .bind(company)
+        .bind(areas.into_iter().collect::<Vec<_>>())
+        .bind(cities.into_iter().collect::<Vec<_>>())
+        .bind(count)
+        .execute(&mut *transaction)
+        .await?;
+    }
     transaction.commit().await
 }
 
@@ -370,11 +457,19 @@ mod tests {
         }
     }
 
-    fn board(source: Source, name: &str, employer: &str) -> Board {
-        Board {
-            source,
-            board: name.into(),
-            employer: employer.into(),
+    fn board(source: Source, name: &str, employer: &str) -> jobs::Company {
+        jobs::Company {
+            name: employer.into(),
+            slug: employer.to_lowercase().replace(' ', "-"),
+            website: None,
+            hq_country: Some("CA".into()),
+            size: Some("201-1000".into()),
+            industry: Some("software".into()),
+            stage: Some("growth".into()),
+            boards: vec![jobs::CompanyBoard {
+                source,
+                board: name.into(),
+            }],
         }
     }
 
@@ -498,6 +593,71 @@ mod tests {
             etags,
             [None, Some("\"v2\"".into()), None, Some("\"w1\"".into())]
         );
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn companies_get_labels_from_their_postings_and_failing_boards_rest() {
+        let db = TestDb::migrated().await;
+        let reader = Reader::new(stand_in().await, Duration::ZERO);
+        seed(
+            &db.pool,
+            &[
+                board(Source::Greenhouse, "faire", "Faire"),
+                board(Source::Lever, "busy", "Busy Ltd"),
+            ],
+        )
+        .await
+        .unwrap();
+        refresh(&db.pool, &reader).await.unwrap();
+        let (areas, cities, count, labelled): (Vec<String>, Vec<String>, i32, String) = sqlx::query_as(
+            "SELECT areas, cities, canada_postings, labelled_by FROM companies WHERE slug = 'faire'",
+        )
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(areas, ["finance", "tech"]);
+        assert_eq!(cities, ["toronto-on", "waterloo-on"]);
+        assert_eq!((count, labelled.as_str()), (2, "curated"));
+
+        // A board that fails five times in a row rests for a day, then is tried again.
+        for _ in 1..FAILURES_TO_REST {
+            refresh(&db.pool, &reader).await.unwrap();
+        }
+        let (active, failures, rests): (bool, i16, bool) = sqlx::query_as(
+            "SELECT active, failures, next_read_at > now() + interval '23 hours' FROM job_boards WHERE board = 'busy'",
+        )
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!((active, failures, rests), (false, FAILURES_TO_REST, true));
+        assert_eq!(
+            refresh(&db.pool, &reader).await.unwrap().boards,
+            1,
+            "resting"
+        );
+        sqlx::query(
+            "UPDATE job_boards SET next_read_at = now() - interval '1 second' WHERE board = 'busy'",
+        )
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(
+            refresh(&db.pool, &reader).await.unwrap().boards,
+            2,
+            "tried again"
+        );
+
+        // A later seed keeps labels nobody re-states.
+        let mut unlabelled = board(Source::Greenhouse, "faire", "Faire");
+        unlabelled.size = None;
+        seed(&db.pool, &[unlabelled]).await.unwrap();
+        let size: Option<String> =
+            sqlx::query_scalar("SELECT size FROM companies WHERE slug = 'faire'")
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!(size.as_deref(), Some("201-1000"));
         db.drop_schema().await;
     }
 

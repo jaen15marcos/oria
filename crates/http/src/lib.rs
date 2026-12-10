@@ -3,6 +3,7 @@
 pub mod accounts;
 pub mod ai_ledger;
 pub mod cache;
+pub mod companies;
 pub mod config;
 pub mod cv;
 pub mod db;
@@ -161,14 +162,18 @@ pub async fn run(mode: Option<&str>) -> Result<(), String> {
             println!("app: {applied} migrations applied");
             Ok(())
         }
+        Some("companies") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            companies::cli(&args).await
+        }
         Some("worker") => {
             let config = config::WorkerConfig::from_env().map_err(|error| error.to_string())?;
             worker::work(&config).await
         }
         Some(other) => Err(format!(
-            "unknown mode '{other}': use web, worker or migrate"
+            "unknown mode '{other}': use web, worker, migrate or companies"
         )),
-        None => Err("usage: app <web|worker|migrate>".into()),
+        None => Err("usage: app <web|worker|migrate|companies>".into()),
     }
 }
 
