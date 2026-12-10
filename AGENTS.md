@@ -91,7 +91,7 @@ One task per session. `main` is always deployable. The main session is the only 
 The limit and the thresholds are written at the top of `docs/budget.md`; the session-start hook prints them. The owner sets them; never change them.
 
 - **Before each task**, read the running total in `docs/budget.md`. Append a line after each task: task id, cost, running total (an estimate is marked "est.").
-- **At the first threshold:** start no new task. **At the second:** finish or revert so `main` passes `scripts/check.sh`, write `docs/HANDOFF.md` (finished, half-done and where, the next three tasks), commit, push, stop.
+- **At the first threshold:** start no new task. **At the second:** finish or revert so `main` passes `scripts/check.sh`, write `docs/HANDOFF.md` (finished, half-done and where, the next three tasks), commit, push, stop. **At the third (or if `build.sh` is about to stop you):** commit everything you have, unfinished work on its task branch with `WIP` in the message, push every branch, stop. Nothing is left only on the laptop.
 - **Spend on the product.** Build the next unchecked task in `docs/STATUS.md`. Tooling, linting and hardening that the spec does not ask for need a reason in the task contract and the owner's line in `docs/OWNER_ANSWERS.md`.
 - **Keep reads small:** load only the files a task needs; never read `docs/decisions/LOG.md`, `docs/history/` or old task contracts whole.
 - **Reviews:** one quality-gate review per task, two at most. The design reviewer only for tasks that change a screen; the user simulator at the end of a milestone.
