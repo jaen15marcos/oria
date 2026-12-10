@@ -21,20 +21,23 @@ notify = { path = "../notify" }
 profile = { path = "../profile" }
 axum.workspace = true
 figment.workspace = true
+rlimit.workspace = true
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
 tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+# The hostile-PDF tests build a compression bomb (objective 19).
+flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
 zip.workspace = true
-tokio = { workspace = true, features = ["io-util", "sync"] }
+tokio = { workspace = true, features = ["io-util", "process", "sync"] }
 tower.workspace = true
 
 [[test]]

@@ -13,6 +13,7 @@ ai = { path = "../ai" }
 quick-xml.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+unpdf.workspace = true
 uuid.workspace = true
 zip.workspace = true
 

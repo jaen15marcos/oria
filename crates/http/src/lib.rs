@@ -8,6 +8,7 @@ pub mod config;
 pub mod cv;
 pub mod db;
 pub mod error;
+pub mod extract;
 pub mod flags;
 pub mod headers;
 pub mod health;
@@ -44,6 +45,9 @@ pub struct AppState {
     pub pool: sqlx::PgPool,
     pub flags: flags::LiveFlags,
     pub ai: std::sync::Arc<ai::Gateway>,
+    /// The program that reads PDFs in a separate process (`app extract`, objective 19); `None`
+    /// sends PDFs to the model whole.
+    pub extractor: Option<std::path::PathBuf>,
 }
 
 /// The ceilings used when the configuration does not set them (spec 6.5, OWNER SET).
@@ -69,6 +73,7 @@ impl AppState {
             pool,
             flags,
             ai: std::sync::Arc::new(gateway),
+            extractor: None,
         }
     }
 }
@@ -179,7 +184,8 @@ pub async fn run(mode: Option<&str>) -> Result<(), String> {
 
 async fn serve(config: &Config) -> Result<(), String> {
     let pool = db::pool(&config.database_url)?;
-    let state = AppState::with_gateway(pool.clone(), worker::gateway(pool, &config.models));
+    let mut state = AppState::with_gateway(pool.clone(), worker::gateway(pool, &config.models));
+    state.extractor = std::env::current_exe().ok();
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await
         .map_err(|error| format!("cannot listen on {}: {error}", config.bind))?;

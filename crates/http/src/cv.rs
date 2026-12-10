@@ -13,10 +13,10 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::accounts::{CurrentUser, database};
 use crate::db;
 use crate::error::ApiError;
+use crate::{AppState, extract};
 
 /// The largest request body the upload route accepts.
 pub const BODY_LIMIT: usize = cv::MAX_FILE_BYTES + 1;
@@ -64,7 +64,11 @@ pub async fn upload(
     }
     let kind = cv::kind(&body).map_err(refused)?;
     let (source, text) = match kind {
-        Kind::Pdf => ("pdf", None),
+        // Read to Markdown in a separate process when possible: a fraction of the tokens.
+        Kind::Pdf => match &state.extractor {
+            Some(program) => ("pdf", extract::pdf_text(program, &body).await),
+            None => ("pdf", None),
+        },
         Kind::Docx => {
             let bytes = body.clone();
             let text = tokio::task::spawn_blocking(move || cv::docx_text(&bytes))
@@ -206,8 +210,8 @@ async fn read_inner(state: &AppState, user: Uuid, id: Uuid) -> Result<(), sqlx::
 
     set_status(state, user, id, "understanding", None).await?;
     let source = match (source.as_str(), &content, &text) {
-        ("pdf", Some(bytes), _) => Source::Pdf(bytes),
         (_, _, Some(text)) => Source::Text(text),
+        ("pdf", Some(bytes), None) => Source::Pdf(bytes),
         _ => {
             set_status(state, user, id, "failed", Some(COULD_NOT_READ)).await?;
             return Ok(());
@@ -524,6 +528,51 @@ mod tests {
                 .unwrap();
         assert!(complete && !cv_later);
         db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn a_pdf_read_by_the_extractor_reaches_the_model_as_text() {
+        let db = TestDb::migrated().await;
+        let (mut state, provider) = state(&db, vec![Scripted::text(ANSWER)]);
+        // A stand-in for `app extract`: answers the CV's text, whatever it is given.
+        let dir = std::env::temp_dir().join(format!("oria-extract-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let program = dir.join("app");
+        std::fs::write(
+            &program,
+            format!("#!/bin/sh\ncat >/dev/null\nprintf '%s' '{CV}'\n"),
+        )
+        .unwrap();
+        let mut permissions = std::fs::metadata(&program).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+        std::fs::set_permissions(&program, permissions).unwrap();
+        state.extractor = Some(program);
+        let (cookie, _) = signed_up(&state, "ada@example.ca").await;
+
+        let (status, _) = upload(&state, &cookie, b"%PDF-1.7 a cv".to_vec(), None).await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        assert_eq!(settled(&state, &cookie).await["document"]["status"], "done");
+        let (source, text): (String, Option<String>) =
+            sqlx::query_as("SELECT source, text FROM documents")
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!((source.as_str(), text.as_deref()), ("pdf", Some(CV)));
+        let asked = provider.asked();
+        assert!(
+            asked[0]
+                .1
+                .iter()
+                .all(|part| !matches!(part, ai::Part::Pdf(_))),
+            "no PDF sent"
+        );
+        assert!(
+            asked[0]
+                .1
+                .iter()
+                .any(|part| matches!(part, ai::Part::Text(text) if text.contains("Ada Lovelace")))
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]

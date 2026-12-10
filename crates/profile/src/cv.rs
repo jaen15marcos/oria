@@ -55,6 +55,40 @@ pub fn kind(bytes: &[u8]) -> Result<Kind, Refused> {
     }
 }
 
+/// The most pages read from a PDF: a CV is a few; beyond this it is another kind of document.
+pub const MAX_PDF_PAGES: u32 = 12;
+/// Below this many letters and digits a PDF's text is taken as unreadable (a scan, or fonts
+/// with no map to Unicode), and the file goes to the model whole instead.
+pub const MIN_PDF_TEXT_CHARS: usize = 200;
+
+/// The text of a PDF as Markdown (headings, lists and tables kept), so the model reads a few
+/// thousand tokens instead of the whole file's. Called only inside the extractor process,
+/// which limits its own time, memory and files first (objective 19, LOG #79).
+pub fn pdf_markdown(bytes: &[u8]) -> Result<String, Refused> {
+    let unreadable = Refused("This PDF has no readable text.");
+    let mut options = unpdf::ParseOptions::default();
+    options.parallel = false;
+    options.extract_resources = false;
+    options.pages = unpdf::PageSelection::Range(1..=MAX_PDF_PAGES);
+    let document =
+        unpdf::parse_bytes_with_options(bytes, options).map_err(|_| unreadable.clone())?;
+    let markdown = unpdf::render::to_markdown(&document, &unpdf::RenderOptions::default())
+        .map_err(|_| unreadable.clone())?;
+    let mut text = markdown.trim().to_owned();
+    let limit = usize::try_from(MAX_TEXT_BYTES).unwrap_or(usize::MAX);
+    if text.len() > limit {
+        let mut end = limit;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+    }
+    if text.chars().filter(|c| c.is_alphanumeric()).count() < MIN_PDF_TEXT_CHARS {
+        return Err(unreadable);
+    }
+    Ok(text)
+}
+
 /// The text of a Word file: paragraphs on their own lines, tabs and breaks kept.
 pub fn docx_text(bytes: &[u8]) -> Result<String, Refused> {
     let broken = Refused("This Word file could not be read. Save it again, or upload a PDF.");
@@ -338,6 +372,17 @@ mod tests {
     use ai::{Ceilings, MemoryLedger};
     use std::io::Write;
     use std::sync::Arc;
+
+    #[test]
+    fn a_pdf_becomes_markdown_and_a_pdf_without_text_is_refused() {
+        let text = pdf_markdown(&crate::testing::pdf(&crate::testing::CV_LINES)).unwrap();
+        assert!(text.contains("Ada Tremblay"), "{text}");
+        assert!(text.contains("University of Waterloo"));
+        assert!(text.contains("A/B testing"));
+        // A page with a name and nothing else: too little to stand for the CV.
+        assert!(pdf_markdown(&crate::testing::pdf(&["Ada Tremblay"])).is_err());
+        assert!(pdf_markdown(b"%PDF-1.7 not really").is_err());
+    }
 
     /// A minimal Word file whose body is `body` (the XML inside `<w:body>`).
     pub fn docx(body: &str) -> Vec<u8> {

@@ -8,3 +8,4 @@ pub mod cv;
 pub mod pay;
 pub mod questions;
 pub mod taxonomy;
+pub mod testing;
