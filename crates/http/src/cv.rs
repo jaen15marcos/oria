@@ -73,7 +73,7 @@ pub async fn upload(
         // structure (objective 20).
         other => {
             let bytes = body.clone();
-            let text = tokio::task::spawn_blocking(move || cv::text_of(other, &bytes))
+            let text = tokio::task::spawn_blocking(move || cv::file_text(other, &bytes))
                 .await
                 .map_err(|_| ApiError::from_status(StatusCode::INTERNAL_SERVER_ERROR))?
                 .map_err(refused)?;
@@ -649,6 +649,12 @@ mod tests {
                 b"<html>hello</html>".to_vec(),
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "OpenDocument (.odt), RTF or text file",
+            ),
+            // A text file with a word in it is no more a CV than a pasted word.
+            (
+                b"hello".to_vec(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "too little text",
             ),
             (
                 vec![0xD0, 0xCF, 0x11, 0xE0, 1, 2],

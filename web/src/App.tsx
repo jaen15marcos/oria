@@ -12,11 +12,14 @@ import { navigate, usePath } from "./router";
 import { Auth } from "./screens/Auth";
 import { Home } from "./screens/Home";
 import { Onboarding } from "./screens/Onboarding";
-import { Settings } from "./screens/Settings";
 
 // The component gallery is for building and design review, not for users: loaded only on /gallery.
 const Gallery = lazy(() =>
   import("./Gallery").then((module) => ({ default: module.Gallery })),
+);
+// Settings are opened rarely, and bring the sheet with them: loaded when first opened.
+const Settings = lazy(() =>
+  import("./screens/Settings").then((module) => ({ default: module.Settings })),
 );
 
 /** Who is signed in: unknown until `GET /api/v1/me` answers, then a user or nobody. */
@@ -135,14 +138,16 @@ function SignedIn({
   }
   if (path === "/settings") {
     return (
-      <Settings
-        user={user}
-        emails={state.profile.reminders}
-        onEmails={(reminders) =>
-          setState({ ...state, profile: { ...state.profile, reminders } })
-        }
-        onSignedOut={onSignedOut}
-      />
+      <Suspense fallback={<main aria-busy="true" />}>
+        <Settings
+          user={user}
+          emails={state.profile.reminders}
+          onEmails={(reminders) =>
+            setState({ ...state, profile: { ...state.profile, reminders } })
+          }
+          onSignedOut={onSignedOut}
+        />
+      </Suspense>
     );
   }
   return <Home />;

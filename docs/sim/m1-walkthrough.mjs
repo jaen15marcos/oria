@@ -54,7 +54,7 @@ async function waitStep(page, n) {
   await role.fill("data");
   await page.getByRole("option", { name: "Data scientist" }).click();
   await page.getByRole("button", { name: "Continue" }).click(); await waitStep(page, 4);
-  const preview = await page.locator(".onboarding-note[aria-live]").textContent().catch(() => null);
+  const preview = await page.locator(".onboarding-fitting").textContent().catch(() => null);
   note(persona, `preview line at step 4: ${preview}`);
   await answer(page, "Student or under 2 years"); await waitStep(page, 5);
   await page.getByLabel("In a city, on-site or hybrid").check();
@@ -154,9 +154,12 @@ async function waitStep(page, n) {
   }
   await page.goto(BASE);
   await page.getByRole("heading", { name: /Step 10 of 10/ }).waitFor();
-  await page.setInputFiles('input[type="file"]', { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await page.setInputFiles('input[type="file"]', { name: "page.html", mimeType: "text/html", buffer: Buffer.from("<html>hello</html>") });
   await page.getByRole("alert").waitFor();
   note(persona, `wrong file says: ${await page.getByRole("alert").textContent()}`);
+  await page.setInputFiles('input[type="file"]', { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await page.getByRole("alert").waitFor();
+  note(persona, `near-empty file says: ${await page.getByRole("alert").textContent()}`);
   await page.getByRole("button", { name: "Paste the text instead" }).click();
   await page.getByLabel("Your CV as text").fill("too short");
   await page.getByRole("button", { name: "Use this text" }).click();
@@ -220,6 +223,46 @@ async function waitStep(page, n) {
   const cards = await page.locator(".match").allTextContents();
   note(persona, `matches: ${cards.length}: ${cards.map((c) => c.slice(0, 140)).join(" || ")}`);
   await page.screenshot({ path: "/tmp/sim/shots/accountant-home.png", fullPage: true });
+  await ctx.close();
+}
+
+// 6. Someone leaving: finds the settings, turns the emails off, takes their data, deletes.
+{
+  const persona = "leaving, phone";
+  const { ctx, page } = await context(390, 844);
+  const email = `leaving${Date.now()}@example.ca`;
+  await signUp(page, email);
+  const answers = [[1, { value: "now" }], [2, { value: "citizen_pr" }], [3, { roles: ["software-engineer"] }], [4, { value: "mid" }], [5, { mode: "remote" }], [6, { kind: "startup" }], [7, { floor: 60000 }], [8, { value: "copilot" }], [9, { value: 5 }], [10, { value: "later" }]];
+  for (const [step, body] of answers) {
+    await page.evaluate(async ([s, b]) => fetch(`/api/v1/profile/answers/${s}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }), [step, body]);
+  }
+  await page.goto(BASE);
+  await page.getByRole("heading", { name: "Your matches" }).waitFor();
+  await page.waitForTimeout(800);
+  note(persona, `matches on home: ${await page.locator(".match").count()}; account controls on home: ${await page.getByRole("button", { name: /sign out|delete/i }).count()}`);
+  await overflow(page, persona, "home");
+  await page.screenshot({ path: "/tmp/sim/shots/leaving-home.png", fullPage: true });
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("heading", { name: "Settings" }).waitFor();
+  await overflow(page, persona, "settings");
+  const toggle = page.getByRole("switch", { name: "Email me" });
+  await toggle.click();
+  await page.waitForTimeout(300);
+  await page.reload();
+  await page.getByRole("heading", { name: "Settings" }).waitFor();
+  note(persona, `emails after turning off and reloading: ${await page.getByRole("switch", { name: "Email me" }).isChecked() ? "on" : "off"}`);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download my data" }).click()]);
+  note(persona, `download: ${download.suggestedFilename()}`);
+  await page.getByRole("button", { name: "Delete account" }).click();
+  const confirm = page.getByRole("button", { name: "Delete my account" });
+  await page.getByLabel(/to confirm/).fill("someone@else.ca");
+  note(persona, `delete with another address typed: ${await confirm.isDisabled() ? "button off" : "BUTTON ON"}`);
+  await page.screenshot({ path: "/tmp/sim/shots/leaving-delete.png" });
+  await page.getByLabel(/to confirm/).fill(email.toUpperCase());
+  await confirm.click();
+  await page.getByRole("heading", { name: "Sign in" }).waitFor();
+  const again = await fetch(`${BASE}/api/v1/auth/sign-in`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: "a long enough password" }) });
+  note(persona, `signing in after deleting: ${again.status}`);
   await ctx.close();
 }
 

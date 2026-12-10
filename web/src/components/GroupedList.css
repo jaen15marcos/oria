@@ -58,7 +58,7 @@ button.grouped-row:active {
 }
 
 .grouped-title {
-  flex: 1;
+  flex: 1 0 auto;
 }
 
 /* A row that acts in place carries the signal colour; a row that states a fact does not. */
@@ -134,4 +134,12 @@ label.grouped-row {
 .grouped-detail,
 .grouped-chevron {
   color: var(--color-secondary-text);
+}
+
+/* A long value (an email address) is cut with an ellipsis: the title always stays whole. */
+.grouped-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

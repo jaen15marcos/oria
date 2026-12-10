@@ -87,7 +87,25 @@ pub fn kind(bytes: &[u8]) -> Result<Kind, Refused> {
     }
 }
 
-/// The text of any kind but PDF, as Markdown where the format has structure.
+/// The text of an uploaded file that is not a PDF, held to the same lengths as pasted text:
+/// a file with a line or two in it is not a CV, and neither is a book.
+pub fn file_text(kind: Kind, bytes: &[u8]) -> Result<String, Refused> {
+    let text = text_of(kind, bytes)?;
+    let chars = text.chars().count();
+    if chars < MIN_PASTE_CHARS {
+        return Err(Refused(
+            "This file has too little text to be a CV. Upload the whole CV, or paste the text.",
+        ));
+    }
+    if chars > MAX_PASTE_CHARS {
+        return Err(Refused(
+            "This file is longer than a CV. Upload the CV only.",
+        ));
+    }
+    Ok(text)
+}
+
+/// The text of any kind, as Markdown where the format has structure.
 pub fn text_of(kind: Kind, bytes: &[u8]) -> Result<String, Refused> {
     match kind {
         Kind::Docx => docx_text(bytes),
@@ -813,6 +831,26 @@ mod tests {
             zip.finish().unwrap();
         }
         bytes
+    }
+
+    #[test]
+    fn a_file_is_held_to_the_lengths_of_a_cv() {
+        assert!(
+            file_text(Kind::Text, b"hello")
+                .unwrap_err()
+                .0
+                .contains("too little text")
+        );
+        let cv = "Ada Tremblay, data analyst. ".repeat(5);
+        assert_eq!(file_text(Kind::Text, cv.as_bytes()).unwrap(), cv.trim());
+        let book = "word ".repeat(MAX_PASTE_CHARS / 5 + 1);
+        assert!(
+            file_text(Kind::Text, book.as_bytes())
+                .unwrap_err()
+                .0
+                .contains("longer than a CV")
+        );
+        assert!(file_text(Kind::Docx, b"PK\x03\x04 broken").is_err());
     }
 
     #[test]
