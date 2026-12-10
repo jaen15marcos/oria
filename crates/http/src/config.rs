@@ -66,6 +66,24 @@ pub struct WorkerConfig {
     pub boards_every_hours: NonZeroU64,
     #[serde(default = "default_public_url")]
     pub public_url: String,
+    /// The aggregator (objective 18, OWNER SET): `APP_ADZUNA_APP_ID`, `APP_ADZUNA_APP_KEY`.
+    #[serde(default)]
+    pub adzuna_app_id: Option<String>,
+    #[serde(default)]
+    pub adzuna_app_key: Option<SecretString>,
+}
+
+impl WorkerConfig {
+    /// The aggregator's keys, when both are set.
+    pub fn adzuna(&self) -> Option<jobs::adzuna::Keys> {
+        match (&self.adzuna_app_id, &self.adzuna_app_key) {
+            (Some(app_id), Some(app_key)) => Some(jobs::adzuna::Keys {
+                app_id: app_id.clone(),
+                app_key: app_key.clone(),
+            }),
+            _ => None,
+        }
+    }
 }
 
 fn default_boards_every_hours() -> NonZeroU64 {

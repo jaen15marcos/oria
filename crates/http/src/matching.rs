@@ -372,14 +372,15 @@ type MatchRow = (
     Option<i32>,
     Option<String>,
     String,
+    String,
 );
 
 async fn list(state: &AppState, user: Uuid) -> Result<Value, sqlx::Error> {
     let mut transaction = db::as_user(&state.pool, user).await?;
     let rows: Vec<MatchRow> = sqlx::query_as(
         "SELECT j.id, j.title, j.employer, j.location, j.remote, j.url, j.pay_min, j.pay_max,
-                to_char(j.posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), m.reason
-         FROM matches m JOIN jobs j ON j.id = m.job_id
+                to_char(j.posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), m.reason, b.source
+         FROM matches m JOIN jobs j ON j.id = m.job_id JOIN job_boards b ON b.id = j.board_id
          WHERE m.user_id = $1 AND m.current AND m.reason IS NOT NULL AND j.closed_at IS NULL
          ORDER BY m.rank",
     )
@@ -394,10 +395,13 @@ async fn list(state: &AppState, user: Uuid) -> Result<Value, sqlx::Error> {
     transaction.commit().await?;
     let matches: Vec<Value> = rows
         .into_iter()
-        .map(|(id, title, employer, location, remote, url, pay_min, pay_max, posted_on, reason)| {
+        .map(|(id, title, employer, location, remote, url, pay_min, pay_max, posted_on, reason, source)| {
+            // An aggregator's terms ask for its name beside its postings (objective 18).
+            let via = (source == "adzuna").then_some("Adzuna");
             json!({
                 "id": id, "title": title, "employer": employer, "location": location, "remote": remote,
                 "url": url, "pay_min": pay_min, "pay_max": pay_max, "posted_on": posted_on, "reason": reason,
+                "via": via,
             })
         })
         .collect();

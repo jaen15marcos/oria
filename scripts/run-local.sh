@@ -8,6 +8,10 @@
 # Use a key from a separate Console workspace for the product, with a monthly spend limit;
 # never the key the build agents use (Keychain item anthropic-oria).
 #
+# Optional, the job aggregator (LOG #78), once its terms are agreed:
+#   security add-generic-password -a "$USER" -s oria-adzuna-id -w
+#   security add-generic-password -a "$USER" -s oria-adzuna-key -w
+#
 # Usage: scripts/run-local.sh   (Ctrl-C stops both)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -30,8 +34,14 @@ cargo build --bin app
 
 export APP_DATABASE_URL="$database_url"
 target/debug/app migrate
-# Only these two processes see the key; it is not exported to this shell.
-APP_ANTHROPIC_API_KEY="$key" target/debug/app worker &
+adzuna_id=$(security find-generic-password -a "$USER" -s oria-adzuna-id -w 2>/dev/null || true)
+adzuna_key=$(security find-generic-password -a "$USER" -s oria-adzuna-key -w 2>/dev/null || true)
+# Only these processes see the keys; they are not exported to this shell.
+if [ -n "$adzuna_id" ] && [ -n "$adzuna_key" ]; then
+  APP_ANTHROPIC_API_KEY="$key" APP_ADZUNA_APP_ID="$adzuna_id" APP_ADZUNA_APP_KEY="$adzuna_key" target/debug/app worker &
+else
+  APP_ANTHROPIC_API_KEY="$key" target/debug/app worker &
+fi
 worker=$!
 trap 'kill "$worker" 2>/dev/null' EXIT
 APP_ANTHROPIC_API_KEY="$key" APP_BIND=127.0.0.1:8080 APP_STATIC_DIR=web/dist target/debug/app web

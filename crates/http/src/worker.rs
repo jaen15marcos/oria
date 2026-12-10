@@ -40,11 +40,15 @@ pub async fn tick(
     reader: &jobs::Reader,
     boards_due: bool,
     public_url: &str,
+    aggregator: Option<&jobs::adzuna::Keys>,
 ) -> Result<Tick, sqlx::Error> {
     let mut done = Tick::default();
     if boards_due {
         jobs_index::seed(&state.pool, jobs::companies()).await?;
         jobs_index::refresh(&state.pool, reader).await?;
+        if let Some(keys) = aggregator {
+            jobs_index::refresh_aggregator(&state.pool, reader, keys).await?;
+        }
         done.boards_read = true;
     }
     for (user, document) in cv::queued(&state.pool, 20).await? {
@@ -82,10 +86,17 @@ pub async fn work(config: &WorkerConfig) -> Result<(), String> {
         let due = boards_read.is_none_or(|at| at.elapsed() >= every);
         // A tick runs in its own task: a panic in one (a posting no parser foresaw) is
         // logged, and the worker goes on.
-        let (task_state, task_reader, url) =
-            (state.clone(), reader.clone(), config.public_url.clone());
+        let (task_state, task_reader, url, keys) = (
+            state.clone(),
+            reader.clone(),
+            config.public_url.clone(),
+            config.adzuna(),
+        );
         let outcome =
-            tokio::spawn(async move { tick(&task_state, &task_reader, due, &url).await }).await;
+            tokio::spawn(
+                async move { tick(&task_state, &task_reader, due, &url, keys.as_ref()).await },
+            )
+            .await;
         if due && outcome.is_err() {
             // Do not read the boards again at once: wait for the next turn.
             boards_read = Some(Instant::now());
@@ -143,7 +154,7 @@ mod tests {
         .unwrap();
         let nowhere = jobs::reader::Bases::all("http://127.0.0.1:9");
         let reader = jobs::Reader::new(nowhere, Duration::ZERO);
-        let done = tick(&state, &reader, true, "https://app.example")
+        let done = tick(&state, &reader, true, "https://app.example", None)
             .await
             .unwrap();
         assert_eq!(
@@ -163,7 +174,7 @@ mod tests {
         assert_eq!(boards as usize, jobs::boards().len() + 1);
         // The next tick has nothing to do.
         assert_eq!(
-            tick(&state, &reader, false, "https://app.example")
+            tick(&state, &reader, false, "https://app.example", None)
                 .await
                 .unwrap()
                 .runs,

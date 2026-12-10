@@ -146,6 +146,8 @@ export type Match = {
   pay_max: number | null;
   posted_on: string | null;
   reason: string;
+  /** The aggregator the posting came through, named beside it (its terms ask for that). */
+  via?: string | null;
 };
 
 export type Matches = { matches: Match[]; ran_at: string | null };

@@ -35,6 +35,12 @@
   color: var(--color-label);
 }
 
+.match-via {
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
+  color: var(--color-secondary-label);
+}
+
 .match-link {
   justify-self: start;
   min-height: var(--target);

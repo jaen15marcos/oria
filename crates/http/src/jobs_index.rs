@@ -73,7 +73,7 @@ pub async fn refresh(pool: &sqlx::PgPool, reader: &Reader) -> Result<Outcome, sq
     let mut transaction = db::as_system(pool).await?;
     let boards: Vec<BoardRow> = sqlx::query_as(
         "SELECT id, source, board, employer, etag, last_modified, parser_version
-         FROM job_boards WHERE active OR next_read_at <= now() ORDER BY board",
+         FROM job_boards WHERE (active OR next_read_at <= now()) AND source <> 'adzuna' ORDER BY board",
     )
     .fetch_all(&mut *transaction)
     .await?;
@@ -240,7 +240,10 @@ async fn store(
 ) -> Result<(usize, u64), sqlx::Error> {
     let mut transaction = db::as_system(pool).await?;
     let mut stored = 0;
+    let board_employer = employer;
     for posting in postings {
+        // An aggregator names each posting's employer; a company board is its own.
+        let employer = posting.employer.as_deref().unwrap_or(board_employer);
         let roles: Vec<String> = profile::taxonomy::classify_title(&posting.title)
             .iter()
             .map(|role| role.id.clone())
@@ -342,6 +345,59 @@ async fn store(
     Ok((stored, closed))
 }
 
+/// Searches the aggregator for every role of the taxonomy and stores what it finds under one
+/// board (objective 18), at most once a day: Adzuna's free keys allow a few thousand calls a
+/// month, and one page for each of the 23 roles a day is about 700. Skipped when the owner has
+/// not set its keys.
+pub async fn refresh_aggregator(
+    pool: &sqlx::PgPool,
+    reader: &Reader,
+    keys: &jobs::adzuna::Keys,
+) -> Result<Outcome, sqlx::Error> {
+    let mut transaction = db::as_system(pool).await?;
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO job_boards (source, board, employer) VALUES ('adzuna', 'ca', 'Adzuna')
+         ON CONFLICT (source, board) DO UPDATE SET employer = 'Adzuna' RETURNING id",
+    )
+    .fetch_one(&mut *transaction)
+    .await?;
+    let read_today: bool = sqlx::query_scalar(
+        "SELECT coalesce(last_read_at > now() - interval '1 day' AND last_problem IS NULL, false) FROM job_boards WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    if read_today {
+        return Ok(Outcome::default());
+    }
+    let roles: Vec<String> = profile::taxonomy::roles()
+        .iter()
+        .map(|role| role.label.clone())
+        .collect();
+    let mut outcome = Outcome {
+        boards: 1,
+        ..Outcome::default()
+    };
+    match reader.search_adzuna(keys, &roles).await {
+        Ok(postings) => {
+            let (stored, closed) = store(pool, id, "Adzuna", &postings).await?;
+            outcome.postings = stored;
+            outcome.closed = closed;
+            note(pool, id, Read::Ok, None, None).await?;
+        }
+        Err(error) => {
+            outcome.problems = 1;
+            let why = match error {
+                ReadError::Failed(why) => why,
+                ReadError::Gone => "gone".to_owned(),
+            };
+            note(pool, id, Read::Failed(&why), None, None).await?;
+        }
+    }
+    Ok(outcome)
+}
+
 /// Posted pay midpoints for roles like this person's (question 7): open postings with a
 /// range, in one of their roles, at their level or none stated, remote or in their city.
 pub async fn pay_midpoints(
@@ -440,13 +496,37 @@ mod tests {
             }]);
             (StatusCode::OK, [("etag", "\"w1\"")], body.to_string())
         };
+        // The aggregator: one result per role searched, on the first page only.
+        let adzuna = |axum::extract::RawQuery(query): axum::extract::RawQuery| async move {
+            let query = query.unwrap_or_default();
+            if !query.contains("app_key=secret") {
+                return (StatusCode::UNAUTHORIZED, String::new());
+            }
+            let role = query
+                .split("what_phrase=")
+                .nth(1)
+                .unwrap_or("")
+                .split('&')
+                .next()
+                .unwrap_or("")
+                .to_owned();
+            let body = if role == "Data%20scientist" {
+                json!({"results": [{"id": "a1", "title": "Data Scientist", "company": {"display_name": "Desjardins"},
+                    "location": {"display_name": "Montréal, Québec", "area": ["Canada", "Québec", "Montréal"]},
+                    "description": "Python.", "redirect_url": "https://www.adzuna.ca/land/ad/a1"}]})
+            } else {
+                json!({"results": []})
+            };
+            (StatusCode::OK, body.to_string())
+        };
         let app = axum::Router::new()
             .route("/v1/boards/faire/jobs", get(faire))
             .route("/v0/postings/wealthsimple", get(wealthsimple))
             .route(
                 "/v0/postings/busy",
                 get(|| async { StatusCode::SERVICE_UNAVAILABLE }),
-            );
+            )
+            .route("/v1/api/jobs/ca/search/{page}", get(adzuna));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -655,6 +735,62 @@ mod tests {
                 .unwrap();
         assert_eq!(size.as_deref(), Some("201-1000"));
         db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn the_aggregator_is_searched_by_role_and_keeps_each_employer() {
+        let db = TestDb::migrated().await;
+        let reader = Reader::new(stand_in().await, Duration::ZERO);
+        let keys = jobs::adzuna::Keys {
+            app_id: "id".into(),
+            app_key: secrecy::SecretString::from("secret".to_owned()),
+        };
+        let outcome = refresh_aggregator(&db.pool, &reader, &keys).await.unwrap();
+        assert_eq!(
+            (outcome.boards, outcome.postings, outcome.problems),
+            (1, 1, 0)
+        );
+        let stored: (String, String, String) = sqlx::query_as(
+            "SELECT j.employer, j.url, b.source FROM jobs j JOIN job_boards b ON b.id = j.board_id",
+        )
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(
+            stored,
+            (
+                "Desjardins".into(),
+                "https://www.adzuna.ca/land/ad/a1".into(),
+                "adzuna".into()
+            )
+        );
+        // Board reads leave the aggregator alone.
+        let boards = refresh(&db.pool, &reader).await.unwrap();
+        assert_eq!(boards.boards, 0);
+        // Read once a day: a second search the same day asks nothing.
+        assert_eq!(
+            refresh_aggregator(&db.pool, &reader, &keys)
+                .await
+                .unwrap()
+                .boards,
+            0
+        );
+        // Wrong keys (a day later): a problem noted, nothing lost.
+        sqlx::query("UPDATE job_boards SET last_read_at = now() - interval '2 days'")
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        let wrong = jobs::adzuna::Keys {
+            app_id: "id".into(),
+            app_key: secrecy::SecretString::from("nope".to_owned()),
+        };
+        let outcome = refresh_aggregator(&db.pool, &reader, &wrong).await.unwrap();
+        assert_eq!(outcome.problems, 1);
+        let open: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE closed_at IS NULL")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+        assert_eq!(open, 1);
     }
 
     #[tokio::test]

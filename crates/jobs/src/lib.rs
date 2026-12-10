@@ -6,6 +6,7 @@
 //! server stores the postings (`http::jobs_index`); a posting missing from a later read of
 //! its board is closed (the open check).
 
+pub mod adzuna;
 pub mod discover;
 mod html;
 pub mod pay;
@@ -27,6 +28,8 @@ pub enum Source {
     SmartRecruiters,
     Workable,
     Recruitee,
+    /// An aggregator, searched by role rather than read by company (objective 18).
+    Adzuna,
 }
 
 impl Source {
@@ -38,6 +41,7 @@ impl Source {
             Source::SmartRecruiters => "smartrecruiters",
             Source::Workable => "workable",
             Source::Recruitee => "recruitee",
+            Source::Adzuna => "adzuna",
         }
     }
 
@@ -58,6 +62,7 @@ impl Source {
             "smartrecruiters" => Some(Source::SmartRecruiters),
             "workable" => Some(Source::Workable),
             "recruitee" => Some(Source::Recruitee),
+            "adzuna" => Some(Source::Adzuna),
             _ => None,
         }
     }
@@ -159,6 +164,8 @@ pub struct Pay {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Posting {
     pub external_id: String,
+    /// The employer, for sources that list many (an aggregator); `None` means the board's.
+    pub employer: Option<String>,
     pub title: String,
     pub location: String,
     pub remote: bool,
@@ -360,6 +367,7 @@ pub fn greenhouse(answer: &Value) -> Vec<Posting> {
                 pay::yearly(cents("min_cents")?, cents("max_cents")?)
             });
         Some(Posting {
+            employer: None,
             external_id: job.get("id")?.to_string(),
             title: text(job, "title")?,
             remote,
@@ -416,6 +424,7 @@ pub fn lever(answer: &Value) -> Vec<Posting> {
                 .and_then(Value::as_i64)
                 .map(pay::rfc3339_from_millis);
             Some(Posting {
+                employer: None,
                 external_id: text(job, "id")?,
                 title: text(job, "text")?,
                 remote,
@@ -485,6 +494,7 @@ pub fn ashby(answer: &Value) -> Vec<Posting> {
                 )
             });
         Some(Posting {
+            employer: None,
             external_id: text(job, "id")?,
             title: text(job, "title")?,
             remote,
@@ -509,6 +519,7 @@ pub fn count(source: Source, answer: &Value) -> usize {
         Source::Lever => answer.as_array(),
         Source::SmartRecruiters => answer.get("content").and_then(Value::as_array),
         Source::Recruitee => answer.get("offers").and_then(Value::as_array),
+        Source::Adzuna => answer.get("results").and_then(Value::as_array),
         _ => answer.get("jobs").and_then(Value::as_array),
     };
     list.map_or(0, Vec::len)
@@ -523,6 +534,7 @@ pub fn postings(source: Source, answer: &Value) -> Vec<Posting> {
         Source::SmartRecruiters => smartrecruiters(answer),
         Source::Workable => workable(answer),
         Source::Recruitee => recruitee(answer),
+        Source::Adzuna => adzuna::postings(answer),
     }
 }
 
@@ -576,6 +588,7 @@ pub fn smartrecruiters(answer: &Value) -> Vec<Posting> {
         let company = job.pointer("/company/identifier").and_then(Value::as_str)?;
         let id = text(job, "id")?;
         Some(Posting {
+            employer: None,
             url: format!("https://jobs.smartrecruiters.com/{company}/{id}"),
             external_id: id,
             title: text(job, "name")?,
@@ -628,6 +641,7 @@ pub fn workable(answer: &Value) -> Vec<Posting> {
             return None;
         }
         Some(Posting {
+            employer: None,
             external_id: text(job, "shortcode")?,
             title: text(job, "title")?,
             location,
@@ -688,6 +702,7 @@ pub fn recruitee(answer: &Value) -> Vec<Posting> {
             pay::yearly(amount("min")? as u64, amount("max")? as u64)
         });
         Some(Posting {
+            employer: None,
             external_id: job.get("id")?.to_string(),
             title: text(job, "title")?,
             location,

@@ -21,6 +21,7 @@ pub struct Bases {
     pub workable: String,
     /// Recruitee has a host per company: `{board}` is replaced by the board.
     pub recruitee: String,
+    pub adzuna: String,
 }
 
 impl Default for Bases {
@@ -32,6 +33,7 @@ impl Default for Bases {
             smartrecruiters: "https://api.smartrecruiters.com".into(),
             workable: "https://apply.workable.com".into(),
             recruitee: "https://{board}.recruitee.com".into(),
+            adzuna: "https://api.adzuna.com".into(),
         }
     }
 }
@@ -46,6 +48,7 @@ impl Bases {
             smartrecruiters: base.into(),
             workable: base.into(),
             recruitee: format!("{base}/recruitee/{{board}}"),
+            adzuna: base.into(),
         }
     }
 }
@@ -130,6 +133,8 @@ impl Reader {
                 "{}/api/offers/",
                 self.bases.recruitee.replace("{board}", board)
             ),
+            // Searched, not read by board: see `search_adzuna`.
+            Source::Adzuna => String::new(),
         }
     }
 
@@ -205,6 +210,43 @@ impl Reader {
             .map(str::to_owned)
     }
 
+    /// Searches Adzuna for each role, a few pages each; answers every posting found. A failed
+    /// page stops that role, not the search.
+    pub async fn search_adzuna(
+        &self,
+        keys: &crate::adzuna::Keys,
+        roles: &[String],
+    ) -> Result<Vec<crate::Posting>, ReadError> {
+        let mut found = Vec::new();
+        let mut answered = false;
+        for role in roles {
+            for page in 1..=crate::adzuna::PAGES {
+                self.wait_for(Source::Adzuna.as_str()).await;
+                let address = crate::adzuna::address(&self.bases.adzuna, keys, role, page);
+                let Ok(response) = self.client.get(address).send().await else {
+                    break;
+                };
+                if !response.status().is_success() {
+                    break;
+                }
+                let Ok(answer) = response.json::<Value>().await else {
+                    break;
+                };
+                answered = true;
+                let postings = crate::adzuna::postings(&answer);
+                let last = postings.len() < crate::adzuna::PER_PAGE as usize;
+                found.extend(postings);
+                if last {
+                    break;
+                }
+            }
+        }
+        if !answered && !roles.is_empty() {
+            return Err(ReadError::Failed("Adzuna did not answer".into()));
+        }
+        Ok(found)
+    }
+
     pub async fn read(
         &self,
         source: Source,
@@ -218,6 +260,11 @@ impl Reader {
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
         {
             return Err(ReadError::Failed("not a board name".into()));
+        }
+        if source == Source::Adzuna {
+            return Err(ReadError::Failed(
+                "an aggregator is searched, not read by board".into(),
+            ));
         }
         let address = self.address(source, board);
         self.wait_for(source.as_str()).await;
