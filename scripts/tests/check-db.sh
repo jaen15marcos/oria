@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-db.XXXXXX")
-trap 'rm -r "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT
 fail=0
 secret=seeded-pass-7f3a
 

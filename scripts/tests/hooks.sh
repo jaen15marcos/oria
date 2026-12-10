@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 
 src="$PWD/scripts/hooks"
 tmp=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/hooks.XXXXXX")" && pwd -P)
-trap 'rm -r "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT
 fail=0
 
 repo="$tmp/repo"

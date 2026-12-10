@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 
 check="$PWD/scripts/pins.sh"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/pins.XXXXXX")
-trap 'rm -r "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT
 fail=0
 
 printf 'Text.\n\n**Rust:** `serde 1.0.230`, `tokio 1.54.1`. Tests: `insta 1.49.0`.\n\n**TypeScript:** `left-pad 1.3.0`.\n' > "$tmp/spec.md"

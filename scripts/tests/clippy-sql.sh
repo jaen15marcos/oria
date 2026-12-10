@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../.."
 root=$PWD
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/clippy-sql.XXXXXX")
-trap 'rm -r "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT
 fail=0
 
 sqlx=$(grep -E '^sqlx = ' Cargo.toml)

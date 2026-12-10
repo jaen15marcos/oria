@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/app.XXXXXX")
-trap 'rm -r "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT
 fail=0
 
 . scripts/test-db-env.sh

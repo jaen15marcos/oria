@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 
 config="$PWD/deny.toml"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/deny.XXXXXX")
-trap 'rm -r "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT
 fail=0
 
 # A local stand-in with a banned name: the ban is by name, so no download is needed.

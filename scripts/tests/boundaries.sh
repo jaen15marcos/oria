@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 
 check="$PWD/scripts/boundaries.sh"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/boundaries.XXXXXX")
-trap 'rm -r "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT
 fail=0
 
 # fixture <dir> <crate>[:<section>:<dep>]... builds a workspace of empty crates with the given path edges.
