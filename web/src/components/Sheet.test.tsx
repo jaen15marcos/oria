@@ -115,19 +115,25 @@ it("rises from the bottom on a phone; from tablet width a sheet fades in place, 
 });
 
 // The server's content security policy (crates/http/src/headers.rs) allows inline <style>
-// elements for one reason: the scroll lock below, which comes with the sheet's dimmed overlay
-// (the full-screen cover has none). When this fails because the library no longer adds a
-// style element, take 'unsafe-inline' out of style-src-elem there.
-it("the open sheet locks the page's scroll with a style element added at run time", async () => {
-  render(<Opener Kind={Sheet} />);
-  const locks = () =>
-    [...document.querySelectorAll("style")].filter((style) =>
-      style.textContent.includes("overflow: hidden"),
-    );
-  expect(locks()).toHaveLength(0);
-  open();
-  await waitFor(() => expect(locks()).toHaveLength(1));
-  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-  await closed();
-  await waitFor(() => expect(locks()).toHaveLength(0));
-});
+// elements for one reason: the scroll lock below, which comes with each overlay's
+// Dialog.Overlay (the sheet's dimmed scrim, the cover's colourless backdrop). When this fails
+// because the library no longer adds a style element, take 'unsafe-inline' out of
+// style-src-elem there.
+it.each(kinds)(
+  "the open %s locks the page's scroll with a style element added at run time",
+  async (_, Kind) => {
+    render(<Opener Kind={Kind} />);
+    const locks = () =>
+      [...document.querySelectorAll("style")].filter((style) =>
+        style.textContent.includes("overflow: hidden"),
+      );
+    expect(locks()).toHaveLength(0);
+    open();
+    await waitFor(() => expect(locks()).toHaveLength(1));
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+    await closed();
+    await waitFor(() => expect(locks()).toHaveLength(0));
+  },
+);

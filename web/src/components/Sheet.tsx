@@ -44,7 +44,8 @@ function Overlay({
       <AnimatePresence>
         {open && (
           <Dialog.Portal forceMount>
-            {kind === "sheet" && (
+            {/* Radix locks the page's scroll inside Dialog.Overlay, so each kind renders one. */}
+            {kind === "sheet" ? (
               <Dialog.Overlay asChild>
                 <motion.div
                   className="sheet-scrim"
@@ -54,6 +55,8 @@ function Overlay({
                   transition={spring}
                 />
               </Dialog.Overlay>
+            ) : (
+              <Dialog.Overlay className="sheet-backdrop" />
             )}
             <Dialog.Content
               asChild

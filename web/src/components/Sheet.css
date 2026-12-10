@@ -5,6 +5,13 @@
   background: var(--color-scrim);
 }
 
+/* The cover's overlay: no colour (the cover is opaque), there only for the scroll lock. */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+}
+
 .sheet {
   position: fixed;
   inset: auto 0 0;
