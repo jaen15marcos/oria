@@ -1,7 +1,7 @@
 //! The `worker` mode (spec 7.1): reads the job boards every few hours, retries CVs that
 //! waited for a model, and runs matching once a day for each active candidate, then puts
-//! the reminders of people who have been away. One tick a minute; every step is safe to run
-//! twice.
+//! the reminders of people who have been away and the two-week summaries in the outbox. One
+//! tick a minute; every step is safe to run twice.
 
 use std::time::{Duration, Instant};
 
@@ -66,6 +66,11 @@ pub async fn tick(
     for (user, which) in reminders::due(&state.pool).await? {
         reminders::send(state, user, which, public_url).await?;
         done.emails += 1;
+    }
+    for user in reminders::summaries_due(&state.pool).await? {
+        if reminders::send_summary(state, user, public_url).await? {
+            done.emails += 1;
+        }
     }
     Ok(done)
 }

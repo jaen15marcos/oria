@@ -3,8 +3,9 @@
 //! every message waits as "held".
 //!
 //! There is no daily email (LOG #73): a person who stays away gets one reminder after 3 days
-//! and one after 7, then nothing until they come back. The wording is a first draft; the
-//! owner wants a style close to Duolingo's reminders later.
+//! and one after 7, then nothing until they come back. A person who is using the app gets a
+//! summary every two weeks (LOG #83). The wording is a first draft; the owner wants a style
+//! close to Duolingo's reminders later.
 
 /// One message, plain text (an HTML part comes with the sending provider).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,15 +67,7 @@ pub fn reminder(
             String::from("It has been a week. Roles close, so here is what is still open.\n\n")
         }
     };
-    for line in found.iter().take(3) {
-        text.push_str(&format!(
-            "{} at {}\n{}\n\n",
-            line.title, line.employer, line.reason
-        ));
-    }
-    if count > 3 {
-        text.push_str(&format!("And {} more.\n\n", count - 3));
-    }
+    text.push_str(&roles(found));
     if count == 0 {
         text.push_str("Nothing fits yet. Adding your CV, or another role, widens the search.\n\n");
     }
@@ -82,13 +75,55 @@ pub fn reminder(
     if which == Reminder::Last {
         text.push_str("We won't email again until you come back.\n");
     }
-    text.push_str("This email was written by your oria agent, an AI that searches for you.\n");
-    text.push_str(&format!("To stop these reminders: {settings_url}\n"));
+    text.push_str(&footer(settings_url));
     Email {
         to: to.to_owned(),
         subject,
         text,
     }
+}
+
+/// The summary for someone who is using the app (LOG #83): the roles found in the last two
+/// weeks. The caller sends none when nothing was found.
+pub fn summary(to: &str, found: &[MatchLine], app_url: &str, settings_url: &str) -> Email {
+    let subject = match found.len() {
+        1 => "Your two weeks: 1 new role fits you".to_owned(),
+        n => format!("Your two weeks: {n} new roles fit you"),
+    };
+    let mut text = String::from("Here is what your agent found in the last two weeks.\n\n");
+    text.push_str(&roles(found));
+    text.push_str(&format!("See them all: {app_url}\n\n"));
+    text.push_str(&footer(settings_url));
+    Email {
+        to: to.to_owned(),
+        subject,
+        text,
+    }
+}
+
+/// How many roles an email spells out; the rest are counted.
+const ROLES_SHOWN: usize = 3;
+
+fn roles(found: &[MatchLine]) -> String {
+    let mut text = String::new();
+    for line in found.iter().take(ROLES_SHOWN) {
+        text.push_str(&format!(
+            "{} at {}\n{}\n\n",
+            line.title, line.employer, line.reason
+        ));
+    }
+    if found.len() > ROLES_SHOWN {
+        text.push_str(&format!("And {} more.\n\n", found.len() - ROLES_SHOWN));
+    }
+    text
+}
+
+/// Every email says an AI wrote it and how to stop the emails.
+fn footer(settings_url: &str) -> String {
+    format!(
+        "This email was written by your oria agent, an AI that searches for you.\n\
+         To stop these emails: {settings_url}\n"
+    )
 }
 
 #[cfg(test)]
@@ -123,12 +158,32 @@ mod tests {
         assert!(
             email
                 .text
-                .ends_with("To stop these reminders: https://app/settings\n")
+                .ends_with("To stop these emails: https://app/settings\n")
         );
         assert_eq!(Reminder::First.kind(), "reminder_3_days");
         assert_eq!(
             reminder("a@b.ca", Reminder::First, &lines[..1], "u", "s").subject,
             "1 role fits you, and it's waiting"
+        );
+    }
+
+    #[test]
+    fn the_summary_counts_what_two_weeks_found() {
+        let lines: Vec<MatchLine> = (1..=4).map(line).collect();
+        let email = summary("a@b.ca", &lines, "https://app", "https://app/settings");
+        assert_eq!(email.subject, "Your two weeks: 4 new roles fit you");
+        assert!(email.text.contains("Role 1 at Faire\nReason 1.\n"));
+        assert!(email.text.contains("And 1 more."));
+        assert!(email.text.contains("See them all: https://app\n"));
+        assert!(email.text.contains("an AI that searches for you"));
+        assert!(
+            email
+                .text
+                .ends_with("To stop these emails: https://app/settings\n")
+        );
+        assert_eq!(
+            summary("a@b.ca", &lines[..1], "u", "s").subject,
+            "Your two weeks: 1 new role fits you"
         );
     }
 

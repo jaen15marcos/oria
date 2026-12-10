@@ -242,12 +242,28 @@ pub async fn sign_out_everywhere(
     Ok(signed_out())
 }
 
+/// What a client sends to delete the account: its email address, typed by the person, so
+/// that a slip of the finger deletes nothing (the owner's choice, LOG #83; no password).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteAccount {
+    email: String,
+}
+
 /// `DELETE /api/v1/me`: deletes the account and everything that belongs to it (spec 3.1,
 /// "account deletion from day one"); the rows go by `ON DELETE CASCADE`. Clears the cookie.
 pub async fn delete_account(
     State(state): State<AppState>,
     user: CurrentUser,
+    Json(typed): Json<DeleteAccount>,
 ) -> Result<Response, ApiError> {
+    if auth::normalize_email(&typed.email).as_deref() != Some(user.email.as_str()) {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "confirm_email",
+            "Type the email address of this account to delete it.",
+        ));
+    }
     let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
     // Flag assignments have no foreign key (flags are kept apart from accounts): by hand.
     sqlx::query("DELETE FROM feature_flag_users WHERE user_id = $1")
@@ -864,18 +880,34 @@ mod tests {
             .await
             .unwrap();
 
-        let delete = |cookie: Option<String>| {
-            let mut request = Request::delete("/api/v1/me");
+        let delete = |cookie: Option<String>, typed: &str| {
+            let mut request =
+                Request::delete("/api/v1/me").header(header::CONTENT_TYPE, "application/json");
             if let Some(cookie) = cookie {
                 request = request.header(header::COOKIE, cookie);
             }
-            request.body(Body::empty()).unwrap()
+            request
+                .body(Body::from(json!({ "email": typed }).to_string()))
+                .unwrap()
         };
         assert_eq!(
-            send(app(state.clone()), delete(None)).await.status(),
+            send(app(state.clone()), delete(None, "ada@example.ca"))
+                .await
+                .status(),
             StatusCode::UNAUTHORIZED
         );
-        let response = send(app(state.clone()), delete(Some(ada.clone()))).await;
+        // Another address, or none, deletes nothing: the person types their own.
+        for typed in ["grace@example.ca", "", "ada"] {
+            let response = send(app(state.clone()), delete(Some(ada.clone()), typed)).await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(body_json(response).await["error"]["code"], "confirm_email");
+        }
+        // Typed as people type: capitals and spaces around it are fine.
+        let response = send(
+            app(state.clone()),
+            delete(Some(ada.clone()), " Ada@Example.ca "),
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         assert!(
             response.headers()[header::SET_COOKIE]

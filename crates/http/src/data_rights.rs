@@ -78,10 +78,11 @@ mod tests {
         send(app(state), request).await
     }
 
-    async fn delete(state: &AppState, cookie: &str) -> axum::response::Response {
+    async fn delete(state: &AppState, cookie: &str, typed: &str) -> axum::response::Response {
         let request = Request::delete("/api/v1/me")
             .header(header::COOKIE, cookie)
-            .body(Body::empty())
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({ "email": typed }).to_string()))
             .unwrap();
         send(app(state), request).await
     }
@@ -146,7 +147,7 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(delete(&state, &ada).await.status(), 204);
+        assert_eq!(delete(&state, &ada, "ada@example.ca").await.status(), 204);
         let left: (i64, i64, i64) = sqlx::query_as(
             "SELECT (SELECT count(*) FROM sign_in_failures), (SELECT count(*) FROM feature_flag_users),
                     (SELECT count(*) FROM documents)",

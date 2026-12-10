@@ -1,6 +1,13 @@
-//! Reminders (objective 12, LOG #73): one email after 3 days away, one after 7, then none
-//! until the person comes back (a visit sets `users.reminders_sent` back to 0). Each shows
-//! the roles found while they were away. Written to the outbox as `held`.
+//! Emails to candidates, all written to the outbox as `held`, all under one switch
+//! (`profiles.reminders`).
+//!
+//! Reminders (objective 12, LOG #73): one after 3 days away, one after 7, then none until the
+//! person comes back (a visit sets `users.reminders_sent` back to 0). Each shows the roles
+//! found while they were away.
+//!
+//! The summary (LOG #83): every two weeks, for a person who is using the app (seen in the last
+//! 3 days, so the reminders have not started), the roles found since the last summary. Two
+//! weeks with nothing new send nothing.
 
 use axum::Json;
 use axum::extract::State;
@@ -71,6 +78,65 @@ pub async fn due(pool: &sqlx::PgPool) -> Result<Vec<(Uuid, Reminder)>, sqlx::Err
         .collect())
 }
 
+/// The person's address and their open matches made after `since`, best first.
+async fn found_since(
+    transaction: &mut sqlx::Transaction<'static, sqlx::Postgres>,
+    user: Uuid,
+    since: Since,
+) -> Result<(String, Vec<MatchLine>), sqlx::Error> {
+    let to: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+        .bind(user)
+        .fetch_one(&mut **transaction)
+        .await?;
+    let found: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT j.title, j.employer, m.reason FROM matches m
+         JOIN jobs j ON j.id = m.job_id JOIN users u ON u.id = m.user_id
+         WHERE m.user_id = $1 AND m.current AND m.reason IS NOT NULL AND j.closed_at IS NULL
+           AND m.created_at > CASE WHEN $2 THEN u.last_seen_at
+                                   ELSE coalesce(u.summary_sent_at, u.created_at) END
+         ORDER BY m.rank",
+    )
+    .bind(user)
+    .bind(since == Since::LastVisit)
+    .fetch_all(&mut **transaction)
+    .await?;
+    let lines = found
+        .into_iter()
+        .map(|(title, employer, reason)| MatchLine {
+            title,
+            employer,
+            reason,
+        })
+        .collect();
+    Ok((to, lines))
+}
+
+/// From when an email counts what was found.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Since {
+    LastVisit,
+    LastSummary,
+}
+
+async fn put_in_outbox(
+    transaction: &mut sqlx::Transaction<'static, sqlx::Postgres>,
+    user: Uuid,
+    kind: &str,
+    email: &notify::Email,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO emails (user_id, to_address, kind, subject, body) VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(user)
+    .bind(&email.to)
+    .bind(kind)
+    .bind(&email.subject)
+    .bind(&email.text)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
 /// Writes one reminder to the outbox and counts it.
 pub async fn send(
     state: &AppState,
@@ -79,39 +145,9 @@ pub async fn send(
     app_url: &str,
 ) -> Result<(), sqlx::Error> {
     let mut transaction = db::as_user(&state.pool, user).await?;
-    let to: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
-        .bind(user)
-        .fetch_one(&mut *transaction)
-        .await?;
-    let found: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT j.title, j.employer, m.reason FROM matches m
-         JOIN jobs j ON j.id = m.job_id JOIN users u ON u.id = m.user_id
-         WHERE m.user_id = $1 AND m.current AND m.reason IS NOT NULL AND j.closed_at IS NULL
-           AND m.created_at > u.last_seen_at
-         ORDER BY m.rank",
-    )
-    .bind(user)
-    .fetch_all(&mut *transaction)
-    .await?;
-    let lines: Vec<MatchLine> = found
-        .into_iter()
-        .map(|(title, employer, reason)| MatchLine {
-            title,
-            employer,
-            reason,
-        })
-        .collect();
-    let email = notify::reminder(&to, which, &lines, app_url, &format!("{app_url}/settings"));
-    sqlx::query(
-        "INSERT INTO emails (user_id, to_address, kind, subject, body) VALUES ($1, $2, $3, $4, $5)",
-    )
-    .bind(user)
-    .bind(&email.to)
-    .bind(which.kind())
-    .bind(&email.subject)
-    .bind(&email.text)
-    .execute(&mut *transaction)
-    .await?;
+    let (to, lines) = found_since(&mut transaction, user, Since::LastVisit).await?;
+    let email = notify::reminder(&to, which, &lines, app_url, &settings_url(app_url));
+    put_in_outbox(&mut transaction, user, which.kind(), &email).await?;
     sqlx::query("UPDATE users SET reminders_sent = $2 WHERE id = $1")
         .bind(user)
         .bind(match which {
@@ -121,6 +157,52 @@ pub async fn send(
         .execute(&mut *transaction)
         .await?;
     transaction.commit().await
+}
+
+/// Where a person turns the emails off.
+fn settings_url(app_url: &str) -> String {
+    format!("{app_url}/settings")
+}
+
+/// The `emails.kind` of the summary.
+pub const SUMMARY_KIND: &str = "summary_2_weeks";
+
+/// Who is due a summary: using the app (seen in the last 3 days), emails on, and two weeks
+/// since the last summary (or since signing up).
+pub async fn summaries_due(pool: &sqlx::PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
+    let mut transaction = db::as_system(pool).await?;
+    let users: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT u.id FROM users u JOIN profiles p ON p.user_id = u.id
+         WHERE p.completed_at IS NOT NULL AND p.reminders
+           AND u.last_seen_at > now() - interval '3 days'
+           AND coalesce(u.summary_sent_at, u.created_at) <= now() - interval '14 days'
+         ORDER BY u.id",
+    )
+    .fetch_all(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(users)
+}
+
+/// Writes the summary to the outbox when the two weeks found something, and starts the next
+/// two weeks either way. Answers whether an email was written.
+pub async fn send_summary(
+    state: &AppState,
+    user: Uuid,
+    app_url: &str,
+) -> Result<bool, sqlx::Error> {
+    let mut transaction = db::as_user(&state.pool, user).await?;
+    let (to, lines) = found_since(&mut transaction, user, Since::LastSummary).await?;
+    if !lines.is_empty() {
+        let email = notify::summary(&to, &lines, app_url, &settings_url(app_url));
+        put_in_outbox(&mut transaction, user, SUMMARY_KIND, &email).await?;
+    }
+    sqlx::query("UPDATE users SET summary_sent_at = now() WHERE id = $1")
+        .bind(user)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+    Ok(!lines.is_empty())
 }
 
 #[cfg(test)]
@@ -206,6 +288,75 @@ mod tests {
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         away(&db, ada, 4).await;
         assert!(due(&db.pool).await.unwrap().is_empty(), "turned off");
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn the_summary_comes_every_two_weeks_to_people_using_the_app() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (_, ada) = signed_up(&state, "ada@example.ca").await;
+        ready(&db, ada, "citizen_pr").await;
+        let signed_up_days_ago = |days: i32| {
+            sqlx::query("UPDATE users SET created_at = now() - make_interval(days => $1)")
+                .bind(days)
+                .execute(&db.admin)
+        };
+        assert!(summaries_due(&db.pool).await.unwrap().is_empty(), "new");
+        signed_up_days_ago(13).await.unwrap();
+        assert!(summaries_due(&db.pool).await.unwrap().is_empty(), "13 days");
+        signed_up_days_ago(15).await.unwrap();
+        assert_eq!(summaries_due(&db.pool).await.unwrap(), [ada]);
+
+        // Two weeks that found nothing: no email, and the next two weeks start.
+        assert!(
+            !send_summary(&state, ada, "https://app.example")
+                .await
+                .unwrap()
+        );
+        assert!(summaries_due(&db.pool).await.unwrap().is_empty());
+        let emails: i64 = sqlx::query_scalar("SELECT count(*) FROM emails")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+        assert_eq!(emails, 0);
+
+        // Two weeks later, with a role found since: one summary.
+        sqlx::query("UPDATE users SET summary_sent_at = now() - interval '14 days'")
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        posting(&db, "Data Scientist", "Wealthsimple", json!({})).await;
+        crate::matching::run_for(&state, ada).await.unwrap();
+        assert_eq!(summaries_due(&db.pool).await.unwrap(), [ada]);
+        assert!(
+            send_summary(&state, ada, "https://app.example")
+                .await
+                .unwrap()
+        );
+        let sent: (String, String, String) =
+            sqlx::query_as("SELECT kind, subject, status FROM emails")
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!(
+            sent,
+            (
+                SUMMARY_KIND.into(),
+                "Your two weeks: 1 new role fits you".into(),
+                "held".into()
+            )
+        );
+        assert!(summaries_due(&db.pool).await.unwrap().is_empty(), "sent");
+
+        // Away for 4 days: the reminders take over, and no summary is due.
+        sqlx::query("UPDATE users SET summary_sent_at = now() - interval '20 days'")
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        away(&db, ada, 4).await;
+        assert!(summaries_due(&db.pool).await.unwrap().is_empty(), "away");
+        assert_eq!(due(&db.pool).await.unwrap(), [(ada, Reminder::First)]);
         db.drop_schema().await;
     }
 
