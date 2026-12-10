@@ -164,29 +164,44 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
     let url = Config::database_url_from_env().map_err(|error| error.to_string())?;
     let pool = db::pool(&url)?;
     let reader = Reader::default();
-    let names: Vec<(String, Option<String>, Option<(Source, String)>)> = match command {
+    match command {
         Command::Add {
             name,
             website,
             known,
-        } => vec![(name, website, known)],
-        Command::Import { path } => std::fs::read_to_string(&path)
-            .map_err(|error| format!("cannot read {path}: {error}"))?
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .map(|name| (name.to_owned(), None, None))
-            .collect(),
-    };
-    for (name, website, known) in names {
-        let board = known
-            .as_ref()
-            .map(|(source, board)| (*source, board.as_str()));
-        let found = add(&pool, &reader, &name, website.as_deref(), board)
-            .await
-            .map_err(|error| format!("the database refused: {error}"))?;
-        println!("{}", line(&name, &found));
+        } => {
+            let board = known
+                .as_ref()
+                .map(|(source, board)| (*source, board.as_str()));
+            add_and_say(&pool, &reader, &name, website.as_deref(), board).await
+        }
+        Command::Import { path } => {
+            let names = std::fs::read_to_string(&path)
+                .map_err(|error| format!("cannot read {path}: {error}"))?;
+            let names = names
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty() && !line.starts_with('#'));
+            for name in names {
+                add_and_say(&pool, &reader, name, None, None).await?;
+            }
+            Ok(())
+        }
     }
+}
+
+/// Adds one company and prints what was found for it.
+async fn add_and_say(
+    pool: &sqlx::PgPool,
+    reader: &Reader,
+    name: &str,
+    website: Option<&str>,
+    known: Option<(Source, &str)>,
+) -> Result<(), String> {
+    let found = add(pool, reader, name, website, known)
+        .await
+        .map_err(|error| format!("the database refused: {error}"))?;
+    println!("{}", line(name, &found));
     Ok(())
 }
 
