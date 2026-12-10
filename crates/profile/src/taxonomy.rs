@@ -92,6 +92,55 @@ pub fn family_of(role_ids: &[String]) -> Option<&'static str> {
         .map(|role| role.family.as_str())
 }
 
+/// Accents and case removed, so "Montréal" and "MONTREAL" compare equal.
+pub fn fold(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à' | 'â' | 'ä' | 'á' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'î' | 'ï' | 'í' => 'i',
+            'ô' | 'ö' | 'ó' => 'o',
+            'û' | 'ù' | 'ü' | 'ú' => 'u',
+            'ç' => 'c',
+            other => other,
+        })
+        .collect()
+}
+
+/// The cities a posting's location names ("Toronto, ON; Vancouver" is two). A name shared
+/// by two provinces counts only with its province; the longer of two nested names wins.
+pub fn cities_in(location: &str) -> Vec<&'static City> {
+    let text = fold(location);
+    let found: Vec<&'static City> = cities()
+        .iter()
+        .filter(|city| {
+            let name = fold(&city.name);
+            if !has_phrase(&text, &name) {
+                return false;
+            }
+            let shared = cities()
+                .iter()
+                .filter(|other| fold(&other.name) == name)
+                .count()
+                > 1;
+            !shared || has_phrase(&text, &city.province.to_lowercase())
+        })
+        .collect();
+    // "Richmond Hill" is not also Richmond, nor "North Vancouver" also Vancouver.
+    found
+        .iter()
+        .copied()
+        .filter(|city| {
+            let name = fold(&city.name);
+            !found.iter().any(|other| {
+                let longer = fold(&other.name);
+                longer.len() > name.len() && has_phrase(&longer, &name)
+            })
+        })
+        .collect()
+}
+
 /// Every role whose title phrases appear as whole words in `title`, in taxonomy order.
 pub fn classify_title(title: &str) -> Vec<&'static Role> {
     let title = title.to_lowercase();
@@ -222,5 +271,26 @@ mod tests {
             Some("finance")
         );
         assert_eq!(family_of(&["nothing".into()]), None);
+    }
+
+    #[test]
+    fn locations_name_cities_with_or_without_accents() {
+        let ids = |text: &str| {
+            cities_in(text)
+                .iter()
+                .map(|c| c.id.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ids("Toronto, ON; Vancouver, BC"),
+            ["toronto-on", "vancouver-bc"]
+        );
+        assert_eq!(ids("MONTREAL, Quebec"), ["montreal-qc"]);
+        assert_eq!(ids("Québec City"), ["quebec-city-qc"]);
+        assert_eq!(ids("Richmond, BC"), ["richmond-bc"]);
+        assert_eq!(ids("Richmond Hill, ON"), ["richmond-hill-on"]);
+        assert_eq!(ids("North Vancouver"), ["north-vancouver-bc"]);
+        assert!(ids("Remote").is_empty());
+        assert_eq!(fold("Ça, ÉTÉ, naïve, Lévis"), "ca, ete, naive, levis");
     }
 }

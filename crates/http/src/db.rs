@@ -307,7 +307,8 @@ pub(crate) mod tests {
 
     /// The tables that hold no user's data and so need no row-level security. A new table
     /// goes here only with a decision row saying why (spec 7.3).
-    const WITHOUT_ROW_SECURITY: [&str; 2] = ["_sqlx_migrations", "feature_flags"];
+    const WITHOUT_ROW_SECURITY: [&str; 4] =
+        ["_sqlx_migrations", "feature_flags", "job_boards", "jobs"];
 
     #[tokio::test]
     async fn every_table_but_the_listed_ones_forces_row_level_security() {

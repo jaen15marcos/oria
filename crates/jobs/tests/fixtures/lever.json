@@ -1,0 +1,30 @@
+[
+  {
+    "id": "a1b2c3",
+    "text": "Machine Learning Engineer",
+    "categories": { "location": "Toronto, ON", "allLocations": ["Toronto, ON", "Vancouver, BC"], "commitment": "Full-time", "team": "Engineering" },
+    "createdAt": 1796223600000,
+    "hostedUrl": "https://jobs.lever.co/wealthsimple/a1b2c3",
+    "descriptionPlain": "Train ranking models.",
+    "workplaceType": "hybrid",
+    "salaryRange": { "min": 150000, "max": 190000, "currency": "CAD", "interval": "per-year-salary" }
+  },
+  {
+    "id": "d4e5f6",
+    "text": "Financial Analyst",
+    "categories": { "location": "Remote", "commitment": "Full-time" },
+    "createdAt": 1796137200000,
+    "hostedUrl": "https://jobs.lever.co/wealthsimple/d4e5f6",
+    "descriptionPlain": "FP&A for the investing business.",
+    "workplaceType": "remote",
+    "salaryRange": { "min": 90000, "max": 110000, "currency": "USD", "interval": "per-year-salary" }
+  },
+  {
+    "id": "g7h8i9",
+    "text": "Designer",
+    "categories": { "location": "London, UK" },
+    "createdAt": 1796137200000,
+    "hostedUrl": "https://jobs.lever.co/wealthsimple/g7h8i9",
+    "workplaceType": "on-site"
+  }
+]

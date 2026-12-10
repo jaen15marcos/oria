@@ -702,6 +702,8 @@ dependencies = [
  "auth",
  "axum",
  "figment",
+ "jobs",
+ "matching",
  "profile",
  "secrecy",
  "serde",
@@ -1021,6 +1023,13 @@ dependencies = [
 [[package]]
 name = "jobs"
 version = "0.1.0"
+dependencies = [
+ "axum",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+]
 
 [[package]]
 name = "jobserver"
@@ -1104,6 +1113,15 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 [[package]]
 name = "matching"
 version = "0.1.0"
+dependencies = [
+ "ai",
+ "jobs",
+ "profile",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
 
 [[package]]
 name = "matchit"

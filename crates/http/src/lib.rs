@@ -10,6 +10,7 @@ pub mod error;
 pub mod flags;
 pub mod headers;
 pub mod health;
+pub mod jobs_index;
 pub mod logging;
 pub mod origin;
 pub mod profile;

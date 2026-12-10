@@ -1,0 +1,518 @@
+//! The job index (M1-06, spec 7.4): the boards of `jobs::boards()` read into `jobs`, each
+//! posting classified (roles, cities, level) on the way in. A posting missing from a later
+//! read of its board is closed: the open check.
+
+use jobs::{Board, Fetched, Posting, ReadError, Reader, Source};
+use uuid::Uuid;
+
+use crate::db;
+use crate::profile::Profile;
+
+/// Puts every board of the list in `job_boards`; boards already there are left alone, so a
+/// board the reader switched off stays off.
+pub async fn seed(pool: &sqlx::PgPool, boards: &[Board]) -> Result<(), sqlx::Error> {
+    let mut transaction = db::as_system(pool).await?;
+    for board in boards {
+        sqlx::query(
+            "INSERT INTO job_boards (source, board, employer) VALUES ($1, $2, $3)
+             ON CONFLICT (source, board) DO NOTHING",
+        )
+        .bind(board.source.as_str())
+        .bind(&board.board)
+        .bind(&board.employer)
+        .execute(&mut *transaction)
+        .await?;
+    }
+    transaction.commit().await
+}
+
+/// What one read of a board did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Outcome {
+    pub boards: usize,
+    pub postings: usize,
+    pub closed: u64,
+    pub unchanged: usize,
+    pub problems: usize,
+}
+
+type BoardRow = (Uuid, String, String, String, Option<String>, Option<String>);
+
+/// Reads every active board once, one after the other (the reader spaces requests per host).
+pub async fn refresh(pool: &sqlx::PgPool, reader: &Reader) -> Result<Outcome, sqlx::Error> {
+    let mut transaction = db::as_system(pool).await?;
+    let boards: Vec<BoardRow> = sqlx::query_as(
+        "SELECT id, source, board, employer, etag, last_modified FROM job_boards WHERE active ORDER BY board",
+    )
+    .fetch_all(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    let mut outcome = Outcome::default();
+    for (id, source, board, employer, etag, last_modified) in boards {
+        let Some(source) = Source::parse(&source) else {
+            continue;
+        };
+        outcome.boards += 1;
+        match reader
+            .read(source, &board, etag.as_deref(), last_modified.as_deref())
+            .await
+        {
+            Ok(Fetched::NotModified) => {
+                outcome.unchanged += 1;
+                note(pool, id, None, true, None, None).await?;
+            }
+            Ok(Fetched::Postings {
+                postings,
+                etag,
+                last_modified,
+            }) => {
+                let (stored, closed) = store(pool, id, &employer, &postings).await?;
+                outcome.postings += stored;
+                outcome.closed += closed;
+                note(pool, id, None, true, etag, last_modified).await?;
+            }
+            Err(ReadError::Gone) => {
+                outcome.problems += 1;
+                tracing::warn!(
+                    alert = true,
+                    source = source.as_str(),
+                    board,
+                    "a job board is gone; switched off"
+                );
+                note(pool, id, Some("the board answered 404"), false, None, None).await?;
+            }
+            Err(ReadError::Failed(why)) => {
+                outcome.problems += 1;
+                tracing::warn!(
+                    source = source.as_str(),
+                    board,
+                    why,
+                    "a job board could not be read"
+                );
+                note(pool, id, Some(&why), true, etag, last_modified).await?;
+            }
+        }
+    }
+    tracing::info!(
+        boards = outcome.boards,
+        postings = outcome.postings,
+        closed = outcome.closed,
+        "job index refreshed"
+    );
+    Ok(outcome)
+}
+
+async fn note(
+    pool: &sqlx::PgPool,
+    id: Uuid,
+    problem: Option<&str>,
+    active: bool,
+    etag: Option<String>,
+    last_modified: Option<String>,
+) -> Result<(), sqlx::Error> {
+    let mut transaction = db::as_system(pool).await?;
+    sqlx::query(
+        "UPDATE job_boards SET last_read_at = now(), last_problem = $2, active = $3,
+            etag = coalesce($4, etag), last_modified = coalesce($5, last_modified)
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(problem)
+    .bind(active)
+    .bind(etag)
+    .bind(last_modified)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await
+}
+
+/// Stores a board's postings and closes the ones no longer listed. Answers how many were
+/// stored and how many closed.
+async fn store(
+    pool: &sqlx::PgPool,
+    board: Uuid,
+    employer: &str,
+    postings: &[Posting],
+) -> Result<(usize, u64), sqlx::Error> {
+    let mut transaction = db::as_system(pool).await?;
+    let mut stored = 0;
+    for posting in postings {
+        let roles: Vec<String> = profile::taxonomy::classify_title(&posting.title)
+            .iter()
+            .map(|role| role.id.clone())
+            .collect();
+        let cities: Vec<String> = profile::taxonomy::cities_in(&posting.location)
+            .iter()
+            .map(|city| city.id.clone())
+            .collect();
+        let level = matching::seniority(&posting.title).map(|level| level.as_str());
+        let key = jobs::dedupe_key(
+            employer,
+            &posting.title,
+            &posting.location,
+            posting.requisition_id.as_deref(),
+        );
+        let (pay_min, pay_max) = posting.pay.map_or((None, None), |pay| {
+            (Some(pay.min as i32), Some(pay.max as i32))
+        });
+        // A savepoint per posting: one that clashes with another (two ids, one role) is
+        // skipped, not the whole board.
+        let mut savepoint = sqlx::Acquire::begin(&mut transaction).await?;
+        let updated = sqlx::query(
+            "UPDATE jobs SET employer = $3, title = $4, location = $5, remote = $6, city_ids = $7, role_ids = $8,
+                seniority = $9, url = $10, posted_at = $11::timestamptz, pay_min = $12, pay_max = $13,
+                requisition_id = $14, description = $15, raw = $16, dedupe_key = $17,
+                last_seen_at = now(), closed_at = NULL
+             WHERE board_id = $1 AND external_id = $2",
+        )
+        .bind(board)
+        .bind(&posting.external_id)
+        .bind(employer)
+        .bind(&posting.title)
+        .bind(&posting.location)
+        .bind(posting.remote)
+        .bind(&cities)
+        .bind(&roles)
+        .bind(level)
+        .bind(&posting.url)
+        .bind(&posting.posted_at)
+        .bind(pay_min)
+        .bind(pay_max)
+        .bind(&posting.requisition_id)
+        .bind(&posting.description)
+        .bind(&posting.raw)
+        .bind(&key)
+        .execute(&mut *savepoint)
+        .await;
+        let result = match updated {
+            Ok(done) if done.rows_affected() > 0 => Ok(()),
+            Ok(_) => sqlx::query(
+                "INSERT INTO jobs (board_id, external_id, employer, title, location, remote, city_ids, role_ids,
+                    seniority, url, posted_at, pay_min, pay_max, requisition_id, description, raw, dedupe_key)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12, $13, $14, $15, $16, $17)
+                 ON CONFLICT (dedupe_key) DO UPDATE SET last_seen_at = now(), closed_at = NULL",
+            )
+            .bind(board)
+            .bind(&posting.external_id)
+            .bind(employer)
+            .bind(&posting.title)
+            .bind(&posting.location)
+            .bind(posting.remote)
+            .bind(&cities)
+            .bind(&roles)
+            .bind(level)
+            .bind(&posting.url)
+            .bind(&posting.posted_at)
+            .bind(pay_min)
+            .bind(pay_max)
+            .bind(&posting.requisition_id)
+            .bind(&posting.description)
+            .bind(&posting.raw)
+            .bind(&key)
+            .execute(&mut *savepoint)
+            .await
+            .map(|_| ()),
+            Err(error) => Err(error),
+        };
+        match result {
+            Ok(()) => {
+                savepoint.commit().await?;
+                stored += 1;
+            }
+            Err(_) => {
+                savepoint.rollback().await?;
+                tracing::warn!(board = %board, "a posting clashed with another and was skipped");
+            }
+        }
+    }
+    // `now()` is the same for the whole transaction: what this read saw has exactly it.
+    let closed = sqlx::query(
+        "UPDATE jobs SET closed_at = now()
+         WHERE board_id = $1 AND closed_at IS NULL AND last_seen_at < now()",
+    )
+    .bind(board)
+    .execute(&mut *transaction)
+    .await?
+    .rows_affected();
+    transaction.commit().await?;
+    Ok((stored, closed))
+}
+
+/// Posted pay midpoints for roles like this person's (question 7): open postings with a
+/// range, in one of their roles, at their level or none stated, remote or in their city.
+pub async fn pay_midpoints(
+    pool: &sqlx::PgPool,
+    profile: &Profile,
+) -> Result<Vec<u32>, sqlx::Error> {
+    let mut transaction = db::as_system(pool).await?;
+    let midpoints: Vec<i32> = sqlx::query_scalar(
+        "SELECT ((pay_min + pay_max) / 2)::int FROM jobs
+         WHERE closed_at IS NULL AND pay_min IS NOT NULL AND pay_max IS NOT NULL
+           AND role_ids && $1
+           AND (seniority IS NULL OR seniority = $2)
+           AND ($3::text IS NULL OR remote OR $3 = ANY (city_ids))",
+    )
+    .bind(&profile.role_ids)
+    .bind(&profile.experience)
+    .bind(&profile.city_id)
+    .fetch_all(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(midpoints
+        .into_iter()
+        .filter_map(|pay| u32::try_from(pay).ok())
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use axum::http::{HeaderMap, StatusCode};
+    use axum::routing::get;
+    use jobs::reader::Bases;
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::db::tests::TestDb;
+
+    fn greenhouse_job(id: u64, title: &str, location: &str, pay: Option<(u64, u64)>) -> Value {
+        let ranges: Vec<Value> = pay
+            .map(|(min, max)| json!({"min_cents": min * 100, "max_cents": max * 100, "currency_type": "CAD"}))
+            .into_iter()
+            .collect();
+        json!({
+            "id": id, "title": title, "location": {"name": location},
+            "absolute_url": format!("https://boards.greenhouse.io/faire/jobs/{id}"),
+            "first_published": "2026-12-01T10:00:00Z", "content": "&lt;p&gt;Python and SQL.&lt;/p&gt;",
+            "pay_input_ranges": ranges,
+        })
+    }
+
+    /// Three boards: Faire changes between reads, Wealthsimple answers 304 the second time,
+    /// "gone" is 404 and "busy" 503.
+    async fn stand_in() -> Bases {
+        let faire = |headers: HeaderMap| async move {
+            let second = headers.get("if-none-match").is_some();
+            let mut jobs = vec![greenhouse_job(
+                1,
+                "Senior Data Scientist",
+                "Toronto, ON",
+                Some((140_000, 175_000)),
+            )];
+            if !second {
+                jobs.push(greenhouse_job(
+                    2,
+                    "Accountant",
+                    "Waterloo, Ontario",
+                    Some((70_000, 85_000)),
+                ));
+                // The same role listed twice under two ids: kept once.
+                jobs.push(greenhouse_job(
+                    3,
+                    "Accountant",
+                    "Waterloo, Ontario",
+                    Some((70_000, 85_000)),
+                ));
+            }
+            (
+                StatusCode::OK,
+                [("etag", if second { "\"v2\"" } else { "\"v1\"" })],
+                json!({ "jobs": jobs }).to_string(),
+            )
+        };
+        let wealthsimple = |headers: HeaderMap| async move {
+            if headers.get("if-none-match").is_some() {
+                return (
+                    StatusCode::NOT_MODIFIED,
+                    [("etag", "\"w1\"")],
+                    String::new(),
+                );
+            }
+            let body = json!([{
+                "id": "m1", "text": "Machine Learning Engineer", "hostedUrl": "https://jobs.lever.co/wealthsimple/m1",
+                "categories": {"location": "Toronto, ON", "allLocations": ["Toronto, ON", "Vancouver, BC"]},
+                "createdAt": 1796223600000_i64, "descriptionPlain": "Ranking models.", "workplaceType": "hybrid",
+            }]);
+            (StatusCode::OK, [("etag", "\"w1\"")], body.to_string())
+        };
+        let app = axum::Router::new()
+            .route("/v1/boards/faire/jobs", get(faire))
+            .route("/v0/postings/wealthsimple", get(wealthsimple))
+            .route(
+                "/v0/postings/busy",
+                get(|| async { StatusCode::SERVICE_UNAVAILABLE }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        Bases {
+            greenhouse: base.clone(),
+            lever: base.clone(),
+            ashby: base,
+        }
+    }
+
+    fn board(source: Source, name: &str, employer: &str) -> Board {
+        Board {
+            source,
+            board: name.into(),
+            employer: employer.into(),
+        }
+    }
+
+    type JobRow = (
+        String,
+        Vec<String>,
+        Vec<String>,
+        Option<String>,
+        Option<i32>,
+        Option<i32>,
+        bool,
+    );
+
+    async fn jobs(db: &TestDb) -> Vec<JobRow> {
+        sqlx::query_as(
+            "SELECT title, role_ids, city_ids, seniority, pay_min, pay_max, closed_at IS NULL FROM jobs ORDER BY title",
+        )
+        .fetch_all(&db.admin)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn boards_are_read_classified_deduplicated_and_closed_when_gone() {
+        let db = TestDb::migrated().await;
+        let boards = [
+            board(Source::Greenhouse, "faire", "Faire"),
+            board(Source::Lever, "wealthsimple", "Wealthsimple"),
+            board(Source::Ashby, "gone", "Gone Inc"),
+            board(Source::Lever, "busy", "Busy Ltd"),
+        ];
+        seed(&db.pool, &boards).await.unwrap();
+        seed(&db.pool, &boards).await.unwrap();
+        let reader = Reader::new(stand_in().await, Duration::ZERO);
+
+        let first = refresh(&db.pool, &reader).await.unwrap();
+        assert_eq!(
+            first,
+            Outcome {
+                boards: 4,
+                postings: 4,
+                closed: 0,
+                unchanged: 0,
+                problems: 2
+            }
+        );
+        let rows = jobs(&db).await;
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        assert_eq!(
+            rows[0],
+            (
+                "Accountant".into(),
+                vec!["accountant".into()],
+                vec!["waterloo-on".into()],
+                None,
+                Some(70_000),
+                Some(85_000),
+                true
+            )
+        );
+        assert_eq!(rows[1].1, ["machine-learning-engineer"]);
+        assert_eq!(rows[1].2, ["toronto-on", "vancouver-bc"]);
+        assert_eq!(
+            rows[2],
+            (
+                "Senior Data Scientist".into(),
+                vec!["data-scientist".into()],
+                vec!["toronto-on".into()],
+                Some("senior".into()),
+                Some(140_000),
+                Some(175_000),
+                true
+            )
+        );
+        let states: Vec<(String, bool, Option<String>)> =
+            sqlx::query_as("SELECT board, active, last_problem FROM job_boards ORDER BY board")
+                .fetch_all(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!(states[0], ("busy".into(), true, Some("status 503".into())));
+        assert_eq!(
+            states[2],
+            ("gone".into(), false, Some("the board answered 404".into()))
+        );
+
+        // Second read: Faire no longer lists the accountant role; Wealthsimple has not
+        // changed; the gone board is not asked again.
+        let second = refresh(&db.pool, &reader).await.unwrap();
+        assert_eq!(
+            second,
+            Outcome {
+                boards: 3,
+                postings: 1,
+                closed: 1,
+                unchanged: 1,
+                problems: 1
+            }
+        );
+        let rows = jobs(&db).await;
+        assert!(!rows[0].6, "the accountant role is closed");
+        assert!(rows[1].6 && rows[2].6);
+        let etags: Vec<Option<String>> =
+            sqlx::query_scalar("SELECT etag FROM job_boards ORDER BY board")
+                .fetch_all(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!(
+            etags,
+            [None, Some("\"v2\"".into()), None, Some("\"w1\"".into())]
+        );
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn pay_midpoints_follow_roles_level_and_place() {
+        let db = TestDb::migrated().await;
+        seed(&db.pool, &[board(Source::Greenhouse, "faire", "Faire")])
+            .await
+            .unwrap();
+        let reader = Reader::new(stand_in().await, Duration::ZERO);
+        refresh(&db.pool, &reader).await.unwrap();
+        let profile = |roles: &[&str], experience: &str, city: Option<&str>| Profile {
+            role_ids: roles.iter().map(|r| r.to_string()).collect(),
+            experience: Some(experience.into()),
+            city_id: city.map(Into::into),
+            ..Profile::default()
+        };
+        let got = pay_midpoints(
+            &db.pool,
+            &profile(&["data-scientist"], "senior", Some("toronto-on")),
+        )
+        .await
+        .unwrap();
+        assert_eq!(got, [157_500]);
+        assert!(
+            pay_midpoints(&db.pool, &profile(&["data-scientist"], "early", None))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            pay_midpoints(
+                &db.pool,
+                &profile(&["data-scientist"], "senior", Some("calgary-ab"))
+            )
+            .await
+            .unwrap()
+            .is_empty()
+        );
+        assert_eq!(
+            pay_midpoints(&db.pool, &profile(&["accountant"], "mid", None))
+                .await
+                .unwrap(),
+            [77_500]
+        );
+        db.drop_schema().await;
+    }
+}

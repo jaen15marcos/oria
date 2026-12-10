@@ -1,0 +1,30 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "8c0b-11",
+      "title": "Product Manager, Platform",
+      "location": "San Francisco",
+      "secondaryLocations": [{ "location": "Toronto" }],
+      "isRemote": false,
+      "workplaceType": "Hybrid",
+      "publishedAt": "2026-11-30T12:00:00.000+00:00",
+      "jobUrl": "https://jobs.ashbyhq.com/cohere/8c0b-11",
+      "descriptionPlain": "Own the platform roadmap.",
+      "isListed": true,
+      "compensation": {
+        "summaryComponents": [
+          { "compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "CAD", "minValue": 160000, "maxValue": 200000 },
+          { "compensationType": "EquityPercentage", "interval": "NONE", "minValue": 0.01, "maxValue": 0.02 }
+        ]
+      }
+    },
+    {
+      "id": "8c0b-12",
+      "title": "Hidden role",
+      "location": "Toronto",
+      "jobUrl": "https://jobs.ashbyhq.com/cohere/8c0b-12",
+      "isListed": false
+    }
+  ]
+}

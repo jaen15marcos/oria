@@ -255,8 +255,9 @@ pub async fn pay_bands(
             "Answer the earlier questions first.",
         ));
     };
-    // M1-06 fills this from the posted ranges in the job index.
-    let observed: Vec<u32> = Vec::new();
+    let observed = crate::jobs_index::pay_midpoints(&state.pool, &profile)
+        .await
+        .map_err(database)?;
     let bands = profile::pay::bands(family, experience, &observed);
     Ok(Json(
         json!({ "bands": bands, "from_postings": observed.len() >= profile::pay::MIN_OBSERVED }),
