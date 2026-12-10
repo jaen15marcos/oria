@@ -1,9 +1,11 @@
 //! CV intake (spec 3.2 question 10, 7.6, M1-05): what kind of file it is, the text of a Word
 //! file, the evidence profile a model reads out of it, and how strong the profile is.
 //!
-//! A Word file is read in memory, never unpacked to disk, with ceilings on the number of
-//! entries and the size of the text. A PDF is not opened here: it goes to the model as a
-//! document through `ai`, so no PDF parser runs in the server (LOG #63).
+//! Word (.docx) and OpenDocument (.odt) files are read in memory, never unpacked to disk, with
+//! ceilings on the number of entries and the size of the text; headings and list items come
+//! out as Markdown so the model reads structure in few tokens (objective 20, LOG #80). RTF and
+//! plain text are read here too. A PDF is read by `pdf_markdown`, only ever inside the
+//! separate extractor process (LOG #79); when that fails it goes to the model whole (LOG #63).
 
 use std::io::{Cursor, Read};
 
@@ -22,6 +24,9 @@ pub const MAX_PASTE_CHARS: usize = 50_000;
 pub enum Kind {
     Pdf,
     Docx,
+    Odt,
+    Rtf,
+    Text,
 }
 
 impl Kind {
@@ -29,30 +34,104 @@ impl Kind {
         match self {
             Kind::Pdf => "application/pdf",
             Kind::Docx => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            Kind::Odt => ODT_MEDIA_TYPE,
+            Kind::Rtf => "application/rtf",
+            Kind::Text => "text/plain",
+        }
+    }
+
+    /// The name stored with the document (`documents.source`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Pdf => "pdf",
+            Kind::Docx => "docx",
+            Kind::Odt => "odt",
+            Kind::Rtf => "rtf",
+            Kind::Text => "text",
         }
     }
 }
+
+const ODT_MEDIA_TYPE: &str = "application/vnd.oasis.opendocument.text";
 
 /// Why a file was refused, in words for the person.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refused(pub &'static str);
 
-pub const NOT_SUPPORTED: Refused =
-    Refused("Upload a PDF or a Word (.docx) file, or paste the text.");
+pub const NOT_SUPPORTED: Refused = Refused(
+    "Upload a PDF, Word (.docx), OpenDocument (.odt), RTF or text file, or paste the text.",
+);
 
 /// The kind of file, from its first bytes: what it says it is does not count.
 pub fn kind(bytes: &[u8]) -> Result<Kind, Refused> {
     if bytes.starts_with(b"%PDF-") {
         Ok(Kind::Pdf)
     } else if bytes.starts_with(b"PK\x03\x04") {
-        Ok(Kind::Docx)
+        // An OpenDocument file starts with an uncompressed `mimetype` entry naming its type.
+        let head = &bytes[..bytes.len().min(120)];
+        let odt = head.get(30..38) == Some(b"mimetype".as_slice())
+            && head
+                .windows(ODT_MEDIA_TYPE.len())
+                .any(|w| w == ODT_MEDIA_TYPE.as_bytes());
+        Ok(if odt { Kind::Odt } else { Kind::Docx })
+    } else if bytes.starts_with(b"{\\rtf") {
+        Ok(Kind::Rtf)
     } else if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
         Err(Refused(
             "This is an old Word file (.doc). Save it as .docx or PDF, or paste the text.",
         ))
+    } else if plain_text(bytes).is_ok() {
+        Ok(Kind::Text)
     } else {
         Err(NOT_SUPPORTED)
     }
+}
+
+/// The text of any kind but PDF, as Markdown where the format has structure.
+pub fn text_of(kind: Kind, bytes: &[u8]) -> Result<String, Refused> {
+    match kind {
+        Kind::Docx => docx_text(bytes),
+        Kind::Odt => odt_text(bytes),
+        Kind::Rtf => rtf_text(bytes),
+        Kind::Text => plain_text(bytes).map(|text| text.trim().to_owned()),
+        Kind::Pdf => pdf_markdown(bytes),
+    }
+}
+
+/// UTF-8 (a byte-order mark dropped) or UTF-16 with its mark; no NUL bytes, and not markup.
+pub fn plain_text(bytes: &[u8]) -> Result<String, Refused> {
+    let utf16 = |little: bool| -> Option<String> {
+        let units = bytes[2..].chunks_exact(2).map(|pair| {
+            if little {
+                u16::from_le_bytes([pair[0], pair[1]])
+            } else {
+                u16::from_be_bytes([pair[0], pair[1]])
+            }
+        });
+        char::decode_utf16(units)
+            .collect::<Result<String, _>>()
+            .ok()
+    };
+    let text = if bytes.starts_with(&[0xFF, 0xFE]) {
+        utf16(true)
+    } else if bytes.starts_with(&[0xFE, 0xFF]) {
+        utf16(false)
+    } else {
+        std::str::from_utf8(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes))
+            .ok()
+            .map(str::to_owned)
+    }
+    .ok_or(NOT_SUPPORTED)?;
+    let trimmed = text.trim_start();
+    if text.contains('\0') || trimmed.starts_with('<') || text.len() as u64 > MAX_TEXT_BYTES {
+        return Err(NOT_SUPPORTED);
+    }
+    if trimmed.is_empty() {
+        return Err(Refused(
+            "This file is empty. Upload your CV, or paste the text.",
+        ));
+    }
+    Ok(text)
 }
 
 /// The most pages read from a PDF: a CV is a few; beyond this it is another kind of document.
@@ -89,16 +168,13 @@ pub fn pdf_markdown(bytes: &[u8]) -> Result<String, Refused> {
     Ok(text)
 }
 
-/// The text of a Word file: paragraphs on their own lines, tabs and breaks kept.
-pub fn docx_text(bytes: &[u8]) -> Result<String, Refused> {
-    let broken = Refused("This Word file could not be read. Save it again, or upload a PDF.");
+/// One XML part of a zipped office file, read in memory with ceilings.
+fn zip_entry(bytes: &[u8], name: &str, broken: &Refused) -> Result<String, Refused> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| broken.clone())?;
     if archive.len() > MAX_ZIP_ENTRIES {
         return Err(Refused("This file has too many parts to be a CV."));
     }
-    let entry = archive
-        .by_name("word/document.xml")
-        .map_err(|_| broken.clone())?;
+    let entry = archive.by_name(name).map_err(|_| broken.clone())?;
     if entry.size() > MAX_TEXT_BYTES {
         return Err(Refused("This file is too large to be a CV."));
     }
@@ -111,31 +187,72 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, Refused> {
     if xml.len() as u64 > MAX_TEXT_BYTES {
         return Err(Refused("This file is too large to be a CV."));
     }
+    Ok(xml)
+}
+
+/// An entity in text: a character reference or one of XML's five names.
+fn entity(reference: &quick_xml::events::BytesRef<'_>) -> String {
+    if let Ok(Some(c)) = reference.resolve_char_ref() {
+        return c.to_string();
+    }
+    match reference.xml10_content().as_ref() {
+        "amp" => "&",
+        "lt" => "<",
+        "gt" => ">",
+        "quot" => "\"",
+        "apos" => "'",
+        _ => "",
+    }
+    .to_owned()
+}
+
+/// The Markdown mark for a Word paragraph style: titles and headings by level.
+fn heading_mark(style: &str) -> Option<&'static str> {
+    match style {
+        "Title" | "Heading1" => Some("# "),
+        "Heading2" => Some("## "),
+        style if style.starts_with("Heading") => Some("### "),
+        _ => None,
+    }
+}
+
+/// The text of a Word file as Markdown: paragraphs on their own lines, headings marked with
+/// `#`, list items with `-`, tabs and breaks kept.
+pub fn docx_text(bytes: &[u8]) -> Result<String, Refused> {
+    let broken = Refused("This Word file could not be read. Save it again, or upload a PDF.");
+    let xml = zip_entry(bytes, "word/document.xml", &broken)?;
     let mut reader = quick_xml::Reader::from_str(&xml);
     let mut text = String::new();
+    let mut paragraph = String::new();
+    let mut mark: Option<&'static str> = None;
     let mut in_text = false;
     loop {
         match reader.read_event().map_err(|_| broken.clone())? {
             Event::Start(tag) if tag.name().as_ref() == "w:t" => in_text = true,
             Event::End(tag) if tag.name().as_ref() == "w:t" => in_text = false,
-            Event::End(tag) if tag.name().as_ref() == "w:p" => text.push('\n'),
-            Event::Empty(tag) if tag.name().as_ref() == "w:tab" => text.push('\t'),
-            Event::Empty(tag) if matches!(tag.name().as_ref(), "w:br" | "w:cr") => text.push('\n'),
-            Event::Text(content) if in_text => text.push_str(&content.xml10_content()),
-            Event::GeneralRef(reference) if in_text => {
-                if let Ok(Some(c)) = reference.resolve_char_ref() {
-                    text.push(c);
-                } else {
-                    text.push_str(match reference.xml10_content().as_ref() {
-                        "amp" => "&",
-                        "lt" => "<",
-                        "gt" => ">",
-                        "quot" => "\"",
-                        "apos" => "'",
-                        _ => "",
-                    });
+            Event::Start(tag) | Event::Empty(tag) if tag.name().as_ref() == "w:pStyle" => {
+                if let Ok(Some(style)) = tag.try_get_attribute("w:val") {
+                    mark = heading_mark(&style.value).or(mark);
                 }
             }
+            Event::Start(tag) | Event::Empty(tag) if tag.name().as_ref() == "w:numPr" => {
+                mark = mark.or(Some("- "));
+            }
+            Event::End(tag) if tag.name().as_ref() == "w:p" => {
+                if !paragraph.trim().is_empty() {
+                    text.push_str(mark.unwrap_or(""));
+                }
+                text.push_str(&paragraph);
+                text.push('\n');
+                paragraph.clear();
+                mark = None;
+            }
+            Event::Empty(tag) if tag.name().as_ref() == "w:tab" => paragraph.push('\t'),
+            Event::Empty(tag) if matches!(tag.name().as_ref(), "w:br" | "w:cr") => {
+                paragraph.push('\n')
+            }
+            Event::Text(content) if in_text => paragraph.push_str(&content.xml10_content()),
+            Event::GeneralRef(reference) if in_text => paragraph.push_str(&entity(&reference)),
             Event::Eof => break,
             _ => {}
         }
@@ -144,6 +261,261 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, Refused> {
     if text.is_empty() {
         return Err(Refused(
             "This Word file has no text in it. Upload a PDF, or paste the text.",
+        ));
+    }
+    Ok(text)
+}
+
+/// The text of an OpenDocument file as Markdown: headings by outline level, list items with
+/// `-`, spaces, tabs and line breaks kept.
+pub fn odt_text(bytes: &[u8]) -> Result<String, Refused> {
+    let broken =
+        Refused("This OpenDocument file could not be read. Save it again, or upload a PDF.");
+    let xml = zip_entry(bytes, "content.xml", &broken)?;
+    let mut reader = quick_xml::Reader::from_str(&xml);
+    let mut text = String::new();
+    let mut paragraph = String::new();
+    let mut mark = String::new();
+    // Paragraph depth: a note inside a paragraph holds paragraphs of its own.
+    let mut depth = 0usize;
+    let mut item_started = false;
+    loop {
+        match reader.read_event().map_err(|_| broken.clone())? {
+            Event::Start(tag) if matches!(tag.name().as_ref(), "text:p" | "text:h") => {
+                if depth == 0 {
+                    mark.clear();
+                    if tag.name().as_ref() == "text:h" {
+                        let level = tag
+                            .try_get_attribute("text:outline-level")
+                            .ok()
+                            .flatten()
+                            .and_then(|level| level.value.parse::<usize>().ok())
+                            .unwrap_or(1)
+                            .clamp(1, 3);
+                        mark = format!("{} ", "#".repeat(level));
+                    } else if item_started {
+                        mark = "- ".to_owned();
+                    }
+                    item_started = false;
+                }
+                depth += 1;
+            }
+            Event::End(tag) if matches!(tag.name().as_ref(), "text:p" | "text:h") => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    if !paragraph.trim().is_empty() {
+                        text.push_str(&mark);
+                    }
+                    text.push_str(&paragraph);
+                    text.push('\n');
+                    paragraph.clear();
+                }
+            }
+            Event::Empty(tag)
+                if matches!(tag.name().as_ref(), "text:p" | "text:h") && depth == 0 =>
+            {
+                text.push('\n')
+            }
+            Event::Start(tag) if tag.name().as_ref() == "text:list-item" => item_started = true,
+            Event::Empty(tag) if tag.name().as_ref() == "text:s" => {
+                let count = tag
+                    .try_get_attribute("text:c")
+                    .ok()
+                    .flatten()
+                    .and_then(|count| count.value.parse::<usize>().ok())
+                    .unwrap_or(1)
+                    .min(100);
+                paragraph.push_str(&" ".repeat(count));
+            }
+            Event::Empty(tag) if tag.name().as_ref() == "text:tab" => paragraph.push('\t'),
+            Event::Empty(tag) if tag.name().as_ref() == "text:line-break" => paragraph.push('\n'),
+            Event::Text(content) if depth > 0 => paragraph.push_str(&content.xml10_content()),
+            Event::GeneralRef(reference) if depth > 0 => paragraph.push_str(&entity(&reference)),
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    let text = text.trim().to_owned();
+    if text.is_empty() {
+        return Err(Refused(
+            "This file has no text in it. Upload a PDF, or paste the text.",
+        ));
+    }
+    Ok(text)
+}
+
+/// Windows-1252's characters for bytes 0x80 to 0x9F (the rest of the range is Latin-1).
+const CP1252: [char; 32] = [
+    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8D}', 'Ž', '\u{8F}',
+    '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9D}', 'ž', 'Ÿ',
+];
+
+fn cp1252(byte: u8) -> char {
+    match byte {
+        0x80..=0x9F => CP1252[usize::from(byte - 0x80)],
+        _ => char::from(byte),
+    }
+}
+
+/// Groups whose text is not the document's: fonts, colours, styles, pictures, fields' codes.
+const RTF_SKIPPED: [&str; 16] = [
+    "fonttbl",
+    "colortbl",
+    "stylesheet",
+    "info",
+    "pict",
+    "header",
+    "footer",
+    "headerl",
+    "headerr",
+    "footerl",
+    "footerr",
+    "listtable",
+    "listoverridetable",
+    "fldinst",
+    "object",
+    "themedata",
+];
+/// Deeper than this, an RTF file is refused rather than read.
+const MAX_RTF_DEPTH: usize = 256;
+
+/// The text of an RTF file: paragraphs and line breaks kept, Unicode and Windows-1252
+/// escapes decoded, everything but the body text skipped.
+pub fn rtf_text(bytes: &[u8]) -> Result<String, Refused> {
+    let broken = Refused("This RTF file could not be read. Save it again, or upload a PDF.");
+    // Per open group: whether its text is skipped, and how many fallback characters follow
+    // each `\\u` escape.
+    let mut groups: Vec<(bool, usize)> = vec![(false, 1)];
+    let mut text = String::new();
+    let mut fallback = 0usize;
+    let mut at = 0;
+    let push = |text: &mut String, fallback: &mut usize, skip: bool, c: char| {
+        if *fallback > 0 {
+            *fallback -= 1;
+        } else if !skip {
+            text.push(c);
+        }
+    };
+    while at < bytes.len() {
+        let (skip, uc) = *groups.last().ok_or_else(|| broken.clone())?;
+        if text.len() as u64 > MAX_TEXT_BYTES {
+            return Err(Refused("This file is too large to be a CV."));
+        }
+        match bytes[at] {
+            b'{' => {
+                if groups.len() >= MAX_RTF_DEPTH {
+                    return Err(broken);
+                }
+                groups.push((skip, uc));
+                at += 1;
+            }
+            b'}' => {
+                groups.pop();
+                if groups.is_empty() {
+                    break;
+                }
+                at += 1;
+            }
+            b'\\' => {
+                at += 1;
+                let Some(&next) = bytes.get(at) else { break };
+                if next.is_ascii_alphabetic() {
+                    let start = at;
+                    while at < bytes.len() && bytes[at].is_ascii_alphabetic() {
+                        at += 1;
+                    }
+                    let word = std::str::from_utf8(&bytes[start..at]).unwrap_or("");
+                    let number_start = at;
+                    if bytes.get(at) == Some(&b'-') {
+                        at += 1;
+                    }
+                    while at < bytes.len() && bytes[at].is_ascii_digit() && at - number_start < 10 {
+                        at += 1;
+                    }
+                    let number: Option<i64> = std::str::from_utf8(&bytes[number_start..at])
+                        .ok()
+                        .and_then(|n| n.parse().ok());
+                    if bytes.get(at) == Some(&b' ') {
+                        at += 1;
+                    }
+                    match word {
+                        "par" | "line" | "row" | "sect" | "page" => {
+                            push(&mut text, &mut 0, skip, '\n')
+                        }
+                        "tab" | "cell" => push(&mut text, &mut 0, skip, '\t'),
+                        "emdash" => push(&mut text, &mut fallback, skip, '—'),
+                        "endash" => push(&mut text, &mut fallback, skip, '–'),
+                        "bullet" => push(&mut text, &mut fallback, skip, '•'),
+                        "lquote" => push(&mut text, &mut fallback, skip, '‘'),
+                        "rquote" => push(&mut text, &mut fallback, skip, '’'),
+                        "ldblquote" => push(&mut text, &mut fallback, skip, '“'),
+                        "rdblquote" => push(&mut text, &mut fallback, skip, '”'),
+                        "uc" => {
+                            if let Some(last) = groups.last_mut() {
+                                last.1 = usize::try_from(number.unwrap_or(1)).unwrap_or(1).min(8);
+                            }
+                        }
+                        "u" => {
+                            let code = number.unwrap_or(0);
+                            let code = if code < 0 { code + 65_536 } else { code };
+                            let c = u32::try_from(code)
+                                .ok()
+                                .and_then(char::from_u32)
+                                .unwrap_or('\u{FFFD}');
+                            push(&mut text, &mut 0, skip, c);
+                            fallback = uc;
+                        }
+                        word if RTF_SKIPPED.contains(&word) => {
+                            if let Some(last) = groups.last_mut() {
+                                last.0 = true;
+                            }
+                        }
+                        _ => {}
+                    }
+                } else {
+                    at += 1;
+                    match next {
+                        b'*' => {
+                            if let Some(last) = groups.last_mut() {
+                                last.0 = true;
+                            }
+                        }
+                        b'\'' => {
+                            let hex = bytes
+                                .get(at..at + 2)
+                                .and_then(|h| std::str::from_utf8(h).ok());
+                            if let Some(byte) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                                push(&mut text, &mut fallback, skip, cp1252(byte));
+                                at += 2;
+                            }
+                        }
+                        b'\\' | b'{' | b'}' => {
+                            push(&mut text, &mut fallback, skip, char::from(next))
+                        }
+                        b'~' => push(&mut text, &mut fallback, skip, ' '),
+                        b'_' => push(&mut text, &mut fallback, skip, '-'),
+                        b'\n' | b'\r' => push(&mut text, &mut 0, skip, '\n'),
+                        _ => {}
+                    }
+                }
+            }
+            b'\r' | b'\n' => at += 1,
+            byte => {
+                push(&mut text, &mut fallback, skip, cp1252(byte));
+                at += 1;
+            }
+        }
+    }
+    let text: String = text
+        .lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_owned();
+    if text.is_empty() {
+        return Err(Refused(
+            "This file has no text in it. Upload a PDF, or paste the text.",
         ));
     }
     Ok(text)
@@ -419,6 +791,96 @@ mod tests {
                 .media_type()
                 .ends_with("wordprocessingml.document")
         );
+    }
+
+    /// A minimal OpenDocument text file whose body is `body` (inside `<office:text>`).
+    pub fn odt(body: &str) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        {
+            let mut zip = zip::ZipWriter::new(Cursor::new(&mut bytes));
+            let stored = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            zip.start_file("mimetype", stored).unwrap();
+            zip.write_all(ODT_MEDIA_TYPE.as_bytes()).unwrap();
+            zip.start_file("content.xml", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            let xml = format!(
+                "<?xml version=\"1.0\"?><office:document-content xmlns:office=\"o\" xmlns:text=\"t\"><office:body><office:text>{body}</office:text></office:body></office:document-content>"
+            );
+            zip.write_all(xml.as_bytes()).unwrap();
+            zip.finish().unwrap();
+        }
+        bytes
+    }
+
+    #[test]
+    fn other_kinds_are_known_by_their_bytes() {
+        assert_eq!(kind(&odt("")), Ok(Kind::Odt));
+        assert_eq!(kind(b"{\\rtf1\\ansi Ada}"), Ok(Kind::Rtf));
+        assert_eq!(kind("Ada Tremblay\nAnalyst".as_bytes()), Ok(Kind::Text));
+        assert_eq!(kind(b"\xEF\xBB\xBFAda"), Ok(Kind::Text));
+        let utf16: Vec<u8> = [0xFF, 0xFE]
+            .into_iter()
+            .chain("Adá".encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+        assert_eq!(kind(&utf16), Ok(Kind::Text));
+        assert_eq!(text_of(Kind::Text, &utf16).unwrap(), "Adá");
+        assert_eq!(kind(&[0x00, 0x9F, 0x92, 0x96]), Err(NOT_SUPPORTED));
+        assert_eq!(kind(b"Ada\0"), Err(NOT_SUPPORTED));
+        assert!(text_of(Kind::Text, b"   \n").is_err());
+        assert_eq!(
+            text_of(Kind::Text, b"  # Ada\n- SQL \n").unwrap(),
+            "# Ada\n- SQL"
+        );
+        for kind in [Kind::Odt, Kind::Rtf, Kind::Text] {
+            assert!(!kind.media_type().is_empty() && !kind.as_str().is_empty());
+        }
+    }
+
+    #[test]
+    fn word_headings_and_lists_become_markdown() {
+        let body = "<w:p><w:pPr><w:pStyle w:val=\"Title\"/></w:pPr><w:r><w:t>Ada Tremblay</w:t></w:r></w:p>\
+                    <w:p><w:pPr><w:pStyle w:val=\"Heading2\"/></w:pPr><w:r><w:t>Experience</w:t></w:r></w:p>\
+                    <w:p><w:pPr><w:pStyle w:val=\"Heading4\"/></w:pPr><w:r><w:t>Shopify</w:t></w:r></w:p>\
+                    <w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/></w:numPr></w:pPr><w:r><w:t>Built dashboards</w:t></w:r></w:p>\
+                    <w:p><w:pPr><w:numPr/></w:pPr></w:p>\
+                    <w:p><w:r><w:t>Plain</w:t></w:r></w:p>";
+        assert_eq!(
+            text_of(Kind::Docx, &docx(body)).unwrap(),
+            "# Ada Tremblay\n## Experience\n### Shopify\n- Built dashboards\n\nPlain"
+        );
+    }
+
+    #[test]
+    fn opendocument_headings_lists_and_spaces_become_markdown() {
+        let body = "<text:h text:outline-level=\"1\">Ada Tremblay</text:h>\
+                    <text:h text:outline-level=\"2\">Experience</text:h>\
+                    <text:list><text:list-item><text:p>SQL &amp; Python</text:p></text:list-item>\
+                    <text:list-item><text:p>Looker<text:s text:c=\"2\"/>dashboards</text:p></text:list-item></text:list>\
+                    <text:p/>\
+                    <text:p>Toronto<text:tab/>Ontario<text:line-break/>Canada &#233;</text:p>";
+        assert_eq!(
+            text_of(Kind::Odt, &odt(body)).unwrap(),
+            "# Ada Tremblay\n## Experience\n- SQL & Python\n- Looker  dashboards\n\nToronto\tOntario\nCanada é"
+        );
+        assert!(odt_text(&odt("<text:p/>")).is_err());
+        assert!(odt_text(b"PK\x03\x04 no").is_err());
+    }
+
+    #[test]
+    fn rtf_text_skips_tables_and_decodes_escapes() {
+        let rtf = br"{\rtf1\ansi\uc1{\fonttbl{\f0 Helvetica;}}{\colortbl;\red0\green0\blue0;}{\*\generator Word;}
+{\info{\author Someone}}\f0 Ada Tremblay\par
+Analyst \endash  R\'e9sum\'e9, caf\u233?\par
+\bullet\tab SQL\line Python \{ok\}\par
+{\field{\*\fldinst HYPERLINK x}{\fldrslt site}}\~\'93q\'94}";
+        assert_eq!(
+            text_of(Kind::Rtf, rtf).unwrap(),
+            "Ada Tremblay\nAnalyst – Résumé, café\n•\tSQL\nPython {ok}\nsite “q”"
+        );
+        let deep = format!("{{\\rtf1 {}", "{".repeat(MAX_RTF_DEPTH + 1));
+        assert!(rtf_text(deep.as_bytes()).is_err());
+        assert!(rtf_text(br"{\rtf1{\fonttbl x}}").is_err());
     }
 
     #[test]

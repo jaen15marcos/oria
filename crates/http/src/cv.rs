@@ -1,5 +1,5 @@
-//! CV intake (M1-05, spec 3.2 question 10 and 3.3): upload a PDF or Word file, or paste the
-//! text; the evidence profile is read in the background, and the screen follows its stages
+//! CV intake (M1-05, spec 3.2 question 10 and 3.3): upload a PDF, Word, OpenDocument, RTF or
+//! text file, or paste the text; the evidence profile is read in the background, and the screen follows its stages
 //! (received, reading, understanding, done) by polling `GET /api/v1/profile/cv`. A CV that
 //! cannot be read now (no model route, a ceiling reached) waits as `queued` for the worker.
 
@@ -69,13 +69,15 @@ pub async fn upload(
             Some(program) => ("pdf", extract::pdf_text(program, &body).await),
             None => ("pdf", None),
         },
-        Kind::Docx => {
+        // Word, OpenDocument, RTF and plain text are read here, to Markdown where they have
+        // structure (objective 20).
+        other => {
             let bytes = body.clone();
-            let text = tokio::task::spawn_blocking(move || cv::docx_text(&bytes))
+            let text = tokio::task::spawn_blocking(move || cv::text_of(other, &bytes))
                 .await
                 .map_err(|_| ApiError::from_status(StatusCode::INTERNAL_SERVER_ERROR))?
                 .map_err(refused)?;
-            ("docx", Some(text))
+            (other.as_str(), Some(text))
         }
     };
     let name = filename(&headers);
@@ -576,6 +578,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn rtf_and_plain_text_files_are_read_here() {
+        let db = TestDb::migrated().await;
+        let (state, _) = state(&db, vec![Scripted::text(ANSWER), Scripted::text(ANSWER)]);
+        let (cookie, _) = signed_up(&state, "ada@example.ca").await;
+        let rtf = format!("{{\\rtf1\\ansi {CV}\\par}}");
+        for (bytes, source) in [(rtf.into_bytes(), "rtf"), (CV.as_bytes().to_vec(), "text")] {
+            let (status, body) = upload(&state, &cookie, bytes, None).await;
+            assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+            assert_eq!(settled(&state, &cookie).await["document"]["status"], "done");
+            let stored: (String, Option<String>) = sqlx::query_as(
+                "SELECT source, text FROM documents ORDER BY created_at DESC LIMIT 1",
+            )
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+            assert_eq!((stored.0.as_str(), stored.1.as_deref()), (source, Some(CV)));
+        }
+    }
+
+    #[tokio::test]
     async fn a_word_file_is_read_as_text_and_a_pdf_goes_to_the_model_whole() {
         let db = TestDb::migrated().await;
         let (state, provider) = state(&db, vec![Scripted::text(ANSWER), Scripted::text(ANSWER)]);
@@ -624,7 +646,7 @@ mod tests {
             (
                 b"<html>hello</html>".to_vec(),
                 StatusCode::UNPROCESSABLE_ENTITY,
-                "PDF or a Word",
+                "OpenDocument (.odt), RTF or text file",
             ),
             (
                 vec![0xD0, 0xCF, 0x11, 0xE0, 1, 2],

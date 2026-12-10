@@ -94,7 +94,7 @@ function server(start: ProfileState = empty) {
             error: {
               code: "unreadable_cv",
               message:
-                "Upload a PDF or a Word (.docx) file, or paste the text.",
+                "Upload a PDF, Word (.docx), OpenDocument (.odt), RTF or text file, or paste the text.",
             },
           });
         }
@@ -464,7 +464,7 @@ describe("the CV", () => {
       target: { files: [new File(["<html>"], "cv.html")] },
     });
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "PDF or a Word",
+      "OpenDocument (.odt)",
     );
 
     control.stages = ["queued"];

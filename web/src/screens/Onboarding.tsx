@@ -539,8 +539,21 @@ function Pay({ profile, save, busy }: StepProps) {
   );
 }
 
-const ACCEPT =
-  ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+/** The kinds the server reads (objectives 19 and 20); it decides by the file's bytes. */
+const ACCEPT = [
+  ".pdf",
+  ".docx",
+  ".odt",
+  ".rtf",
+  ".txt",
+  ".md",
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.oasis.opendocument.text",
+  "application/rtf",
+  "text/plain",
+  "text/markdown",
+].join(",");
 
 function Cv({ save, busy, sent }: StepProps) {
   const input = useRef<HTMLInputElement>(null);
@@ -588,7 +601,9 @@ function Cv({ save, busy, sent }: StepProps) {
           if (file) void send(() => cvApi.upload(file));
         }}
       />
-      <p className="onboarding-note">PDF or Word, up to 10 MB.</p>
+      <p className="onboarding-note">
+        PDF, Word, OpenDocument, RTF or text, up to 10 MB.
+      </p>
       {problem && (
         <p className="onboarding-problem" role="alert">
           {problem}
