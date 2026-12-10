@@ -2,49 +2,26 @@
 //! use ("Wealthsimple Technologies Inc." tries `wealthsimple`, `wealthsimpletechnologiesinc`,
 //! `wealthsimple-technologies`), each tried on every source. A board counts when it answers
 //! with at least one posting; where the board carries a name (Greenhouse, SmartRecruiters,
-//! Workable, Recruitee), the name must match
-//! too, so a token that belongs to another company is not taken.
+//! Workable, Recruitee), the name must match too, so a token that belongs to another company
+//! is not taken. Lever and Ashby boards carry no name: there a short token can be another
+//! company's, which is why the command prints what it found for a person to read.
 
 use serde::Serialize;
 
-use crate::{Fetched, Reader, Source};
+use crate::{Fetched, LEGAL_FORMS, Reader, Source, words};
 
-/// Words that are left out to make the short token.
-const SUFFIXES: [&str; 14] = [
-    "inc",
-    "incorporated",
-    "ltd",
-    "limited",
-    "corp",
-    "corporation",
-    "co",
-    "llc",
-    "lp",
-    "plc",
-    "technologies",
-    "technology",
-    "group",
-    "holdings",
-];
+/// Words, beside the legal ones, that a board token usually leaves out.
+const DROPPED: [&str; 4] = ["technologies", "technology", "group", "holdings"];
 
-fn words(name: &str) -> Vec<String> {
-    name.to_lowercase()
-        .replace('&', " and ")
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect()
+fn dropped(word: &str) -> bool {
+    LEGAL_FORMS.contains(&word) || DROPPED.contains(&word)
 }
 
 /// The tokens to try, most likely first, without repeats. Never a lone first word of a
 /// longer name: "Neo Financial" is not "neo".
 pub fn candidates(name: &str) -> Vec<String> {
     let all = words(name);
-    let short: Vec<String> = all
-        .iter()
-        .filter(|word| !SUFFIXES.contains(&word.as_str()))
-        .cloned()
-        .collect();
+    let short: Vec<String> = all.iter().filter(|word| !dropped(word)).cloned().collect();
     let mut out: Vec<String> = Vec::new();
     for list in [&short, &all] {
         if list.is_empty() {
@@ -80,7 +57,7 @@ fn same_company(name: &str, board_name: &str) -> bool {
     let strip = |text: &str| -> String {
         words(text)
             .into_iter()
-            .filter(|word| !SUFFIXES.contains(&word.as_str()))
+            .filter(|word| !dropped(word))
             .collect::<Vec<_>>()
             .concat()
     };

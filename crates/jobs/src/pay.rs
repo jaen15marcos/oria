@@ -73,7 +73,17 @@ pub fn from_text(text: &str) -> Option<Pay> {
         if !joined {
             continue;
         }
-        let before = text[pair[0].saturating_sub(4)..pair[0] - 1].to_lowercase();
+        // The few characters before the first `$` (characters, not bytes: a slice must not
+        // cut one in half).
+        let before: String = text[..pair[0] - 1]
+            .chars()
+            .rev()
+            .take(3)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<String>()
+            .to_lowercase();
         let after: String = text[high_end..]
             .chars()
             .take(24)

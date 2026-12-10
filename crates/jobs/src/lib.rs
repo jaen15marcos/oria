@@ -1,13 +1,16 @@
 //! Job-board readers, de-duplication, the open check and pay ranges (spec 7.4, M1-06).
 //!
-//! The readers turn the public board answers of Greenhouse, Lever and Ashby into one
-//! [`Posting`] shape, keeping only roles in Canada. [`Reader`] fetches a board with a
-//! conditional request, a clear user agent and at most one request a second per host. The
-//! server stores the postings (`http::jobs_index`); a posting missing from a later read of
-//! its board is closed (the open check).
+//! The readers turn the public board answers of six systems (Greenhouse, Lever, Ashby,
+//! SmartRecruiters, Workable, Recruitee) and the search answers of one aggregator (Adzuna)
+//! into one [`Posting`] shape, keeping only roles in Canada. [`Reader`] fetches a board with
+//! a conditional request, a clear user agent and at most one request a second per source.
+//! The server stores the postings (`http::jobs_index`); a posting missing from a later read
+//! of its board is closed (the open check).
 
 pub mod adzuna;
 pub mod discover;
+#[cfg(test)]
+mod hostile;
 mod html;
 pub mod pay;
 pub mod reader;
@@ -45,7 +48,8 @@ impl Source {
         }
     }
 
-    pub const ALL: [Source; 6] = [
+    /// The sources read company by company: every one but the aggregator.
+    pub const BOARDS: [Source; 6] = [
         Source::Greenhouse,
         Source::Lever,
         Source::Ashby,
@@ -66,14 +70,6 @@ impl Source {
             _ => None,
         }
     }
-}
-
-/// A company board to read.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct Board {
-    pub source: Source,
-    pub board: String,
-    pub employer: String,
 }
 
 /// A board as the company file lists it.
@@ -139,18 +135,43 @@ pub fn companies() -> &'static [Company] {
         .companies
 }
 
-/// Every board of every company in the file.
-pub fn boards() -> Vec<Board> {
-    companies()
-        .iter()
-        .flat_map(|company| {
-            company.boards.iter().map(|board| Board {
-                source: board.source,
-                board: board.board.clone(),
-                employer: company.name.clone(),
-            })
-        })
+/// Words that say what kind of legal body an employer is, not who it is.
+const LEGAL_FORMS: [&str; 13] = [
+    "inc",
+    "incorporated",
+    "ltd",
+    "limited",
+    "ltee",
+    "ltée",
+    "corp",
+    "corporation",
+    "co",
+    "llc",
+    "lp",
+    "plc",
+    "ulc",
+];
+
+/// The lowercase words of a name ("AT&T Inc." gives `at`, `and`, `t`, `inc`).
+pub(crate) fn words(name: &str) -> Vec<String> {
+    name.to_lowercase()
+        .replace('&', " and ")
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
         .collect()
+}
+
+/// One key for every way an employer's name is written: "Shopify", "shopify inc." and
+/// "SHOPIFY, Inc" are all `shopify`. Stored with each posting (`jobs.employer_key`) and used
+/// wherever two employers are compared: the block list, named companies, the aggregator.
+/// Empty when the name is only legal words or punctuation.
+pub fn employer_key(name: &str) -> String {
+    words(name)
+        .into_iter()
+        .filter(|word| !LEGAL_FORMS.contains(&word.as_str()))
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 /// A yearly base-pay range in Canadian dollars.
@@ -184,7 +205,7 @@ pub const MAX_DESCRIPTION: usize = 20_000;
 
 /// Raised whenever a reader keeps or reads postings differently: a board read with an older
 /// version is read again in full, without a conditional request.
-pub const PARSER_VERSION: i32 = 2;
+pub const PARSER_VERSION: i32 = 3;
 
 const PROVINCES: [&str; 26] = [
     "alberta",
@@ -554,8 +575,20 @@ pub fn board_name(source: Source, answer: &Value) -> Option<String> {
 fn rfc3339(text: &str) -> Option<String> {
     let text = text.trim().trim_end_matches(" UTC");
     let (date, time) = text.split_once([' ', 'T']).unwrap_or((text, "00:00:00"));
-    let ok = date.len() == 10 && date.as_bytes()[4] == b'-' && time.len() >= 8;
-    ok.then(|| format!("{date}T{}Z", &time[..8]))
+    // Digits where digits belong, so a board's odd text is refused here and not by the
+    // database (and `get` rather than a slice: the text may hold longer characters).
+    let shaped = |text: &str, marks: [usize; 2], mark: u8| {
+        text.len() == 8 + usize::from(mark == b'-') * 2
+            && text.bytes().enumerate().all(|(at, byte)| {
+                if marks.contains(&at) {
+                    byte == mark
+                } else {
+                    byte.is_ascii_digit()
+                }
+            })
+    };
+    let time = time.get(..8)?;
+    (shaped(date, [4, 7], b'-') && shaped(time, [2, 5], b':')).then(|| format!("{date}T{time}Z"))
 }
 
 /// Postings of a SmartRecruiters company (`/v1/companies/{id}/postings`, pages merged by the
@@ -778,7 +811,10 @@ mod tests {
                     .is_none_or(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase()))
             );
         }
-        assert_eq!(boards().len(), boards_seen.len());
+        assert_eq!(employer_key("SHOPIFY, Inc."), "shopify");
+        assert_eq!(employer_key("Loblaw Companies Ltd"), "loblawcompanies");
+        assert_eq!(employer_key("AT&T"), "atandt");
+        assert_eq!(employer_key("Inc."), "");
         assert_eq!(Source::parse("workday"), None);
     }
 
@@ -996,7 +1032,7 @@ mod tests {
         );
         assert_eq!(count(Source::Recruitee, &fixture("recruitee.json")), 2);
         assert_eq!(board_name(Source::Lever, &fixture("lever.json")), None);
-        for source in Source::ALL {
+        for source in Source::BOARDS {
             assert_eq!(Source::parse(source.as_str()), Some(source));
         }
         assert_eq!(rfc3339("yesterday"), None);

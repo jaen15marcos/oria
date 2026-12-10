@@ -3,6 +3,10 @@
 //! Needs the owner's app id and key (`APP_ADZUNA_APP_ID`, `APP_ADZUNA_APP_KEY`); without them
 //! it is skipped. Its terms ask that people reach postings through Adzuna, so a posting's
 //! link is Adzuna's own `redirect_url`, and the screen says "Jobs by Adzuna".
+//!
+//! The index holds the newest [`PER_PAGE`] postings of each role: one that falls off that
+//! page is closed here even if Adzuna still lists it, which errs on the side of never showing
+//! a closed role. Employers whose own boards are read are left out (`http::jobs_index`).
 
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::Value;
@@ -41,7 +45,7 @@ pub fn address(base: &str, keys: &Keys, what: &str, page: u32) -> String {
         })
         .collect();
     format!(
-        "{base}/v1/api/jobs/ca/search/{page}?app_id={}&app_key={}&results_per_page={PER_PAGE}&what_phrase={what}&max_days_old={MAX_DAYS_OLD}&content-type=application/json",
+        "{base}/v1/api/jobs/ca/search/{page}?app_id={}&app_key={}&results_per_page={PER_PAGE}&what_phrase={what}&max_days_old={MAX_DAYS_OLD}&sort_by=date&content-type=application/json",
         keys.app_id,
         keys.app_key.expose_secret()
     )
@@ -150,7 +154,7 @@ mod tests {
         };
         assert_eq!(
             address("https://api.adzuna.com", &keys, "data scientist & ml", 2),
-            "https://api.adzuna.com/v1/api/jobs/ca/search/2?app_id=id1&app_key=k2&results_per_page=50&what_phrase=data%20scientist%20%26%20ml&max_days_old=30&content-type=application/json"
+            "https://api.adzuna.com/v1/api/jobs/ca/search/2?app_id=id1&app_key=k2&results_per_page=50&what_phrase=data%20scientist%20%26%20ml&max_days_old=30&sort_by=date&content-type=application/json"
         );
         assert!(!format!("{keys:?}").contains("k2"));
     }

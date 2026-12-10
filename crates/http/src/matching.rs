@@ -39,7 +39,7 @@ macro_rules! filters {
                 ELSE true END)
          AND ($5::int IS NULL OR j.pay_max IS NULL OR j.pay_max >= $5)
          AND coalesce(j.posted_at, j.first_seen_at) >= now() - make_interval(days => $6)
-         AND NOT (lower(j.employer) = ANY ($7))
+         AND NOT (j.employer_key = ANY ($7))
          AND NOT ($8 AND j.description ~* '(no|not|unable to|cannot|can''t|won''t)\\s+(be\\s+able\\s+to\\s+)?(provide|offer|support|sponsor)\\S*\\s*(visa\\s+)?(sponsor|work permit)')"
     };
 }
@@ -57,7 +57,8 @@ impl Inputs {
             .iter()
             .flat_map(|e| &e.experience)
             .filter(|job| job.end.as_deref() == Some("present"))
-            .map(|job| job.employer.trim().to_lowercase())
+            .map(|job| jobs::employer_key(&job.employer))
+            .filter(|key| !key.is_empty())
             .collect()
     }
 
@@ -169,7 +170,7 @@ async fn candidates(
         .profile
         .target_companies
         .iter()
-        .map(|name| name.to_lowercase())
+        .map(|name| jobs::employer_key(name))
         .collect();
     let rows: Vec<CandidateRow> = sqlx::query_as(concat!(
         "SELECT j.id, j.title, j.employer, j.location, j.remote, j.pay_max, left(j.description, 600)
@@ -178,7 +179,7 @@ async fn candidates(
         filters!(),
         // Named companies first, then the kind of employer of question 6 (from the company's
         // labels, objective 15), then the text ranking.
-        " ORDER BY (lower(j.employer) = ANY ($9)) DESC,
+        " ORDER BY (j.employer_key = ANY ($9)) DESC,
                    coalesce(CASE $12::text
                      WHEN 'startup' THEN c.stage = 'startup'
                      WHEN 'established_tech' THEN c.stage IN ('growth', 'enterprise')
@@ -569,10 +570,10 @@ pub(crate) mod tests {
             .unwrap_or_else(|| vec!["data-scientist".into()]);
         sqlx::query_scalar(
             "INSERT INTO jobs (board_id, external_id, employer, title, location, remote, city_ids, role_ids, seniority,
-               url, posted_at, pay_min, pay_max, description, raw, dedupe_key, closed_at)
+               url, posted_at, pay_min, pay_max, description, raw, dedupe_key, closed_at, employer_key)
              VALUES ($1, gen_random_uuid()::text, $2, $3, $4, $5, $6, $7, $8, 'https://example.invalid/job',
                now() - make_interval(days => $9), $10, $11, $12, '{}', gen_random_uuid()::text,
-               CASE WHEN $13 THEN now() END)
+               CASE WHEN $13 THEN now() END, $14)
              RETURNING id",
         )
         .bind(board)
@@ -588,6 +589,7 @@ pub(crate) mod tests {
         .bind(fields.get("pay_max").and_then(Value::as_i64).map(|pay| pay as i32))
         .bind(text("description", "Python and SQL every day."))
         .bind(fields.get("closed").and_then(Value::as_bool).unwrap_or(false))
+        .bind(jobs::employer_key(employer))
         .fetch_one(&db.admin)
         .await
         .unwrap()

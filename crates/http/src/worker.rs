@@ -176,7 +176,8 @@ mod tests {
                 .fetch_one(&db.admin)
                 .await
                 .unwrap();
-        assert_eq!(boards as usize, jobs::boards().len() + 1);
+        let listed: usize = jobs::companies().iter().map(|c| c.boards.len()).sum();
+        assert_eq!(boards as usize, listed + 1);
         // The next tick has nothing to do.
         assert_eq!(
             tick(&state, &reader, false, "https://app.example", None)

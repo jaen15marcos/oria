@@ -187,6 +187,15 @@ async fn note(
     .bind(FAILURES_TO_REST)
     .execute(&mut *transaction)
     .await?;
+    // A board that is switched off cannot say which of its roles are still open: they are
+    // closed until it answers again (a read that succeeds opens what it lists).
+    sqlx::query(
+        "UPDATE jobs SET closed_at = now() WHERE closed_at IS NULL
+           AND board_id = (SELECT id FROM job_boards WHERE id = $1 AND NOT active)",
+    )
+    .bind(id)
+    .execute(&mut *transaction)
+    .await?;
     transaction.commit().await
 }
 
@@ -230,6 +239,36 @@ pub async fn derive_labels(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
     transaction.commit().await
 }
 
+/// One posting into `jobs`, in one statement. Known by its board and id: every field is
+/// written again. New: inserted, unless the same role is already there under another id
+/// (`dedupe_key`); then an open one is left alone (its own listing keeps it), and a closed
+/// one is taken over by this listing (a company that moved to another board system keeps its
+/// roles). Answers how many rows it wrote: 1, or 0 for a role left alone.
+const STORE: &str = "
+WITH known AS (
+  UPDATE jobs SET employer = $3, title = $4, location = $5, remote = $6, city_ids = $7, role_ids = $8,
+    seniority = $9, url = $10, posted_at = $11::timestamptz, pay_min = $12, pay_max = $13,
+    requisition_id = $14, description = $15, raw = $16, dedupe_key = $17, employer_key = $18,
+    last_seen_at = now(), closed_at = NULL
+  WHERE board_id = $1 AND external_id = $2
+  RETURNING id
+), added AS (
+INSERT INTO jobs (board_id, external_id, employer, title, location, remote, city_ids, role_ids,
+  seniority, url, posted_at, pay_min, pay_max, requisition_id, description, raw, dedupe_key, employer_key)
+SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12, $13, $14, $15, $16, $17, $18
+WHERE NOT EXISTS (SELECT 1 FROM known)
+ON CONFLICT (dedupe_key) DO UPDATE SET
+  board_id = EXCLUDED.board_id, external_id = EXCLUDED.external_id, employer = EXCLUDED.employer,
+  title = EXCLUDED.title, location = EXCLUDED.location, remote = EXCLUDED.remote,
+  city_ids = EXCLUDED.city_ids, role_ids = EXCLUDED.role_ids, seniority = EXCLUDED.seniority,
+  url = EXCLUDED.url, posted_at = EXCLUDED.posted_at, pay_min = EXCLUDED.pay_min, pay_max = EXCLUDED.pay_max,
+  requisition_id = EXCLUDED.requisition_id, description = EXCLUDED.description, raw = EXCLUDED.raw,
+  employer_key = EXCLUDED.employer_key, last_seen_at = now(), closed_at = NULL
+WHERE jobs.closed_at IS NOT NULL
+RETURNING id
+)
+SELECT (SELECT count(*) FROM known) + (SELECT count(*) FROM added)";
+
 /// Stores a board's postings and closes the ones no longer listed. Answers how many were
 /// stored and how many closed.
 async fn store(
@@ -262,43 +301,10 @@ async fn store(
         let (pay_min, pay_max) = posting.pay.map_or((None, None), |pay| {
             (Some(pay.min as i32), Some(pay.max as i32))
         });
-        // A savepoint per posting: one that clashes with another (two ids, one role) is
-        // skipped, not the whole board.
+        // A savepoint per posting: one that cannot be stored (a date the database refuses,
+        // a clash no rule below settles) is skipped, not the whole board.
         let mut savepoint = sqlx::Acquire::begin(&mut transaction).await?;
-        let updated = sqlx::query(
-            "UPDATE jobs SET employer = $3, title = $4, location = $5, remote = $6, city_ids = $7, role_ids = $8,
-                seniority = $9, url = $10, posted_at = $11::timestamptz, pay_min = $12, pay_max = $13,
-                requisition_id = $14, description = $15, raw = $16, dedupe_key = $17,
-                last_seen_at = now(), closed_at = NULL
-             WHERE board_id = $1 AND external_id = $2",
-        )
-        .bind(board)
-        .bind(&posting.external_id)
-        .bind(employer)
-        .bind(&posting.title)
-        .bind(&posting.location)
-        .bind(posting.remote)
-        .bind(&cities)
-        .bind(&roles)
-        .bind(level)
-        .bind(&posting.url)
-        .bind(&posting.posted_at)
-        .bind(pay_min)
-        .bind(pay_max)
-        .bind(&posting.requisition_id)
-        .bind(&posting.description)
-        .bind(&posting.raw)
-        .bind(&key)
-        .execute(&mut *savepoint)
-        .await;
-        let result = match updated {
-            Ok(done) if done.rows_affected() > 0 => Ok(()),
-            Ok(_) => sqlx::query(
-                "INSERT INTO jobs (board_id, external_id, employer, title, location, remote, city_ids, role_ids,
-                    seniority, url, posted_at, pay_min, pay_max, requisition_id, description, raw, dedupe_key)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12, $13, $14, $15, $16, $17)
-                 ON CONFLICT (dedupe_key) DO UPDATE SET last_seen_at = now(), closed_at = NULL",
-            )
+        let result: Result<i64, sqlx::Error> = sqlx::query_scalar(STORE)
             .bind(board)
             .bind(&posting.external_id)
             .bind(employer)
@@ -316,19 +322,18 @@ async fn store(
             .bind(&posting.description)
             .bind(&posting.raw)
             .bind(&key)
-            .execute(&mut *savepoint)
-            .await
-            .map(|_| ()),
-            Err(error) => Err(error),
-        };
+            .bind(jobs::employer_key(employer))
+            .fetch_one(&mut *savepoint)
+            .await;
         match result {
-            Ok(()) => {
+            Ok(written) => {
                 savepoint.commit().await?;
-                stored += 1;
+                // Nothing written: the same role under a second id, already stored.
+                stored += usize::from(written > 0);
             }
             Err(_) => {
                 savepoint.rollback().await?;
-                tracing::warn!(board = %board, "a posting clashed with another and was skipped");
+                tracing::warn!(board = %board, "a posting could not be stored and was skipped");
             }
         }
     }
@@ -381,6 +386,7 @@ pub async fn refresh_aggregator(
     };
     match reader.search_adzuna(keys, &roles).await {
         Ok(postings) => {
+            let postings = not_read_directly(pool, postings).await?;
             let (stored, closed) = store(pool, id, "Adzuna", &postings).await?;
             outcome.postings = stored;
             outcome.closed = closed;
@@ -396,6 +402,34 @@ pub async fn refresh_aggregator(
         }
     }
     Ok(outcome)
+}
+
+/// The aggregator's postings without those of employers whose own boards are read: the
+/// company's board is the better source, and the same role must not show twice.
+async fn not_read_directly(
+    pool: &sqlx::PgPool,
+    postings: Vec<Posting>,
+) -> Result<Vec<Posting>, sqlx::Error> {
+    let mut transaction = db::as_system(pool).await?;
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT c.name FROM companies c JOIN job_boards b ON b.company_id = c.id",
+    )
+    .fetch_all(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    let direct: std::collections::HashSet<String> =
+        names.iter().map(|name| jobs::employer_key(name)).collect();
+    Ok(postings
+        .into_iter()
+        .filter(|posting| {
+            let key = posting
+                .employer
+                .as_deref()
+                .map(jobs::employer_key)
+                .unwrap_or_default();
+            !key.is_empty() && !direct.contains(&key)
+        })
+        .collect())
 }
 
 /// Posted pay midpoints for roles like this person's (question 7): open postings with a
@@ -536,7 +570,7 @@ mod tests {
     fn board(source: Source, name: &str, employer: &str) -> jobs::Company {
         jobs::Company {
             name: employer.into(),
-            slug: employer.to_lowercase().replace(' ', "-"),
+            slug: crate::companies::slug(employer),
             website: None,
             hq_country: Some("CA".into()),
             size: Some("201-1000".into()),
@@ -586,7 +620,8 @@ mod tests {
             first,
             Outcome {
                 boards: 4,
-                postings: 4,
+                // Four listed; the role listed twice under two ids is stored once.
+                postings: 3,
                 closed: 0,
                 unchanged: 0,
                 problems: 2
@@ -786,11 +821,108 @@ mod tests {
         };
         let outcome = refresh_aggregator(&db.pool, &reader, &wrong).await.unwrap();
         assert_eq!(outcome.problems, 1);
-        let open: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE closed_at IS NULL")
-            .fetch_one(&db.admin)
+        let open = || async {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM jobs WHERE closed_at IS NULL")
+                .fetch_one(&db.admin)
+                .await
+                .unwrap()
+        };
+        assert_eq!(open().await, 1);
+
+        // Once the employer's own board is read, the aggregator's copy of its roles goes:
+        // the same role must not show twice, and the company's board is the better source.
+        seed(
+            &db.pool,
+            &[board(Source::Lever, "desjardins", "Desjardins Inc.")],
+        )
+        .await
+        .unwrap();
+        sqlx::query("UPDATE job_boards SET last_read_at = now() - interval '2 days'")
+            .execute(&db.admin)
             .await
             .unwrap();
-        assert_eq!(open, 1);
+        let outcome = refresh_aggregator(&db.pool, &reader, &keys).await.unwrap();
+        assert_eq!((outcome.postings, outcome.closed), (0, 1));
+        assert_eq!(open().await, 0);
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn a_board_that_is_off_closes_its_roles_and_a_new_listing_takes_them_over() {
+        let db = TestDb::migrated().await;
+        seed(
+            &db.pool,
+            &[
+                board(Source::Greenhouse, "faire", "Faire"),
+                board(Source::Lever, "faire-new", "Faire"),
+            ],
+        )
+        .await
+        .unwrap();
+        let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM job_boards ORDER BY board")
+            .fetch_all(&db.admin)
+            .await
+            .unwrap();
+        let (old, new) = (ids[0], ids[1]);
+        let listing = |id: &str, url: &str| Posting {
+            external_id: id.into(),
+            employer: None,
+            title: "Senior Data Scientist".into(),
+            location: "Toronto, ON".into(),
+            remote: false,
+            url: url.into(),
+            posted_at: None,
+            pay: None,
+            requisition_id: None,
+            description: String::new(),
+            raw: json!({}),
+        };
+        assert_eq!(
+            store(&db.pool, old, "Faire", &[listing("1", "https://old")])
+                .await
+                .unwrap(),
+            (1, 0)
+        );
+        // The same role on the company's other board while the first still lists it: the
+        // first keeps it.
+        assert_eq!(
+            store(&db.pool, new, "Faire", &[listing("n1", "https://new")])
+                .await
+                .unwrap(),
+            (0, 0)
+        );
+        let state = || async {
+            sqlx::query_as::<_, (Uuid, String, bool)>(
+                "SELECT board_id, url, closed_at IS NULL FROM jobs",
+            )
+            .fetch_all(&db.admin)
+            .await
+            .unwrap()
+        };
+        assert_eq!(state().await, [(old, "https://old".to_owned(), true)]);
+
+        // The old board answers 404: it is switched off, and what it listed is closed.
+        note(&db.pool, old, Read::Gone, None, None).await.unwrap();
+        assert_eq!(state().await, [(old, "https://old".to_owned(), false)]);
+        // The new board's listing now takes the role over: one row, open, with the new link.
+        assert_eq!(
+            store(&db.pool, new, "Faire", &[listing("n1", "https://new")])
+                .await
+                .unwrap(),
+            (1, 0)
+        );
+        assert_eq!(state().await, [(new, "https://new".to_owned(), true)]);
+        // A posting the database refuses (a date that is none) is skipped, not the board.
+        let mut odd = listing("n2", "https://new/2");
+        odd.title = "Accountant".into();
+        odd.posted_at = Some("not a date".into());
+        assert_eq!(
+            store(&db.pool, new, "Faire", &[odd, listing("n1", "https://new")])
+                .await
+                .unwrap(),
+            (1, 0)
+        );
+        db.drop_schema().await;
     }
 
     #[tokio::test]

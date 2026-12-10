@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::{Posting, Source, postings};
 
-/// The public hosts of the three boards; tests point them at a local stand-in.
+/// The public host of each source; tests point them at a local stand-in.
 #[derive(Debug, Clone)]
 pub struct Bases {
     pub greenhouse: String,
@@ -56,6 +56,35 @@ impl Bases {
 /// SmartRecruiters pages: at most this many, of [`PAGE`] postings each.
 const PAGES: usize = 10;
 const PAGE: usize = 100;
+
+/// The largest answer read from a board. The largest seen (a few thousand postings with
+/// their descriptions) is under a tenth of this; beyond it the answer is refused, so a broken
+/// or hostile board cannot fill the worker's memory.
+pub const MAX_ANSWER_BYTES: usize = 128 * 1024 * 1024;
+
+/// A board token goes into an address (for Recruitee, into the host): only letters, digits,
+/// `-`, `_` and single inner dots.
+fn is_board_name(board: &str) -> bool {
+    !board.is_empty()
+        && board
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        && !board.starts_with('.')
+        && !board.ends_with('.')
+        && !board.contains("..")
+}
+
+/// The answer as JSON, read piece by piece and given up once it passes `most` bytes.
+async fn json_within(mut response: reqwest::Response, most: usize) -> Option<Value> {
+    let mut body = Vec::new();
+    while let Some(piece) = response.chunk().await.ok()? {
+        if body.len() + piece.len() > most {
+            return None;
+        }
+        body.extend_from_slice(&piece);
+    }
+    serde_json::from_slice(&body).ok()
+}
 
 #[derive(Debug, PartialEq)]
 pub enum Fetched {
@@ -111,8 +140,10 @@ impl Reader {
         }
     }
 
-    fn address(&self, source: Source, board: &str) -> String {
-        match source {
+    /// Where a board is read; `None` for the aggregator, which is searched instead
+    /// (`search_adzuna`).
+    fn address(&self, source: Source, board: &str) -> Option<String> {
+        Some(match source {
             Source::Greenhouse => {
                 format!(
                     "{}/v1/boards/{board}/jobs?content=true&pay_transparency=true",
@@ -133,9 +164,8 @@ impl Reader {
                 "{}/api/offers/",
                 self.bases.recruitee.replace("{board}", board)
             ),
-            // Searched, not read by board: see `search_adzuna`.
-            Source::Adzuna => String::new(),
-        }
+            Source::Adzuna => return None,
+        })
     }
 
     /// The other pages of a SmartRecruiters answer, merged into its `content`.
@@ -147,14 +177,14 @@ impl Reader {
         let mut offset = PAGE;
         while offset < total && offset < PAGES * PAGE {
             self.wait_for(Source::SmartRecruiters.as_str()).await;
-            let address = format!(
-                "{}&offset={offset}",
-                self.address(Source::SmartRecruiters, board)
-            );
+            let Some(first) = self.address(Source::SmartRecruiters, board) else {
+                break;
+            };
+            let address = format!("{first}&offset={offset}");
             let Ok(response) = self.client.get(address).send().await else {
                 break;
             };
-            let Ok(page) = response.json::<Value>().await else {
+            let Some(page) = json_within(response, MAX_ANSWER_BYTES).await else {
                 break;
             };
             let Some(more) = page.get("content").and_then(Value::as_array).cloned() else {
@@ -170,7 +200,8 @@ impl Reader {
         }
     }
 
-    /// Waits until a second has passed since the last request to `host`.
+    /// Waits until the gap has passed since the last request to the same source (`host` is the
+    /// source's name: Recruitee has a host per company, and is still one service).
     async fn wait_for(&self, host: &str) {
         let wait = {
             let mut last = self
@@ -187,31 +218,22 @@ impl Reader {
 
     /// A Greenhouse board's own name (`/v1/boards/{token}`), to check a discovered token.
     pub async fn board_name(&self, board: &str) -> Option<String> {
-        if !board
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
-        {
+        if !is_board_name(board) {
             return None;
         }
         self.wait_for(Source::Greenhouse.as_str()).await;
         let address = format!("{}/v1/boards/{board}", self.bases.greenhouse);
-        let answer: Value = self
-            .client
-            .get(address)
-            .send()
-            .await
-            .ok()?
-            .json()
-            .await
-            .ok()?;
+        let response = self.client.get(address).send().await.ok()?;
+        let answer = json_within(response, MAX_ANSWER_BYTES).await?;
         answer
             .get("name")
             .and_then(Value::as_str)
             .map(str::to_owned)
     }
 
-    /// Searches Adzuna for each role, a few pages each; answers every posting found. A failed
-    /// page stops that role, not the search.
+    /// Searches Adzuna for each role, newest first; answers every posting found. A failed page
+    /// stops that role, not the search. Errors are dropped, never logged or passed on: the
+    /// address carries the key.
     pub async fn search_adzuna(
         &self,
         keys: &crate::adzuna::Keys,
@@ -229,7 +251,7 @@ impl Reader {
                 if !response.status().is_success() {
                     break;
                 }
-                let Ok(answer) = response.json::<Value>().await else {
+                let Some(answer) = json_within(response, MAX_ANSWER_BYTES).await else {
                     break;
                 };
                 answered = true;
@@ -254,19 +276,14 @@ impl Reader {
         etag: Option<&str>,
         last_modified: Option<&str>,
     ) -> Result<Fetched, ReadError> {
-        if board.is_empty()
-            || !board
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
-        {
+        if !is_board_name(board) {
             return Err(ReadError::Failed("not a board name".into()));
         }
-        if source == Source::Adzuna {
+        let Some(address) = self.address(source, board) else {
             return Err(ReadError::Failed(
                 "an aggregator is searched, not read by board".into(),
             ));
-        }
-        let address = self.address(source, board);
+        };
         self.wait_for(source.as_str()).await;
         let mut request = self.client.get(&address);
         if let Some(etag) = etag {
@@ -295,10 +312,11 @@ impl Reader {
                 .map(str::to_owned)
         };
         let (etag, last_modified) = (header(ETAG), header(LAST_MODIFIED));
-        let mut answer: Value = response
-            .json()
+        let mut answer = json_within(response, MAX_ANSWER_BYTES)
             .await
-            .map_err(|_| ReadError::Failed("the board's answer was not JSON".into()))?;
+            .ok_or_else(|| {
+                ReadError::Failed("the board's answer was not JSON, or too large".into())
+            })?;
         if source == Source::SmartRecruiters {
             self.more_pages(board, &mut answer).await;
         }

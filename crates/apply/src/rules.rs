@@ -46,22 +46,9 @@ impl Refusal {
     }
 }
 
-/// Employer names compared without case, spacing or legal suffixes.
+/// Employer names compared without case, spacing or legal words (`jobs::employer_key`).
 fn same_employer(a: &str, b: &str) -> bool {
-    let plain = |name: &str| {
-        name.to_lowercase()
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|word| {
-                !word.is_empty()
-                    && !matches!(
-                        *word,
-                        "inc" | "ltd" | "llc" | "corp" | "corporation" | "limited" | "ltée"
-                    )
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    let (a, b) = (plain(a), plain(b));
+    let (a, b) = (jobs::employer_key(a), jobs::employer_key(b));
     !a.is_empty() && a == b
 }
 
