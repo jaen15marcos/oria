@@ -8,7 +8,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 
 /// Vite writes only content-hashed file names under `assets/`: a changed file gets a new name,
-/// so a name never needs to be asked for again (`docs/decisions/OPEN.md` #50).
+/// so a name never needs to be asked for again (`docs/decisions/LOG.md` #50).
 pub const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 
 /// The front end's page and any other file of the build: kept, but checked on every load, so a

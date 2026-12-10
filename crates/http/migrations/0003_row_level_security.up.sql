@@ -1,4 +1,4 @@
--- Row-level security on every table of user data (spec 7.3, LOG #54).
+-- Row-level security on every table of user data (spec 7.3, LOG #55).
 --
 -- Queries are still scoped to the user in code; this is the second line. The server sets the
 -- scope per transaction with `db::as_user` (one user's rows) or `db::as_system` (sign-in,

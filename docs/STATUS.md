@@ -11,8 +11,8 @@ Read this, `docs/lessons.md` and the top of `docs/budget.md` at the start of eve
 
 ## M1 tasks
 
-- [x] M1-01 Accounts and sessions (2026-12-10, outside review; `docs/tasks/M1-01.md`). Email and password only; Apple, Google, email link and passkeys come later on the same `sessions` table (LOG #51).
-- [x] M1-01b Row-level security (2026-12-10, outside review; `docs/tasks/M1-01b.md`, LOG #55).
+- [x] M1-01 Accounts and sessions (2026-12-10, outside review; `docs/tasks/M1-01.md`). Email and password only; Apple, Google, email link and passkeys come later on the same `sessions` table (LOG #52).
+- [x] M1-01b Row-level security (2026-12-10, outside review; `docs/tasks/M1-01b.md`, LOG #56).
 - [x] M1-02 Sign-in and sign-up screens (2026-12-10, outside review; `docs/tasks/M1-02.md`). **Design review not yet run:** run the `apple-design-reviewer` once on `/sign-in` and `/sign-up` at phone and desktop width, fix what it finds, then start M1-03.
 - [ ] M1-03 The ten questions: `profiles` and `answers` tables, `PUT /api/v1/profile/answers/{n}`, the question flow on screen with the progress bar from 15% (spec 3.2, 3.3).
 - [ ] M1-04 Role taxonomy and Canadian city list (data files, searchable pickers wired to them).

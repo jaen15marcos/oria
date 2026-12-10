@@ -8,13 +8,13 @@ Only what needs a human: accounts, passwords, payments, legal text, design taste
 - #46, `Strict-Transport-Security` for one year on this host.
 - #47, the content security policy allows inline `<style>` elements (needed by the sheet's scroll lock).
 - #49, the origin check lets through a request with neither `Origin` nor `Sec-Fetch-Site` (old browsers, non-browser clients).
-- #52, sign-up answers 409 when an address already has an account (reveals that it is registered, until email sending exists).
-- #53, five failed sign-ins lock an address for 15 minutes (someone who knows the address can keep it locked).
+- #53, sign-up answers 409 when an address already has an account (reveals that it is registered, until email sending exists).
+- #54, five failed sign-ins lock an address for 15 minutes (someone who knows the address can keep it locked).
 - #37, the database connection trusts the operating system's certificate authorities.
 
 ## Things only you can do
 
-1. Hosting for the two instances behind a balancer (spec 6.4), the product name and domain (spec 15.7). The server's database user must not be a superuser or have `BYPASSRLS`, or row-level security does nothing (#55).
+1. Hosting for the two instances behind a balancer (spec 6.4), the product name and domain (spec 15.7). The server's database user must not be a superuser or have `BYPASSRLS`, or row-level security does nothing (#56).
 2. To let agents read CI results: give the GitHub token "Actions: read" on this repository.
 3. Everything else in spec section 15 (prices, waiver text, quotes, avatar art, test-set labels). M1 builds around each with a config value.
 4. Run one build loop at a time (`pgrep -fl "claude -p"` before starting `build.sh`).
