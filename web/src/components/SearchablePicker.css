@@ -4,7 +4,8 @@
 }
 
 .picker-label {
-  font: var(--font-footnote);
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
   color: var(--color-secondary-text);
 }
 
@@ -20,7 +21,7 @@
 
 .picker-field:focus-within {
   outline: var(--focus-ring) solid var(--color-tint);
-  outline-offset: var(--hairline);
+  outline-offset: var(--focus-offset);
 }
 
 .picker-input {
@@ -29,10 +30,15 @@
   min-height: var(--target);
   padding: 0;
   border: 0;
-  outline: none;
   background: none;
   font: var(--font-body);
+  letter-spacing: var(--tracking-body);
   color: var(--color-label);
+}
+
+/* The field draws the ring (above); the input inside never draws a second one. */
+.picker-input:focus-visible {
+  outline: none;
 }
 
 .picker-input::placeholder {
@@ -40,7 +46,7 @@
 }
 
 .picker-list {
-  max-height: calc(5.5 * var(--target));
+  max-height: calc(var(--picker-rows) * var(--target));
   overflow-y: auto;
   border-radius: var(--radius-card);
   background: var(--color-secondary-grouped-background);
@@ -74,7 +80,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
+  padding: var(--space-8) var(--space-16);
   border-radius: var(--radius-card);
   background: var(--color-secondary-grouped-background);
   color: var(--color-secondary-text);

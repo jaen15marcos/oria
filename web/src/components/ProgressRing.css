@@ -10,7 +10,7 @@
   position: absolute;
   inset: 0;
   /* Fill clockwise from the top. */
-  transform: rotate(-90deg);
+  transform: rotate(var(--ring-start));
 }
 
 .ring circle {
@@ -29,5 +29,6 @@
 
 .ring-text {
   font: var(--font-title-2);
+  letter-spacing: var(--tracking-title-2);
   font-variant-numeric: tabular-nums;
 }

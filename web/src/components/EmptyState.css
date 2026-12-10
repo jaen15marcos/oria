@@ -13,10 +13,12 @@
 
 .empty-title {
   font: var(--font-headline);
+  letter-spacing: var(--tracking-headline);
 }
 
 .empty-help {
   margin-bottom: var(--space-16);
   font: var(--font-body);
+  letter-spacing: var(--tracking-body);
   color: var(--color-secondary-text);
 }

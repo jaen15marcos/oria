@@ -10,15 +10,24 @@ export type EmptyStateProps = {
   help: string;
   /** Exactly one action. */
   action: { label: string; onClick: () => void };
+  /** The heading level of the title, one below the section it stands in. */
+  level?: 2 | 3;
 };
 
-export function EmptyState({ icon, title, help, action }: EmptyStateProps) {
+export function EmptyState({
+  icon,
+  title,
+  help,
+  action,
+  level = 2,
+}: EmptyStateProps) {
+  const Heading = `h${level}` as const;
   return (
     <div className="empty">
       <span className="empty-icon" aria-hidden="true">
         {icon}
       </span>
-      <h2 className="empty-title">{title}</h2>
+      <Heading className="empty-title">{title}</Heading>
       <p className="empty-help">{help}</p>
       <Button variant="secondary" onClick={action.onClick}>
         {action.label}

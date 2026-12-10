@@ -1,3 +1,4 @@
+/* A pill, 44 tall with its border (docs/OWNER_DESIGN_NOTES.md, section 4). */
 .button {
   display: inline-flex;
   align-items: center;
@@ -5,12 +6,13 @@
   gap: var(--space-8);
   min-width: var(--target);
   min-height: var(--target);
-  padding: var(--space-8) var(--space-16);
-  border: 0;
-  border-radius: var(--radius-control);
+  padding: var(--button-pad-y) var(--button-pad-x);
+  border: var(--pixel) solid transparent;
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--color-tint-text);
-  font: var(--font-body);
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -18,22 +20,39 @@
 .button-primary {
   background: var(--color-tint-fill);
   color: var(--color-on-tint);
-  font: var(--font-headline);
 }
 
 .button-secondary {
-  background: var(--color-tint-wash);
+  border-color: currentColor;
+}
+
+.button-plain {
+  padding-inline: var(--space-8);
+  margin-inline: calc(-1 * var(--space-8));
 }
 
 .button-destructive {
   color: var(--color-destructive-text);
 }
 
-.button-secondary.button-destructive {
-  background: var(--color-fill);
+@media (hover: hover) {
+  .button-primary:hover:not(:disabled) {
+    background: var(--color-tint-fill-hover);
+  }
+
+  .button-secondary:not(.button-destructive):hover:not(:disabled) {
+    border-color: var(--color-tint-fill-hover);
+    background: var(--color-tint-fill-hover);
+    color: var(--color-on-tint);
+  }
 }
 
-.button:active {
+.button-primary:active:not(:disabled) {
+  background: var(--color-tint-fill-pressed);
+}
+
+.button-secondary:active,
+.button-plain:active {
   opacity: var(--dim-pressed);
 }
 

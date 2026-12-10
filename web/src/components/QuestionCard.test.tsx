@@ -2,6 +2,23 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { QuestionCard, questionProgress } from "./QuestionCard";
+import css from "./QuestionCard.css?raw";
+
+it("sets the question in its own style, centred, over roomy options", () => {
+  expect(css).toContain(
+    ".question-heading {\n  display: grid;\n  gap: var(--space-8);\n  text-align: center;\n}",
+  );
+  expect(css).toContain(
+    ".question-text {\n  font: var(--font-question);\n  letter-spacing: var(--tracking-question);\n}",
+  );
+  expect(css).toContain(
+    ".question-options {\n  display: grid;\n  gap: var(--space-12);\n}",
+  );
+  expect(css).toMatch(
+    /\.question-option \{[^}]*min-height: calc\(var\(--target\) \+ var\(--space-12\)\);/,
+  );
+  expect(css).toContain(".question > .button {\n  justify-self: center;\n}");
+});
 
 const options = [
   { value: "now", label: "Applying now" },
@@ -13,9 +30,13 @@ const onContinue = vi.fn();
 function Card({
   step = 1,
   complete = false,
+  pageTitle = false,
+  level,
 }: {
   step?: number;
   complete?: boolean;
+  pageTitle?: boolean;
+  level?: 2 | 3;
 }) {
   const [value, setValue] = useState<string | null>(null);
   return (
@@ -27,6 +48,8 @@ function Card({
       onChange={setValue}
       onContinue={onContinue}
       complete={complete}
+      pageTitle={pageTitle}
+      level={level}
     />
   );
 }
@@ -35,8 +58,8 @@ const bar = () =>
   Number(screen.getByRole("progressbar").getAttribute("aria-valuenow"));
 
 it("says Step N of 10 in the heading and in the page title", () => {
-  render(<Card step={3} />);
-  const heading = screen.getByRole("heading");
+  render(<Card step={3} pageTitle />);
+  const heading = screen.getByRole("heading", { level: 2 });
   expect(heading.textContent).toBe("Step 3 of 10Where are you in your search?");
   expect(document.title).toBe("Step 3 of 10");
 });
@@ -106,4 +129,21 @@ it("starts the bar at 15%, never empty, and reaches 100% only at completion", ()
   unmount();
   render(<Card step={10} complete />);
   expect(bar()).toBe(100);
+});
+
+it("leaves the page title alone unless the screen asks for it, and takes a heading level", () => {
+  document.title = "Component gallery";
+  render(<Card step={4} level={3} />);
+  expect(document.title).toBe("Component gallery");
+  expect(document.querySelector("title")?.textContent).not.toBe("Step 4 of 10");
+  expect(screen.getByRole("heading", { level: 3 }).textContent).toContain(
+    "Step 4 of 10",
+  );
+});
+
+it("draws the progress bar as a rounded track inside the card, not a stripe on its edge", () => {
+  expect(css).toContain(
+    ".question-bar {\n  height: var(--progress-bar);\n  border-radius: var(--radius-pill);\n  background: var(--color-fill);\n  overflow: hidden;\n}",
+  );
+  expect(css).not.toContain("position: absolute");
 });

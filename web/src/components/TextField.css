@@ -4,7 +4,8 @@
 }
 
 .field-label {
-  font: var(--font-footnote);
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
   color: var(--color-secondary-text);
 }
 
@@ -16,6 +17,7 @@
   border-radius: var(--radius-control);
   background: var(--color-secondary-grouped-background);
   font: var(--font-body);
+  letter-spacing: var(--tracking-body);
 }
 
 .field-input::placeholder {
@@ -30,6 +32,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  font: var(--font-footnote);
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
   color: var(--color-destructive-text);
 }

@@ -1,5 +1,5 @@
 import { Briefcase, Inbox, LayoutGrid, Sparkles, User } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "./components/AppShell";
 import { Button } from "./components/Button";
 import { EmptyState } from "./components/EmptyState";
@@ -37,6 +37,19 @@ const searchStages = [
   { value: "later", label: "Planning ahead" },
 ] as const;
 
+type Theme = "auto" | "light" | "dark";
+
+/** Forces the light or dark tokens through data-theme on the root, or follows the system. */
+function useTheme(): [Theme, (theme: Theme) => void] {
+  const [theme, setTheme] = useState<Theme>("auto");
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "auto") delete root.dataset.theme;
+    else root.dataset.theme = theme;
+  }, [theme]);
+  return [theme, setTheme];
+}
+
 function Example({
   name,
   id,
@@ -57,6 +70,7 @@ function Example({
 /** Every first component of spec 10.3, in its states. The design reviewer judges this page. */
 export function Gallery() {
   const toast = useToast();
+  const [theme, setTheme] = useTheme();
   const [period, setPeriod] = useState<"weekly" | "monthly">("weekly");
   const [portal, setPortal] = useState<"candidate" | "employer">("candidate");
   const [email, setEmail] = useState("");
@@ -74,6 +88,19 @@ export function Gallery() {
     <AppShell label="Gallery" items={navigation}>
       <NavigationBar title="Components" />
       <div className="gallery">
+        <Example name="Appearance">
+          <SegmentedControl
+            label="Appearance"
+            value={theme}
+            onChange={setTheme}
+            options={[
+              { value: "auto", label: "Automatic" },
+              { value: "light", label: "Light" },
+              { value: "dark", label: "Dark" },
+            ]}
+          />
+        </Example>
+
         <Example name="Navigation bar">
           <p className="gallery-note">
             The large title above collapses into the bar when you scroll.
@@ -88,9 +115,9 @@ export function Gallery() {
         </Example>
 
         <Example name="Buttons" id="controls">
-          <div className="gallery-stack">
+          <div className="gallery-actions">
             <Button
-              variant="primary"
+              variant="secondary"
               succeeded={saved}
               onClick={() => {
                 setSaved(true);
@@ -177,6 +204,7 @@ export function Gallery() {
 
         <Example name="Question card">
           <QuestionCard
+            level={3}
             step={step}
             question="Where are you in your search?"
             options={[...searchStages]}
@@ -187,7 +215,7 @@ export function Gallery() {
         </Example>
 
         <Example name="Grouped list" id="lists">
-          <GroupedList header="Applications">
+          <GroupedList header="Applications" level={3}>
             <GroupedListRow
               title="Data scientist"
               detail="Sent"
@@ -212,6 +240,7 @@ export function Gallery() {
 
         <Example name="Empty state">
           <EmptyState
+            level={3}
             icon={<Inbox />}
             title="No applications yet"
             help="Approve a match and it will appear here."
@@ -238,7 +267,7 @@ export function Gallery() {
         </Example>
 
         <Example name="Toast">
-          <div className="gallery-stack">
+          <div className="gallery-actions">
             <Button
               variant="secondary"
               onClick={() => toast({ message: "Application approved" })}
@@ -263,7 +292,7 @@ export function Gallery() {
         </Example>
 
         <Example name="Sheet and full-screen cover">
-          <div className="gallery-stack">
+          <div className="gallery-actions">
             <Button variant="secondary" onClick={() => setOverlay("sheet")}>
               Open a sheet
             </Button>

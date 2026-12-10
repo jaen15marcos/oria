@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { SearchablePicker } from "./SearchablePicker";
+import css from "./SearchablePicker.css?raw";
 
 const roles = [
   "Data scientist",
@@ -139,4 +140,22 @@ it("no match shows one row with the reason and exactly one action", () => {
   press("ArrowDown");
   press("Enter");
   expect(chosen()).toBe("nothing");
+});
+
+it("keeps the list out of the tab order and closes it when focus leaves the picker", () => {
+  render(<Picker />);
+  fireEvent.focus(input());
+  const list = screen.getByRole("listbox");
+  expect(list.getAttribute("tabindex")).toBe("-1");
+  // Focus can still land on the list (a press on its scrollbar); leaving it closes it.
+  fireEvent.blur(list, { relatedTarget: document.body });
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(input().getAttribute("aria-expanded")).toBe("false");
+});
+
+it("draws one focus ring, on the field: the input inside never draws its own", () => {
+  expect(css).toContain(".picker-input:focus-visible {\n  outline: none;\n}");
+  expect(css).toContain(
+    ".picker-field:focus-within {\n  outline: var(--focus-ring) solid var(--color-tint);",
+  );
 });

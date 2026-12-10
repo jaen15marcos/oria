@@ -4,9 +4,9 @@ The first components of spec 10.3. Each is built once in `web/src/components/`, 
 
 | Component | Recipe |
 |---|---|
-| Large-title navigation bar | Large title (34/41) in the content, collapsing on scroll into a headline (17/22 semibold) centred in a translucent bar with a hairline separator. One trailing action at most. Reduced motion: switch without animating |
+| Large-title navigation bar | Large title (34/41) in the content, collapsing on scroll into a headline (17/25 semibold) centred in a translucent bar with a hairline separator. One trailing action at most. Reduced motion: switch without animating |
 | Tab bar and sidebar | Below 834 wide: a translucent tab bar fixed to the bottom, 3 to 5 items, icon over caption, the current item in `tint`, safe-area padding. At 834 and above: a sidebar with the same items as a list. Same routes, same order. `aria-current="page"` on the current item |
-| Grouped inset list | Rows on `secondary-grouped-background` inside a card (radius 16 to 20) on `grouped-background`; hairline separators inset to the text; a chevron on rows that navigate; the whole row is the target. Section header in footnote, `secondary-label` |
+| Grouped inset list | Rows on `secondary-grouped-background` inside a card (radius 16 to 20) on `grouped-background`; hairline separators inset to the text; a chevron on rows that navigate; the whole row is the target. Section header in caption, `secondary-label` |
 | Sheet and full-screen cover | Sheet slides up over a dimmed page, radius on the top corners, a grabber, closes on Escape, on the close button and on the dimmed area; focus is trapped inside and returns to the opener. Full-screen cover for a flow with its own steps. Built on Radix Dialog. Not for routine choices |
 | Segmented control | 2 to 4 options of equal width in a control-radius track; the selected thumb morphs between positions with a spring. A radio group to assistive technology; arrow keys move the selection. Used for weekly or monthly and candidate or employer |
 | Buttons | Primary: filled `tint`, one per screen. Secondary: tinted background, `tint` text. Plain: `tint` text only. Destructive actions use `destructive` and are never the primary. Fixed roles: do not restyle one into another. Disabled lowers contrast and sets `disabled`. A brief pulse on success |

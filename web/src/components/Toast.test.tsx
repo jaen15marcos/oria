@@ -1,6 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ToastProvider, useToast } from "./Toast";
+import css from "./Toast.css?raw";
+
+it("stands on the overlay surface, which no bar or card shares in dark", () => {
+  expect(css).toContain("  background: var(--color-overlay);\n");
+  expect(css).not.toContain("secondary-grouped-background");
+});
 
 const undo = vi.fn();
 

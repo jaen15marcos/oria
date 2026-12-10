@@ -242,5 +242,19 @@ for want in 'running total US\$41\.37 ' 'US\$70 ' 'US\$90 ' 'US\$95 '; do
   fi
 done
 
+# A hook is run by its first line: anything before the #! leaves the choice of shell to the caller.
+for hook in "$src"/*.sh; do
+  if [ "$(head -c 2 "$hook")" != "#!" ]; then
+    echo "FAIL $hook does not begin with its #! line"
+    fail=1
+  fi
+done
+blank="$tmp/blank.sh"
+printf '\n#!/usr/bin/env bash\n' > "$blank"
+if [ "$(head -c 2 "$blank")" = "#!" ]; then
+  echo "FAIL the first-line test accepts a file that begins with an empty line"
+  fail=1
+fi
+
 [ "$fail" -eq 0 ] && echo "ok hooks: edit guard, shell guard, format, stop check, session start"
 exit "$fail"

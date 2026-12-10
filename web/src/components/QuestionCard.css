@@ -1,46 +1,45 @@
 .question {
-  position: relative;
   display: grid;
   gap: var(--space-24);
-  padding: calc(var(--space-24) + var(--progress-bar)) var(--space-16)
-    var(--space-16);
+  padding: var(--space-16);
   border-radius: var(--radius-card);
   background: var(--color-secondary-grouped-background);
-  overflow: hidden;
 }
 
-/* Thin, fixed to the top of the card. */
+/* Thin, at the top of the card: a rounded track inside its padding. */
 .question-bar {
-  position: absolute;
-  inset: 0 0 auto;
   height: var(--progress-bar);
+  border-radius: var(--radius-pill);
   background: var(--color-fill);
+  overflow: hidden;
 }
 
 .question-bar-value {
   height: 100%;
-  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  border-radius: var(--radius-pill);
   background: var(--color-tint);
 }
 
 .question-heading {
   display: grid;
   gap: var(--space-8);
+  text-align: center;
 }
 
 .question-step {
-  font: var(--font-footnote);
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
   color: var(--color-secondary-text);
 }
 
 .question-text {
-  font: var(--font-title-2);
-  font-weight: var(--weight-emphasis);
+  font: var(--font-question);
+  letter-spacing: var(--tracking-question);
 }
 
 .question-options {
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-12);
 }
 
 .question-option {
@@ -61,7 +60,7 @@
 
 .question-option:has(:focus-visible) {
   outline: var(--focus-ring) solid var(--color-tint);
-  outline-offset: var(--hairline);
+  outline-offset: var(--focus-offset);
 }
 
 .question-option input {
@@ -70,4 +69,9 @@
   margin: 0;
   accent-color: var(--color-tint);
   outline: none;
+}
+
+/* The one primary action: a pill as wide as its words, on the card's axis. */
+.question > .button {
+  justify-self: center;
 }

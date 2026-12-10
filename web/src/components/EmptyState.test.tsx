@@ -26,3 +26,17 @@ it("says what will appear, gives one line of help and exactly one action", () =>
   fireEvent.click(buttons[0] as HTMLElement);
   expect(onClick).toHaveBeenCalledTimes(1);
 });
+
+it("takes the heading level of the place it stands in", () => {
+  const props = {
+    icon: <svg />,
+    title: "No matches yet",
+    help: "They arrive daily.",
+    action: { label: "See roles", onClick: () => {} },
+  };
+  const { unmount } = render(<EmptyState {...props} />);
+  expect(screen.getByRole("heading", { level: 2 })).toBeTruthy();
+  unmount();
+  render(<EmptyState {...props} level={3} />);
+  expect(screen.getByRole("heading", { level: 3 })).toBeTruthy();
+});
