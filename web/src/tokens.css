@@ -129,6 +129,8 @@
   --ring-start: -90deg;
   --sidebar: 240px;
   --content: 640px;
+  /* A single-column form such as sign-in: narrow enough to read as one card on a desktop. */
+  --form: 400px;
   --bar: 44px;
   --tab-bar: 56px;
   --viewport-height: 100vh;

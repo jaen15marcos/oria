@@ -65,6 +65,8 @@ Append-only. Never read it whole: search it (`grep -n "^| 37 |" docs/decisions/L
 
 | 55 | 2026-12-10 | M1-01b: row-level security by a transaction setting, with a system scope | Policies compare `user_id` with `app.user_id`, set per transaction by `db::as_user`. Sign-in and sign-up must find a user before anyone is signed in, and the flag loader reads every user's answers, so `app.scope = 'system'` (`db::as_system`) sees all rows. RLS is the second line against a query that forgets its `WHERE`; the system scope is only for the uses listed in the db skill. The server's database user must not be a superuser or have `BYPASSRLS`, or RLS does nothing: local Docker uses `postgres` (a superuser), so locally only the tests (run as `oria_app_test`) exercise it | `SECURITY DEFINER` functions for the auth lookups; a second database role for auth | migration 0003, `crates/http/src/db.rs` |
 
+| 56 | 2026-12-10 | M1-02: no router library | Four paths so far; `web/src/router.tsx` (`usePath` over the history API, `navigate`, `Link`) is 50 lines and adds no dependency to pin. Server errors show on the field they are about (`invalid_email`, `email_taken`, `weak_password`) or as one alert above the button. The home screen is a placeholder until M1-03 | `react-router` | `web/src/App.tsx`, `web/src/router.tsx` |
+
 ## OWNER CONFIRM items built so far
 
 None yet.
