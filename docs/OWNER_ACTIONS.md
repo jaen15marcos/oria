@@ -15,10 +15,11 @@ Only what needs a human: accounts, passwords, payments, legal text, design taste
 ## Running the build
 
 3. Run one build loop at a time. On 2026-12-09 a session of the loop that was stopped lived on beside the new one (#45). Before starting `build.sh` again, check with `pgrep -fl "claude -p"`.
-4. `.claude/settings.json` (installed) has no Stop hook; `agent-setup/settings.json` (canonical) has one. Say which is meant (#38).
+4. The agent cannot read CI. The git credential on this machine may push, but GitHub refuses it the Actions, check-run and status endpoints ("Resource not accessible by personal access token"). Give the token "Actions: read" and "Commit statuses: read" on the repository, or paste the failing lines of a red run into `docs/OWNER_ANSWERS.md` (the place for them still says "PASTE THE LINES HERE").
+5. `.claude/settings.json` (installed) has no Stop hook; `agent-setup/settings.json` (canonical) has one. Say which is meant (#38).
 
 ## Accounts and decisions
 
-5. The database connection trusts the operating system's certificates (#37). Confirm, or name the certificate authority of the host you choose.
-6. Hosting for the two instances behind a balancer (spec 6.4, #28), the product name and domain (spec 15.7).
-7. Everything in spec section 15 is still open; M1 builds around each with a config value.
+6. The database connection trusts the operating system's certificates (#37). Confirm, or name the certificate authority of the host you choose.
+7. Hosting for the two instances behind a balancer (spec 6.4, #28), the product name and domain (spec 15.7).
+8. Everything in spec section 15 is still open; M1 builds around each with a config value.
