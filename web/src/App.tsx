@@ -1,8 +1,17 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { account, type User } from "./api";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import {
+  ApiError,
+  UNREACHABLE,
+  account,
+  profile as profileApi,
+  type ProfileState,
+  type User,
+} from "./api";
+import { Button } from "./components/Button";
 import { navigate, usePath } from "./router";
 import { Auth } from "./screens/Auth";
 import { Home } from "./screens/Home";
+import { Onboarding } from "./screens/Onboarding";
 
 // The component gallery is for building and design review, not for users: loaded only on /gallery.
 const Gallery = lazy(() =>
@@ -15,6 +24,7 @@ type Session = { state: "checking" } | { state: "known"; user?: User };
 export function App() {
   const path = usePath();
   const [session, setSession] = useState<Session>({ state: "checking" });
+  const signedOut = useCallback(() => setSession({ state: "known" }), []);
 
   useEffect(() => {
     let current = true;
@@ -55,9 +65,7 @@ export function App() {
     return <main aria-busy="true" />;
   }
   if (user) {
-    return (
-      <Home user={user} onSignedOut={() => setSession({ state: "known" })} />
-    );
+    return <SignedIn key={user.id} user={user} onSignedOut={signedOut} />;
   }
   return (
     <Auth
@@ -66,4 +74,59 @@ export function App() {
       onSignedIn={(signedIn) => setSession({ state: "known", user: signedIn })}
     />
   );
+}
+
+/** A signed-in user: the questions until the profile is complete, then the home screen. */
+function SignedIn({
+  user,
+  onSignedOut,
+}: {
+  user: User;
+  onSignedOut: () => void;
+}) {
+  const [state, setState] = useState<ProfileState>();
+  const [problem, setProblem] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let current = true;
+    profileApi
+      .get()
+      .then((loaded) => current && setState(loaded))
+      .catch((error: unknown) => {
+        if (!current) return;
+        if (error instanceof ApiError && error.status === 401) onSignedOut();
+        else
+          setProblem(error instanceof ApiError ? error.message : UNREACHABLE);
+      });
+    return () => {
+      current = false;
+    };
+  }, [attempt, onSignedOut]);
+
+  if (problem) {
+    return (
+      <main className="auth">
+        <div className="auth-form">
+          <p className="auth-problem" role="alert">
+            {problem}
+          </p>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setProblem(undefined);
+              setAttempt(attempt + 1);
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      </main>
+    );
+  }
+  if (!state) return <main aria-busy="true" />;
+  if (!state.profile.complete) {
+    return <Onboarding initial={state} onDone={setState} />;
+  }
+  return <Home user={user} onSignedOut={onSignedOut} />;
 }

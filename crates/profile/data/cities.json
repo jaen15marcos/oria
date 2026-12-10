@@ -1,0 +1,370 @@
+{
+ "_note": "Canadian cities for question 5 (spec 3.2, M1-04): the largest by population plus every provincial and territorial capital. `id` is stable; never reuse one for another place.",
+ "cities": [
+  {
+   "id": "toronto-on",
+   "name": "Toronto",
+   "province": "ON"
+  },
+  {
+   "id": "montreal-qc",
+   "name": "Montréal",
+   "province": "QC"
+  },
+  {
+   "id": "calgary-ab",
+   "name": "Calgary",
+   "province": "AB"
+  },
+  {
+   "id": "ottawa-on",
+   "name": "Ottawa",
+   "province": "ON"
+  },
+  {
+   "id": "edmonton-ab",
+   "name": "Edmonton",
+   "province": "AB"
+  },
+  {
+   "id": "winnipeg-mb",
+   "name": "Winnipeg",
+   "province": "MB"
+  },
+  {
+   "id": "mississauga-on",
+   "name": "Mississauga",
+   "province": "ON"
+  },
+  {
+   "id": "vancouver-bc",
+   "name": "Vancouver",
+   "province": "BC"
+  },
+  {
+   "id": "brampton-on",
+   "name": "Brampton",
+   "province": "ON"
+  },
+  {
+   "id": "hamilton-on",
+   "name": "Hamilton",
+   "province": "ON"
+  },
+  {
+   "id": "surrey-bc",
+   "name": "Surrey",
+   "province": "BC"
+  },
+  {
+   "id": "quebec-city-qc",
+   "name": "Québec City",
+   "province": "QC"
+  },
+  {
+   "id": "halifax-ns",
+   "name": "Halifax",
+   "province": "NS"
+  },
+  {
+   "id": "laval-qc",
+   "name": "Laval",
+   "province": "QC"
+  },
+  {
+   "id": "london-on",
+   "name": "London",
+   "province": "ON"
+  },
+  {
+   "id": "markham-on",
+   "name": "Markham",
+   "province": "ON"
+  },
+  {
+   "id": "vaughan-on",
+   "name": "Vaughan",
+   "province": "ON"
+  },
+  {
+   "id": "gatineau-qc",
+   "name": "Gatineau",
+   "province": "QC"
+  },
+  {
+   "id": "saskatoon-sk",
+   "name": "Saskatoon",
+   "province": "SK"
+  },
+  {
+   "id": "kitchener-on",
+   "name": "Kitchener",
+   "province": "ON"
+  },
+  {
+   "id": "longueuil-qc",
+   "name": "Longueuil",
+   "province": "QC"
+  },
+  {
+   "id": "burnaby-bc",
+   "name": "Burnaby",
+   "province": "BC"
+  },
+  {
+   "id": "windsor-on",
+   "name": "Windsor",
+   "province": "ON"
+  },
+  {
+   "id": "regina-sk",
+   "name": "Regina",
+   "province": "SK"
+  },
+  {
+   "id": "oakville-on",
+   "name": "Oakville",
+   "province": "ON"
+  },
+  {
+   "id": "richmond-bc",
+   "name": "Richmond",
+   "province": "BC"
+  },
+  {
+   "id": "richmond-hill-on",
+   "name": "Richmond Hill",
+   "province": "ON"
+  },
+  {
+   "id": "burlington-on",
+   "name": "Burlington",
+   "province": "ON"
+  },
+  {
+   "id": "oshawa-on",
+   "name": "Oshawa",
+   "province": "ON"
+  },
+  {
+   "id": "sherbrooke-qc",
+   "name": "Sherbrooke",
+   "province": "QC"
+  },
+  {
+   "id": "greater-sudbury-on",
+   "name": "Greater Sudbury",
+   "province": "ON"
+  },
+  {
+   "id": "abbotsford-bc",
+   "name": "Abbotsford",
+   "province": "BC"
+  },
+  {
+   "id": "levis-qc",
+   "name": "Lévis",
+   "province": "QC"
+  },
+  {
+   "id": "coquitlam-bc",
+   "name": "Coquitlam",
+   "province": "BC"
+  },
+  {
+   "id": "barrie-on",
+   "name": "Barrie",
+   "province": "ON"
+  },
+  {
+   "id": "saguenay-qc",
+   "name": "Saguenay",
+   "province": "QC"
+  },
+  {
+   "id": "kelowna-bc",
+   "name": "Kelowna",
+   "province": "BC"
+  },
+  {
+   "id": "guelph-on",
+   "name": "Guelph",
+   "province": "ON"
+  },
+  {
+   "id": "trois-rivieres-qc",
+   "name": "Trois-Rivières",
+   "province": "QC"
+  },
+  {
+   "id": "whitby-on",
+   "name": "Whitby",
+   "province": "ON"
+  },
+  {
+   "id": "cambridge-on",
+   "name": "Cambridge",
+   "province": "ON"
+  },
+  {
+   "id": "st-catharines-on",
+   "name": "St. Catharines",
+   "province": "ON"
+  },
+  {
+   "id": "milton-on",
+   "name": "Milton",
+   "province": "ON"
+  },
+  {
+   "id": "langley-bc",
+   "name": "Langley",
+   "province": "BC"
+  },
+  {
+   "id": "kingston-on",
+   "name": "Kingston",
+   "province": "ON"
+  },
+  {
+   "id": "ajax-on",
+   "name": "Ajax",
+   "province": "ON"
+  },
+  {
+   "id": "waterloo-on",
+   "name": "Waterloo",
+   "province": "ON"
+  },
+  {
+   "id": "terrebonne-qc",
+   "name": "Terrebonne",
+   "province": "QC"
+  },
+  {
+   "id": "st-john-s-nl",
+   "name": "St. John's",
+   "province": "NL"
+  },
+  {
+   "id": "thunder-bay-on",
+   "name": "Thunder Bay",
+   "province": "ON"
+  },
+  {
+   "id": "delta-bc",
+   "name": "Delta",
+   "province": "BC"
+  },
+  {
+   "id": "brantford-on",
+   "name": "Brantford",
+   "province": "ON"
+  },
+  {
+   "id": "pickering-on",
+   "name": "Pickering",
+   "province": "ON"
+  },
+  {
+   "id": "red-deer-ab",
+   "name": "Red Deer",
+   "province": "AB"
+  },
+  {
+   "id": "lethbridge-ab",
+   "name": "Lethbridge",
+   "province": "AB"
+  },
+  {
+   "id": "kamloops-bc",
+   "name": "Kamloops",
+   "province": "BC"
+  },
+  {
+   "id": "nanaimo-bc",
+   "name": "Nanaimo",
+   "province": "BC"
+  },
+  {
+   "id": "victoria-bc",
+   "name": "Victoria",
+   "province": "BC"
+  },
+  {
+   "id": "north-vancouver-bc",
+   "name": "North Vancouver",
+   "province": "BC"
+  },
+  {
+   "id": "fredericton-nb",
+   "name": "Fredericton",
+   "province": "NB"
+  },
+  {
+   "id": "moncton-nb",
+   "name": "Moncton",
+   "province": "NB"
+  },
+  {
+   "id": "saint-john-nb",
+   "name": "Saint John",
+   "province": "NB"
+  },
+  {
+   "id": "charlottetown-pe",
+   "name": "Charlottetown",
+   "province": "PE"
+  },
+  {
+   "id": "peterborough-on",
+   "name": "Peterborough",
+   "province": "ON"
+  },
+  {
+   "id": "sault-ste-marie-on",
+   "name": "Sault Ste. Marie",
+   "province": "ON"
+  },
+  {
+   "id": "prince-george-bc",
+   "name": "Prince George",
+   "province": "BC"
+  },
+  {
+   "id": "medicine-hat-ab",
+   "name": "Medicine Hat",
+   "province": "AB"
+  },
+  {
+   "id": "airdrie-ab",
+   "name": "Airdrie",
+   "province": "AB"
+  },
+  {
+   "id": "st-albert-ab",
+   "name": "St. Albert",
+   "province": "AB"
+  },
+  {
+   "id": "sydney-ns",
+   "name": "Sydney",
+   "province": "NS"
+  },
+  {
+   "id": "whitehorse-yt",
+   "name": "Whitehorse",
+   "province": "YT"
+  },
+  {
+   "id": "yellowknife-nt",
+   "name": "Yellowknife",
+   "province": "NT"
+  },
+  {
+   "id": "iqaluit-nu",
+   "name": "Iqaluit",
+   "province": "NU"
+  }
+ ]
+}

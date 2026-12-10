@@ -1,0 +1,32 @@
+{
+  "_note": "Role taxonomy for the beta (spec 3.2 question 3, M1-04). `noc` is the 2021 National Occupational Classification unit group; OWNER CONFIRM the codes before they are shown to anyone. `titles` are lowercase phrases matched as whole words in a posting's title (matching::classify).",
+  "families": [
+    { "id": "tech", "label": "Tech" },
+    { "id": "finance", "label": "Finance and Accounting" }
+  ],
+  "roles": [
+    { "id": "software-engineer", "label": "Software engineer", "family": "tech", "noc": "21231", "titles": ["software engineer", "software developer", "backend engineer", "back-end engineer", "backend developer", "frontend engineer", "front-end engineer", "full stack", "full-stack", "fullstack", "platform engineer", "mobile developer", "ios developer", "android developer", "ios engineer", "android engineer", "application developer", "software development engineer"] },
+    { "id": "web-developer", "label": "Web developer", "family": "tech", "noc": "21234", "titles": ["web developer", "front-end developer", "frontend developer", "web engineer"] },
+    { "id": "data-scientist", "label": "Data scientist", "family": "tech", "noc": "21211", "titles": ["data scientist", "applied scientist", "decision scientist"] },
+    { "id": "machine-learning-engineer", "label": "Machine learning engineer", "family": "tech", "noc": "21211", "titles": ["machine learning engineer", "ml engineer", "ai engineer", "mlops engineer", "deep learning engineer", "machine learning scientist"] },
+    { "id": "data-engineer", "label": "Data engineer", "family": "tech", "noc": "21223", "titles": ["data engineer", "analytics engineer", "etl developer", "big data engineer"] },
+    { "id": "data-analyst", "label": "Data analyst", "family": "tech", "noc": "21223", "titles": ["data analyst", "business intelligence analyst", "bi analyst", "analytics analyst", "reporting analyst"] },
+    { "id": "devops-engineer", "label": "DevOps or site reliability engineer", "family": "tech", "noc": "21231", "titles": ["devops engineer", "devops", "site reliability engineer", "sre", "infrastructure engineer", "cloud engineer"] },
+    { "id": "security-engineer", "label": "Security engineer", "family": "tech", "noc": "21220", "titles": ["security engineer", "security analyst", "cybersecurity", "cyber security", "penetration tester", "application security", "information security"] },
+    { "id": "qa-engineer", "label": "QA or test engineer", "family": "tech", "noc": "22222", "titles": ["qa engineer", "quality assurance", "test engineer", "sdet", "automation tester", "qa analyst"] },
+    { "id": "product-manager", "label": "Product manager", "family": "tech", "noc": "20012", "titles": ["product manager", "product owner", "technical product manager", "group product manager", "product lead"] },
+    { "id": "engineering-manager", "label": "Engineering manager", "family": "tech", "noc": "20012", "titles": ["engineering manager", "director of engineering", "head of engineering", "vp engineering", "vp of engineering", "software development manager"] },
+    { "id": "product-designer", "label": "Product or UX designer", "family": "tech", "noc": "21233", "titles": ["product designer", "ux designer", "ui designer", "ux researcher", "interaction designer", "ui/ux designer"] },
+    { "id": "solutions-architect", "label": "Solutions or cloud architect", "family": "tech", "noc": "21222", "titles": ["solutions architect", "cloud architect", "solution architect", "enterprise architect", "technical architect"] },
+    { "id": "business-systems-analyst", "label": "Business systems analyst", "family": "tech", "noc": "21221", "titles": ["business systems analyst", "systems analyst", "business analyst", "it business analyst"] },
+    { "id": "it-support", "label": "IT support specialist", "family": "tech", "noc": "22221", "titles": ["it support", "help desk", "helpdesk", "desktop support", "technical support specialist", "service desk"] },
+    { "id": "accountant", "label": "Accountant", "family": "finance", "noc": "11100", "titles": ["accountant", "cpa", "auditor", "audit associate", "audit senior", "tax associate", "tax senior", "assurance associate"] },
+    { "id": "financial-analyst", "label": "Financial analyst", "family": "finance", "noc": "11101", "titles": ["financial analyst", "fp&a", "finance analyst", "investment analyst", "equity research", "valuation analyst"] },
+    { "id": "investment-banking", "label": "Investment banking or capital markets", "family": "finance", "noc": "11103", "titles": ["investment banking", "capital markets", "trader", "sales and trading", "m&a analyst", "m&a associate"] },
+    { "id": "financial-advisor", "label": "Financial advisor", "family": "finance", "noc": "11102", "titles": ["financial advisor", "financial planner", "wealth advisor", "investment advisor", "financial advisor associate"] },
+    { "id": "finance-manager", "label": "Controller or finance manager", "family": "finance", "noc": "10010", "titles": ["controller", "finance manager", "director of finance", "head of finance", "vp finance", "vp of finance", "chief financial officer", "cfo", "treasurer"] },
+    { "id": "bookkeeper", "label": "Bookkeeper or accounting technician", "family": "finance", "noc": "12200", "titles": ["bookkeeper", "accounting clerk", "accounts payable", "accounts receivable", "accounting technician", "payroll administrator", "payroll specialist"] },
+    { "id": "actuary", "label": "Actuary", "family": "finance", "noc": "21210", "titles": ["actuary", "actuarial analyst", "actuarial associate"] },
+    { "id": "risk-analyst", "label": "Risk or credit analyst", "family": "finance", "noc": "11109", "titles": ["risk analyst", "credit analyst", "compliance analyst", "credit risk", "market risk", "risk manager", "aml analyst"] }
+  ]
+}

@@ -15,6 +15,29 @@ type Routes = Record<string, Reply | ((body: unknown) => Reply)>;
 
 const ada = { id: "1", email: "ada@example.ca", role: "candidate" };
 
+/** A profile with every question answered. */
+export const completeProfile = {
+  profile: {
+    search_stage: "now",
+    work_status: "citizen_pr",
+    requires_fee_waiver: false,
+    roles: ["data-scientist"],
+    waitlist: null,
+    family: "tech",
+    experience: "mid",
+    location_mode: "remote",
+    city: null,
+    employer_kind: "startup",
+    companies: [],
+    pay_floor: 125000,
+    agent_mode: "copilot",
+    weekly_applications: 15,
+    cv_later: true,
+    complete: true,
+  },
+  next_step: 11,
+};
+
 /** Answers fetch from a table of "METHOD /path" to replies; anything else is a 404. */
 function server(routes: Routes) {
   const calls: { key: string; body: unknown }[] = [];
@@ -24,7 +47,11 @@ function server(routes: Routes) {
       const key = `${init.method} ${path}`;
       const body = init.body ? JSON.parse(init.body as string) : undefined;
       calls.push({ key, body });
-      const route = routes[key];
+      const route =
+        routes[key] ??
+        (key === "GET /api/v1/profile"
+          ? { status: 200, body: completeProfile }
+          : undefined);
       const reply =
         typeof route === "function"
           ? route(body)
@@ -68,7 +95,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await screen.findByText("Signed in as ada@example.ca.");
     expect(window.location.pathname).toBe("/");
-    expect(calls.at(-1)).toEqual({
+    expect(calls.find((call) => call.key.startsWith("POST"))).toEqual({
       key: "POST /api/v1/auth/sign-in",
       body: { email: "ada@example.ca", password: "a long enough password" },
     });
@@ -132,6 +159,16 @@ describe("App", () => {
     type(/password/i, "short");
     fireEvent.click(button);
     expect(await screen.findByText("Use at least 10 characters.")).toBeTruthy();
+    type(/password/i, "a long enough password");
+    fireEvent.click(button);
+    expect(
+      await screen.findByText(
+        "Confirm that you are 18 or older to create an account.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText("I am 18 or older").getAttribute("aria-invalid"),
+    ).toBe("true");
     expect(
       screen.getByLabelText(/password/i).getAttribute("autocomplete"),
     ).toBe("new-password");
@@ -164,6 +201,7 @@ describe("App", () => {
     expect(window.location.pathname).toBe("/sign-up");
     type(/email/i, "ada@example.ca");
     type(/password/i, "a long enough password");
+    fireEvent.click(screen.getByLabelText("I am 18 or older"));
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     const message = await screen.findByText(/already exists/);
     expect(
@@ -187,6 +225,7 @@ describe("App", () => {
     await screen.findByRole("heading", { name: "Create your account" });
     type(/email/i, "ada@example.ca");
     type(/password/i, "a long enough password");
+    fireEvent.click(screen.getByLabelText("I am 18 or older"));
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     await screen.findByRole("heading", { name: "You're in" });
 
@@ -231,6 +270,69 @@ describe("App", () => {
     );
     act(() => window.history.back());
     await screen.findByRole("heading", { name: "You're in" });
+  });
+});
+
+describe("signed in", () => {
+  it("asks the questions until the profile is complete, retrying a failed load", async () => {
+    let reply: Reply = {
+      status: 503,
+      body: { error: { code: "unavailable", message: "Down for a moment." } },
+    };
+    server({
+      "GET /api/v1/me": { status: 200, body: { user: ada } },
+      "GET /api/v1/profile": () => reply,
+      "GET /api/v1/reference/roles": {
+        status: 200,
+        body: { families: [], roles: [] },
+      },
+    });
+    render(<App />);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Down for a moment.",
+    );
+    reply = {
+      status: 200,
+      body: {
+        ...completeProfile,
+        profile: { ...completeProfile.profile, complete: false },
+        next_step: 3,
+      },
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { name: /^Step 3 of 10/ });
+  });
+
+  it("signs out when the session has gone while loading the profile", async () => {
+    server({
+      "GET /api/v1/me": { status: 200, body: { user: ada } },
+      "GET /api/v1/profile": signedOut,
+    });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Sign in" });
+  });
+
+  it("deletes the account only after a second, explicit choice", async () => {
+    let reply: Reply = {
+      status: 500,
+      body: { error: { code: "internal", message: "Not now." } },
+    };
+    const calls = server({
+      "GET /api/v1/me": { status: 200, body: { user: ada } },
+      "DELETE /api/v1/me": () => reply,
+    });
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete account" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Keep my account" }));
+    expect(calls.some((call) => call.key === "DELETE /api/v1/me")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Not now.");
+    reply = { status: 204 };
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    await screen.findByRole("heading", { name: "Sign in" });
   });
 });
 

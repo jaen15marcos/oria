@@ -37,6 +37,17 @@ pub struct Credentials {
     password: String,
 }
 
+/// What a client sends to sign up: the credentials and the age confirmation of spec 3.1.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignUp {
+    email: String,
+    password: String,
+    /// "I am 18 or older" (OWNER CONFIRM the age, spec 3.1).
+    #[serde(default)]
+    adult: bool,
+}
+
 /// The signed-in user, from the session cookie. A handler that takes it answers 401 to anyone
 /// without a live session.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,7 +90,7 @@ impl FromRequestParts<AppState> for CurrentUser {
 /// or password is refused; 409 when the address already has an account.
 pub async fn sign_up(
     State(state): State<AppState>,
-    Json(credentials): Json<Credentials>,
+    Json(credentials): Json<SignUp>,
 ) -> Result<Response, ApiError> {
     let email = valid_email(&credentials.email)?;
     if let Some(problem) = auth::password_problem(&credentials.password) {
@@ -89,11 +100,18 @@ pub async fn sign_up(
             problem,
         ));
     }
+    if !credentials.adult {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "confirm_age",
+            "Confirm that you are 18 or older to create an account.",
+        ));
+    }
     let hash = blocking(move || auth::hash_password(&credentials.password)).await?;
     // The account and its first session are made together, or neither is.
     let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
     let created: Option<(Uuid, String)> = sqlx::query_as(
-        "INSERT INTO users (email, password_hash) VALUES ($1, $2)
+        "INSERT INTO users (email, password_hash, adult_confirmed_at) VALUES ($1, $2, now())
          ON CONFLICT (email) DO NOTHING RETURNING id, role",
     )
     .bind(&email)
@@ -212,6 +230,23 @@ pub async fn sign_out_everywhere(
     Ok(signed_out())
 }
 
+/// `DELETE /api/v1/me`: deletes the account and everything that belongs to it (spec 3.1,
+/// "account deletion from day one"); the rows go by `ON DELETE CASCADE`. Clears the cookie.
+pub async fn delete_account(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Response, ApiError> {
+    let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(user.id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(database)?;
+    transaction.commit().await.map_err(database)?;
+    tracing::info!("an account was deleted");
+    Ok(signed_out())
+}
+
 /// `GET /api/v1/me`: the signed-in user, or 401.
 pub async fn me(user: CurrentUser) -> Json<Value> {
     Json(json!({ "user": user.json() }))
@@ -327,7 +362,7 @@ fn unauthenticated() -> ApiError {
 
 /// A database failure: the error's text can name tables and users, so only its kind is
 /// logged, and the client sees a plain 500.
-fn database(error: sqlx::Error) -> ApiError {
+pub(crate) fn database(error: sqlx::Error) -> ApiError {
     tracing::error!(
         kind = database_error_kind(&error),
         "a database query failed"
@@ -397,12 +432,16 @@ mod tests {
         json!({ "email": email, "password": password })
     }
 
+    fn sign_up_body(email: &str, password: &str) -> Value {
+        json!({ "email": email, "password": password, "adult": true })
+    }
+
     const PASSWORD: &str = "a long enough password";
 
     async fn sign_up_ok(state: &AppState, email: &str) -> String {
         let response = send(
             app(state.clone()),
-            post("/api/v1/auth/sign-up", credentials(email, PASSWORD), None),
+            post("/api/v1/auth/sign-up", sign_up_body(email, PASSWORD), None),
         )
         .await;
         assert_eq!(response.status(), StatusCode::CREATED);
@@ -417,7 +456,7 @@ mod tests {
             app(state.clone()),
             post(
                 "/api/v1/auth/sign-up",
-                credentials(" Ada@Example.CA ", PASSWORD),
+                sign_up_body(" Ada@Example.CA ", PASSWORD),
                 None,
             ),
         )
@@ -468,14 +507,24 @@ mod tests {
         let state = AppState::new(db.pool.clone());
         let cases = [
             (
-                credentials("not an address", PASSWORD),
+                sign_up_body("not an address", PASSWORD),
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "invalid_email",
             ),
             (
-                credentials("ada@example.ca", "short"),
+                sign_up_body("ada@example.ca", "short"),
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "weak_password",
+            ),
+            (
+                credentials("ada@example.ca", PASSWORD),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "confirm_age",
+            ),
+            (
+                json!({ "email": "ada@example.ca", "password": PASSWORD, "adult": false }),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "confirm_age",
             ),
         ];
         for (body, status, code) in cases {
@@ -505,7 +554,7 @@ mod tests {
             app(state.clone()),
             post(
                 "/api/v1/auth/sign-up",
-                credentials("ADA@example.ca", PASSWORD),
+                sign_up_body("ADA@example.ca", PASSWORD),
                 None,
             ),
         )
@@ -763,6 +812,65 @@ mod tests {
             assert!(!logs.contains(secret), "the log holds {secret}: {logs}");
         }
         assert!(logs.contains("/api/v1/auth/sign-up"), "{logs}");
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn deleting_the_account_removes_it_and_everything_it_owns() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let ada = sign_up_ok(&state, "ada@example.ca").await;
+        let grace = sign_up_ok(&state, "grace@example.ca").await;
+        let (confirmed,): (bool,) =
+            sqlx::query_as("SELECT bool_and(adult_confirmed_at IS NOT NULL) FROM users")
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+        assert!(confirmed);
+        sqlx::query("INSERT INTO profiles (user_id, search_stage) SELECT id, 'now' FROM users")
+            .execute(&db.admin)
+            .await
+            .unwrap();
+
+        let delete = |cookie: Option<String>| {
+            let mut request = Request::delete("/api/v1/me");
+            if let Some(cookie) = cookie {
+                request = request.header(header::COOKIE, cookie);
+            }
+            request.body(Body::empty()).unwrap()
+        };
+        assert_eq!(
+            send(app(state.clone()), delete(None)).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let response = send(app(state.clone()), delete(Some(ada.clone()))).await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert!(
+            response.headers()[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .contains("Max-Age=0")
+        );
+        assert_eq!(
+            send(app(state.clone()), get_me(Some(&ada))).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            send(app(state.clone()), get_me(Some(&grace)))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        let left: (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM sessions),
+                    (SELECT count(*) FROM profiles)",
+        )
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(left, (1, 1, 1));
+        // The address can be used again.
+        sign_up_ok(&state, "ada@example.ca").await;
         db.drop_schema().await;
     }
 

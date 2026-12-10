@@ -47,7 +47,7 @@ describe("api", () => {
       error: { code: "email_taken", message: "Taken.", request_id: "x" },
     });
     const error = await account
-      .signUp("a@b.ca", "long enough!")
+      .signUp("a@b.ca", "long enough!", true)
       .catch((e) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({

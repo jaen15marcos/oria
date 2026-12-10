@@ -75,3 +75,9 @@
 .question > .button {
   justify-self: center;
 }
+
+.question-lead {
+  margin-top: calc(-1 * var(--space-12));
+  text-align: center;
+  color: var(--color-secondary-text);
+}

@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { useSpring } from "../motion";
 import { Button } from "./Button";
 import "./QuestionCard.css";
@@ -21,6 +21,14 @@ export type QuestionCardProps<T extends string> = {
   pageTitle?: boolean;
   /** The heading level of the question, one below the section it stands in. */
   level?: 2 | 3;
+  /** One line under the question: what the answer unlocks (spec 3.3, "give, then take"). */
+  lead?: string;
+  /** More controls after the options, such as a picker. */
+  children?: ReactNode;
+  /** Whether Continue is enabled; by default, once an option is chosen. */
+  canContinue?: boolean;
+  /** While the answer is being saved: Continue is disabled. */
+  busy?: boolean;
 };
 
 const START = 15;
@@ -53,6 +61,10 @@ export function QuestionCard<T extends string>({
   complete = false,
   pageTitle = false,
   level = 2,
+  lead,
+  children,
+  canContinue,
+  busy = false,
 }: QuestionCardProps<T>) {
   const id = useId();
   const Heading = `h${level}` as const;
@@ -82,21 +94,33 @@ export function QuestionCard<T extends string>({
         <span className="question-step">{position}</span>
         <span className="question-text">{question}</span>
       </Heading>
-      <div className="question-options" role="radiogroup" aria-labelledby={id}>
-        {options.map((option) => (
-          <label key={option.value} className="question-option">
-            <input
-              type="radio"
-              name={id}
-              value={option.value}
-              checked={option.value === value}
-              onChange={() => onChange(option.value)}
-            />
-            {option.label}
-          </label>
-        ))}
-      </div>
-      <Button variant="primary" disabled={value === null} onClick={onContinue}>
+      {lead !== undefined && <p className="question-lead">{lead}</p>}
+      {options.length > 0 && (
+        <div
+          className="question-options"
+          role="radiogroup"
+          aria-labelledby={id}
+        >
+          {options.map((option) => (
+            <label key={option.value} className="question-option">
+              <input
+                type="radio"
+                name={id}
+                value={option.value}
+                checked={option.value === value}
+                onChange={() => onChange(option.value)}
+              />
+              {option.label}
+            </label>
+          ))}
+        </div>
+      )}
+      {children}
+      <Button
+        variant="primary"
+        disabled={busy || !(canContinue ?? value !== null)}
+        onClick={onContinue}
+      >
         {continueLabel}
       </Button>
     </section>

@@ -10,6 +10,8 @@ pub mod headers;
 pub mod health;
 pub mod logging;
 pub mod origin;
+pub mod profile;
+pub mod reference;
 pub mod request;
 
 use std::any::Any;
@@ -19,7 +21,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get, post};
+use axum::routing::{any, get, post, put};
 use axum::serve::Listener;
 use tokio::signal::unix::{SignalKind, signal};
 use tower_http::catch_panic::CatchPanicLayer;
@@ -72,7 +74,15 @@ fn routes(state: AppState) -> Router {
             "/api/v1/auth/sign-out-everywhere",
             post(accounts::sign_out_everywhere),
         )
-        .route("/api/v1/me", get(accounts::me))
+        .route(
+            "/api/v1/me",
+            get(accounts::me).delete(accounts::delete_account),
+        )
+        .route("/api/v1/profile", get(profile::show))
+        .route("/api/v1/profile/answers/{step}", put(profile::answer))
+        .route("/api/v1/profile/pay-bands", get(profile::pay_bands))
+        .route("/api/v1/reference/roles", get(reference::roles))
+        .route("/api/v1/reference/cities", get(reference::cities))
         .route("/api", any(api_not_found))
         .route("/api/", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
