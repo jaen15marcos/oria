@@ -101,6 +101,8 @@ Append-only. Never read it whole: search it (`grep -n "^| 37 |" docs/decisions/L
 
 | 80 | 2026-12-10 | Objective 20: CVs as Word with structure, OpenDocument, RTF and plain text | All formats end as Markdown-like text before the model sees them: Word titles and headings become `#`, `##`, `###` and numbered or bulleted paragraphs `- `; OpenDocument (.odt) headings by outline level and list items the same; RTF is read by a small parser here (font, colour, style, picture and field-code groups skipped; `\\u`, `\\'hh` Windows-1252 and quote escapes decoded; nesting over 256 refused); plain text as UTF-8 or UTF-16 with a byte-order mark (markup and NUL bytes refused). The kind still comes from the bytes, never the name. Old binary .doc stays refused with a message | Converting through LibreOffice; reading .doc | `crates/profile/src/cv.rs`, migration 0015 |
 
+| 81 | 2026-12-10 | Objective 30: export and delete | `GET /api/v1/me/export` downloads everything held about the person as one JSON file (account, profile, CV text and evidence, matches, emails, model-call records), read under their row-level security; never the password hash or session tokens; uploaded files appear as the text read from them. "Download my data" sits beside "Delete my account" on the home screen. Deletion (from M1) now also removes feature-flag assignments, which have no foreign key, and failed sign-ins recorded against the address; spending records stay with the person removed | A password prompt before deletion (the session is enough today; add with re-authentication in M3) | `crates/http/src/data_rights.rs`, `crates/http/src/accounts.rs` |
+
 ## OWNER CONFIRM items built so far
 
 - #78, the Adzuna reader: off until the owner sets its keys and agrees its terms with Adzuna.

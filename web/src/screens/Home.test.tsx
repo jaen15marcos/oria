@@ -133,3 +133,16 @@ it("turns the reminders off, and back when the server refuses", async () => {
   );
   expect(box.checked).toBe(false);
 });
+
+it("offers everything held about the person as a download", async () => {
+  server({
+    "POST /api/v1/matches/refresh": () => ({
+      status: 200,
+      body: { ran_at: null, matches: [] },
+    }),
+  });
+  render(<Home user={ada} reminders onSignedOut={vi.fn()} />);
+  const link = await screen.findByRole("link", { name: "Download my data" });
+  expect(link.getAttribute("href")).toBe("/api/v1/me/export");
+  expect(link.hasAttribute("download")).toBe(true);
+});

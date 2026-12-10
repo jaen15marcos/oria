@@ -14,6 +14,9 @@ import { MatchList } from "./MatchList";
 import "./Auth.css";
 import "./Matches.css";
 
+/** Everything oria holds about the person, as one JSON file (objective 30). */
+const EXPORT_URL = "/api/v1/me/export";
+
 /** The signed-in home: today's matches with their reasons, then the account. */
 export function Home({
   user,
@@ -113,6 +116,9 @@ export function Home({
             />
             Email me if I am away (after 3 days and after 7)
           </label>
+          <a className="home-export" href={EXPORT_URL} download>
+            Download my data
+          </a>
           <Button
             variant="secondary"
             onClick={() => run(account.signOut, "Could not sign out.")}

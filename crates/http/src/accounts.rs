@@ -249,8 +249,22 @@ pub async fn delete_account(
     user: CurrentUser,
 ) -> Result<Response, ApiError> {
     let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
+    // Flag assignments have no foreign key (flags are kept apart from accounts): by hand.
+    sqlx::query("DELETE FROM feature_flag_users WHERE user_id = $1")
+        .bind(user.id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(database)?;
     sqlx::query("DELETE FROM users WHERE id = $1")
         .bind(user.id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(database)?;
+    transaction.commit().await.map_err(database)?;
+    // Failed sign-ins name the address, not the account (objective 30).
+    let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
+    sqlx::query("DELETE FROM sign_in_failures WHERE email = $1")
+        .bind(&user.email)
         .execute(&mut *transaction)
         .await
         .map_err(database)?;

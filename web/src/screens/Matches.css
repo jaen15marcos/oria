@@ -77,6 +77,13 @@
   min-height: var(--target);
 }
 
+.home-export {
+  min-height: var(--target);
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-tint-text);
+}
+
 .home-check input {
   width: var(--icon);
   height: var(--icon);

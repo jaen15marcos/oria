@@ -37,9 +37,7 @@ export function MatchList({
           <h3 className="match-title">{match.title}</h3>
           <p className="match-where">{where(match)}</p>
           <p className="match-reason">{match.reason}</p>
-          {match.via ? (
-            <p className="match-via">Jobs by {match.via}</p>
-          ) : null}
+          {match.via ? <p className="match-via">Jobs by {match.via}</p> : null}
           <a
             className="match-link"
             href={match.url}

@@ -6,6 +6,7 @@ pub mod cache;
 pub mod companies;
 pub mod config;
 pub mod cv;
+pub mod data_rights;
 pub mod db;
 pub mod error;
 pub mod extract;
@@ -125,6 +126,7 @@ fn routes(state: AppState) -> Router {
         .route("/api/v1/matches", get(matching::show))
         .route("/api/v1/matches/refresh", post(matching::refresh))
         .route("/api/v1/me/email", put(reminders::choice))
+        .route("/api/v1/me/export", get(data_rights::export))
         .route("/api/v1/reference/roles", get(reference::roles))
         .route("/api/v1/reference/cities", get(reference::cities))
         .route("/api", any(api_not_found))

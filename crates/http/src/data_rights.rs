@@ -1,0 +1,160 @@
+//! A person's own data (objective 30, spec 11): everything oria holds about them as one JSON
+//! file. Deleting the account is `accounts::delete_account`.
+
+use axum::extract::State;
+use axum::http::{HeaderValue, header};
+use axum::response::{IntoResponse, Response};
+
+use crate::AppState;
+use crate::accounts::{CurrentUser, database};
+use crate::db;
+use crate::error::ApiError;
+
+/// Every table that holds the person's rows, read under their row-level security. Never the
+/// password hash or session tokens. Uploaded files are given as the text read from them.
+const EXPORT: &str = "SELECT json_build_object(
+    'exported_at', now(),
+    'account', (SELECT json_build_object('email', email, 'role', role, 'created_at', created_at,
+                'age_confirmed_at', age_confirmed_at, 'last_seen_at', last_seen_at) FROM users WHERE id = $1),
+    'profile', (SELECT to_jsonb(p) - 'user_id' FROM profiles p WHERE p.user_id = $1),
+    'documents', coalesce((SELECT json_agg(json_build_object('filename', filename, 'source', source,
+                'size_bytes', size_bytes, 'status', status, 'text', text, 'evidence', evidence,
+                'created_at', created_at) ORDER BY created_at) FROM documents WHERE user_id = $1), '[]'),
+    'evidence', coalesce((SELECT json_agg(to_jsonb(e) - 'user_id') FROM evidence_items e WHERE e.user_id = $1), '[]'),
+    'matches', coalesce((SELECT json_agg(json_build_object('title', j.title, 'employer', j.employer, 'url', j.url,
+                'reason', m.reason, 'created_at', m.created_at) ORDER BY m.created_at)
+                FROM matches m JOIN jobs j ON j.id = m.job_id WHERE m.user_id = $1), '[]'),
+    'emails', coalesce((SELECT json_agg(json_build_object('kind', kind, 'subject', subject, 'body', body,
+                'status', status, 'created_at', created_at) ORDER BY created_at) FROM emails WHERE user_id = $1), '[]'),
+    'model_calls', coalesce((SELECT json_agg(to_jsonb(c) - 'user_id') FROM model_calls c WHERE c.user_id = $1), '[]')
+)::text";
+
+/// `GET /api/v1/me/export`: a download of everything held about the person.
+pub async fn export(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Response, ApiError> {
+    let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
+    let body: String = sqlx::query_scalar(EXPORT)
+        .bind(user.id)
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(database)?;
+    transaction.commit().await.map_err(database)?;
+    let mut response = body.into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_static("attachment; filename=\"oria-data.json\""),
+    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use serde_json::json;
+
+    use crate::AppState;
+    use crate::db::tests::TestDb;
+    use crate::matching::tests::{ready, signed_up};
+    use crate::test_support::{body_json, send};
+
+    fn app(state: &AppState) -> axum::Router {
+        crate::with_middleware(crate::routes(state.clone()))
+    }
+
+    async fn export(state: &AppState, cookie: &str) -> axum::response::Response {
+        let request = Request::get("/api/v1/me/export")
+            .header(header::COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+        send(app(state), request).await
+    }
+
+    async fn delete(state: &AppState, cookie: &str) -> axum::response::Response {
+        let request = Request::delete("/api/v1/me")
+            .header(header::COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+        send(app(state), request).await
+    }
+
+    #[tokio::test]
+    async fn people_download_their_own_data_and_nobody_else_s() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (ada, ada_id) = signed_up(&state, "ada@example.ca").await;
+        let (_, grace_id) = signed_up(&state, "grace@example.ca").await;
+        ready(&db, ada_id, "citizen_pr").await;
+        ready(&db, grace_id, "citizen_pr").await;
+
+        let response = export(&state, &ada).await;
+        assert_eq!(response.status(), 200);
+        assert!(
+            response.headers()[header::CONTENT_DISPOSITION]
+                .to_str()
+                .unwrap()
+                .contains("oria-data.json")
+        );
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let data = body_json(response).await;
+        assert_eq!(data["account"]["email"], "ada@example.ca");
+        assert_eq!(data["profile"]["target_companies"], json!(["Faire"]));
+        assert_eq!(data["documents"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            data["documents"][0]["evidence"]["skills"],
+            json!(["Python", "SQL"])
+        );
+        let text = data.to_string();
+        assert!(
+            !text.contains("grace@example.ca")
+                && !text.contains("argon2")
+                && !text.contains("password")
+        );
+        assert_eq!(export(&state, "__Host-session=nope").await.status(), 401);
+    }
+
+    #[tokio::test]
+    async fn deleting_an_account_leaves_nothing_that_names_the_person() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (ada, ada_id) = signed_up(&state, "ada@example.ca").await;
+        let (_, grace_id) = signed_up(&state, "grace@example.ca").await;
+        ready(&db, ada_id, "citizen_pr").await;
+        ready(&db, grace_id, "citizen_pr").await;
+        sqlx::query(
+            "INSERT INTO sign_in_failures (email) VALUES ('ada@example.ca'), ('grace@example.ca')",
+        )
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        sqlx::query(
+            "WITH f AS (INSERT INTO feature_flags (key) VALUES ('beta') RETURNING id)
+             INSERT INTO feature_flag_users (flag_id, user_id, enabled) SELECT id, $1, true FROM f
+             UNION ALL SELECT id, $2, true FROM f",
+        )
+        .bind(ada_id)
+        .bind(grace_id)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+
+        assert_eq!(delete(&state, &ada).await.status(), 204);
+        let left: (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM sign_in_failures), (SELECT count(*) FROM feature_flag_users),
+                    (SELECT count(*) FROM documents)",
+        )
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(left, (1, 1, 1), "only Grace's rows stay");
+        assert_eq!(export(&state, &ada).await.status(), 401);
+    }
+}
