@@ -257,7 +257,17 @@ pub async fn run_for(state: &AppState, user: Uuid) -> Result<Run, sqlx::Error> {
             .bind(user)
             .fetch_optional(&mut *transaction)
             .await?;
-    if last == Some((version, key.clone())) {
+    // Reasons written from the facts while no model answered are stand-ins: with any of
+    // them among the current matches, and a model now set up, the run is not skipped, so
+    // the model is asked for them.
+    let stand_ins: bool = state.ai.is_configured()
+        && sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM matches WHERE user_id = $1 AND current AND NOT by_model)",
+        )
+        .bind(user)
+        .fetch_one(&mut *transaction)
+        .await?;
+    if last == Some((version, key.clone())) && !stand_ins {
         sqlx::query("UPDATE match_runs SET ran_at = now() WHERE user_id = $1")
             .bind(user)
             .execute(&mut *transaction)
@@ -268,9 +278,10 @@ pub async fn run_for(state: &AppState, user: Uuid) -> Result<Run, sqlx::Error> {
             ..Run::default()
         });
     }
-    // Reasons already written for this profile version are kept (spec 3.4).
+    // What the model already said for this profile version is kept (spec 3.4).
     let cached: Vec<(Uuid, Option<String>, i32)> = sqlx::query_as(
-        "SELECT job_id, reason, rank FROM matches WHERE user_id = $1 AND profile_version = $2 AND job_id = ANY ($3)",
+        "SELECT job_id, reason, rank FROM matches
+         WHERE user_id = $1 AND profile_version = $2 AND job_id = ANY ($3) AND by_model",
     )
     .bind(user)
     .bind(version)
@@ -286,8 +297,10 @@ pub async fn run_for(state: &AppState, user: Uuid) -> Result<Run, sqlx::Error> {
         .collect();
     let person = inputs.person();
     // The model call is outside any transaction: it can take seconds.
-    let ranked: Vec<(Uuid, Option<String>)> = match rerank::rerank(&state.ai, user, &person, &fresh)
-        .await
+    let (by_model, ranked): (bool, Vec<(Uuid, Option<String>)>) = match rerank::rerank(
+        &state.ai, user, &person, &fresh,
+    )
+    .await
     {
         Ok(ranked) => {
             let mut ordered: Vec<(Uuid, Option<String>)> =
@@ -299,23 +312,27 @@ pub async fn run_for(state: &AppState, user: Uuid) -> Result<Run, sqlx::Error> {
                 .map(|c| (c.id, None))
                 .collect();
             ordered.extend(left_out);
-            ordered
+            (true, ordered)
         }
         Err(error) => {
             if !matches!(error, ai::AiError::Unavailable) {
                 tracing::warn!(user = %user, "the rerank failed; reasons written from the facts");
             }
-            fresh
+            let stand_ins = fresh
                 .iter()
                 .map(|c| (c.id, Some(rerank::fallback(&person, c))))
-                .collect()
+                .collect();
+            (false, stand_ins)
         }
     };
     let mut cached = cached;
     cached.sort_by_key(|(_, _, rank)| *rank);
-    let order: Vec<(Uuid, Option<String>)> = ranked
+    // What was just ranked first, then what the model had ranked before; each with whether
+    // the model said it.
+    let order: Vec<(Uuid, Option<String>, bool)> = ranked
         .into_iter()
-        .chain(cached.into_iter().map(|(id, reason, _)| (id, reason)))
+        .map(|(id, reason)| (id, reason, by_model))
+        .chain(cached.into_iter().map(|(id, reason, _)| (id, reason, true)))
         .collect();
 
     let mut transaction = db::as_user(&state.pool, user).await?;
@@ -332,18 +349,19 @@ pub async fn run_for(state: &AppState, user: Uuid) -> Result<Run, sqlx::Error> {
         ran: true,
         ..Run::default()
     };
-    for (rank, (job, reason)) in order.iter().enumerate() {
+    for (rank, (job, reason, by_model)) in order.iter().enumerate() {
         sqlx::query(
-            "INSERT INTO matches (user_id, job_id, profile_version, rank, reason, current)
-             VALUES ($1, $2, $3, $4, $5, true)
+            "INSERT INTO matches (user_id, job_id, profile_version, rank, reason, current, by_model)
+             VALUES ($1, $2, $3, $4, $5, true, $6)
              ON CONFLICT (user_id, job_id) DO UPDATE
-               SET profile_version = $3, rank = $4, reason = $5, current = true",
+               SET profile_version = $3, rank = $4, reason = $5, current = true, by_model = $6",
         )
         .bind(user)
         .bind(job)
         .bind(version)
         .bind(i32::try_from(rank).unwrap_or(i32::MAX))
         .bind(reason)
+        .bind(by_model)
         .execute(&mut *transaction)
         .await?;
         if reason.is_some() {
@@ -762,6 +780,53 @@ pub(crate) mod tests {
         };
         assert!(prompt.contains(&third.to_string()));
         assert!(!prompt.contains(&first.to_string()) && !prompt.contains(&second.to_string()));
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn reasons_written_without_a_model_are_replaced_once_one_answers() {
+        let db = TestDb::migrated().await;
+        let kept = posting(&db, "Data Scientist", "Wealthsimple", json!({})).await;
+        posting(&db, "Data Scientist II", "Clio", json!({})).await;
+        // No model: both postings match, with reasons written from the facts.
+        let without = AppState::new(db.pool.clone());
+        let (cookie, ada) = signed_up(&without, "ada@example.ca").await;
+        ready(&db, ada, "citizen_pr").await;
+        assert_eq!(run_for(&without, ada).await.unwrap().matches, 2);
+        let reason = |body: &Value| body["matches"][0]["reason"].as_str().unwrap().to_owned();
+        assert!(
+            reason(&get(&without, &cookie, "/api/v1/matches").await)
+                .starts_with("Fits your search")
+        );
+        // Still no model, same postings: nothing to do.
+        assert!(!run_for(&without, ada).await.unwrap().ran);
+
+        // A model arrives (the owner sets the key). Same profile, same postings: the run is
+        // not skipped; the model ranks both, keeps one, and its reason replaces the stand-in.
+        let answer = format!(
+            "{{\"matches\": [{{\"job\": \"{kept}\", \"reason\": \"Your churn models fit their retention work.\"}}]}}"
+        );
+        let provider = Scripted::new("main", vec![Scripted::text(&answer)]);
+        let gateway = ai::Gateway::new(
+            vec![provider.clone()],
+            Arc::new(ai::MemoryLedger::default()),
+            crate::DEFAULT_CEILINGS,
+        );
+        let with = AppState::with_gateway(db.pool.clone(), gateway);
+        assert_eq!(
+            run_for(&with, ada).await.unwrap(),
+            Run {
+                ran: true,
+                matches: 1,
+                new: 0
+            }
+        );
+        let body = get(&with, &cookie, "/api/v1/matches").await;
+        assert_eq!(body["matches"].as_array().unwrap().len(), 1);
+        assert_eq!(reason(&body), "Your churn models fit their retention work.");
+        // Now everything is the model's: the next run has nothing to do and asks nothing.
+        assert!(!run_for(&with, ada).await.unwrap().ran);
+        assert_eq!(provider.asked().len(), 1);
         db.drop_schema().await;
     }
 

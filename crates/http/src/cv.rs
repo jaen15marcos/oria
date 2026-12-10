@@ -187,6 +187,12 @@ async fn set_status(
 
 const COULD_NOT_READ: &str = "We couldn't read this CV. Try a PDF, or paste the text.";
 const LATER: &str = "We'll read your CV shortly. You can carry on.";
+const NOT_THIS_TIME: &str =
+    "We couldn't read your CV this time. Upload it again later, or paste the text.";
+
+/// How many times a provider is asked to read one CV before it is given up: the first try,
+/// then the worker's, each later than the one before (`queued`).
+pub const MAX_ATTEMPTS: i16 = 5;
 
 /// Reads one document into the evidence profile. Never panics the server: every failure
 /// becomes the document's status.
@@ -200,9 +206,9 @@ pub async fn read(state: &AppState, user: Uuid, id: Uuid) {
 
 async fn read_inner(state: &AppState, user: Uuid, id: Uuid) -> Result<(), sqlx::Error> {
     let mut transaction = db::as_user(&state.pool, user).await?;
-    let (source, content, text): (String, Option<Vec<u8>>, Option<String>) = sqlx::query_as(
+    let (source, content, text, attempts): (String, Option<Vec<u8>>, Option<String>, i16) = sqlx::query_as(
         "UPDATE documents SET status = 'reading', attempts = attempts + 1 WHERE id = $2 AND user_id = $1
-         RETURNING source, content, text",
+         RETURNING source, content, text, attempts",
     )
     .bind(user)
     .bind(id)
@@ -221,10 +227,32 @@ async fn read_inner(state: &AppState, user: Uuid, id: Uuid) -> Result<(), sqlx::
     };
     match cv::read(&state.ai, user, source).await {
         Ok(evidence) => store(state, user, id, &evidence).await,
+        // No provider was asked (no route, a ceiling): the CV waits, and the try is not
+        // counted, so it is still read on the day a key or a new month arrives.
         Err(ai::AiError::Unavailable | ai::AiError::OverBudget(_)) => {
+            let mut transaction = db::as_user(&state.pool, user).await?;
+            sqlx::query(
+                "UPDATE documents SET status = 'queued', problem = $3, attempts = attempts - 1
+                 WHERE id = $2 AND user_id = $1",
+            )
+            .bind(user)
+            .bind(id)
+            .bind(LATER)
+            .execute(&mut *transaction)
+            .await?;
+            transaction.commit().await
+        }
+        // The provider refused or kept failing: not the CV's fault. The worker tries again,
+        // later each time, and only then is the person asked to upload it again.
+        Err(ai::AiError::Failed(_)) if attempts < MAX_ATTEMPTS => {
+            tracing::warn!(document = %id, attempts, "a CV could not be read now; it waits");
             set_status(state, user, id, "queued", Some(LATER)).await
         }
-        Err(_) => {
+        Err(ai::AiError::Failed(_)) => {
+            tracing::warn!(alert = true, document = %id, "a CV was given up: the provider kept failing");
+            set_status(state, user, id, "failed", Some(NOT_THIS_TIME)).await
+        }
+        Err(ai::AiError::Invalid(_)) => {
             // The error can quote the CV (an employer name): only the fact is logged.
             tracing::warn!(document = %id, "a CV was not read");
             set_status(state, user, id, "failed", Some(COULD_NOT_READ)).await
@@ -344,11 +372,16 @@ pub async fn show(
 /// The documents waiting for a model, oldest first: the worker retries them (M1-08).
 pub async fn queued(pool: &sqlx::PgPool, limit: i64) -> Result<Vec<(Uuid, Uuid)>, sqlx::Error> {
     let mut transaction = db::as_system(pool).await?;
+    // Later after each counted try: at once, then after 1, 4, 9 and 16 minutes, which
+    // covers half an hour of a provider being down.
     let rows = sqlx::query_as(
-        "SELECT user_id, id FROM documents WHERE status = 'queued' AND attempts < 5
+        "SELECT user_id, id FROM documents
+         WHERE status = 'queued' AND attempts < $2
+           AND updated_at <= now() - make_interval(mins => attempts * attempts)
          ORDER BY created_at LIMIT $1",
     )
     .bind(limit)
+    .bind(MAX_ATTEMPTS)
     .fetch_all(&mut *transaction)
     .await?;
     transaction.commit().await?;
@@ -703,8 +736,20 @@ mod tests {
         assert_eq!(waiting["document"]["problem"], LATER);
         assert_eq!(waiting["strength"], Value::Null);
         assert_eq!(queued(&db.pool, 10).await.unwrap().len(), 1);
+        // Waiting for a key is not a try: the CV is still read on the day one arrives.
+        let (user, document) = queued(&db.pool, 10).await.unwrap()[0];
+        for _ in 0..MAX_ATTEMPTS + 2 {
+            read(&state, user, document).await;
+        }
+        let attempts: i16 = sqlx::query_scalar("SELECT attempts FROM documents")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+        assert_eq!(attempts, 0);
+        assert_eq!(queued(&db.pool, 10).await.unwrap().len(), 1);
 
-        let (state, _) = state_failing(&db);
+        // A model that answers, but never with what the CV says: the CV is at fault.
+        let (state, _) = self::state(&db, vec![Scripted::text("not JSON"); 8]);
         let (cookie, _) = signed_up(&state, "grace@example.ca").await;
         paste_text(&state, &cookie, CV).await;
         let failed = settled(&state, &cookie).await;
@@ -718,11 +763,59 @@ mod tests {
         db.drop_schema().await;
     }
 
-    fn state_failing(db: &TestDb) -> (AppState, Arc<Scripted>) {
-        state(
-            db,
-            vec![Err(ai::ProviderError::Permanent("status 400".into()))],
-        )
+    #[tokio::test]
+    async fn a_provider_that_refuses_is_tried_again_later_and_only_then_given_up() {
+        let db = TestDb::migrated().await;
+        let refusals = (0..MAX_ATTEMPTS)
+            .map(|_| Err(ai::ProviderError::Permanent("status 401".into())))
+            .collect();
+        let (state, _) = state(&db, refusals);
+        let (cookie, user) = signed_up(&state, "ada@example.ca").await;
+        paste_text(&state, &cookie, CV).await;
+        // A refusal by the provider (a wrong key, an outage) is not the CV's fault: it waits.
+        let waiting = settled(&state, &cookie).await;
+        assert_eq!(waiting["document"]["status"], "queued");
+        assert_eq!(waiting["document"]["problem"], LATER);
+        // Not at once: the next try comes a minute after the first.
+        assert!(queued(&db.pool, 10).await.unwrap().is_empty());
+        // `updated_at` is kept by a trigger, so the test turns it off to move the clock.
+        let pool = &db.admin;
+        let later = |minutes: i32| async move {
+            let mut admin = pool.begin().await.unwrap();
+            sqlx::query("ALTER TABLE documents DISABLE TRIGGER USER")
+                .execute(&mut *admin)
+                .await
+                .unwrap();
+            sqlx::query("UPDATE documents SET updated_at = now() - make_interval(mins => $1)")
+                .bind(minutes)
+                .execute(&mut *admin)
+                .await
+                .unwrap();
+            sqlx::query("ALTER TABLE documents ENABLE TRIGGER USER")
+                .execute(&mut *admin)
+                .await
+                .unwrap();
+            admin.commit().await.unwrap();
+        };
+        later(1).await;
+        let waiting_documents = queued(&db.pool, 10).await.unwrap();
+        assert_eq!(waiting_documents.len(), 1);
+        let (_, document) = waiting_documents[0];
+        // Each later try waits longer; after the last, the person is asked to come back.
+        for attempt in 2..=MAX_ATTEMPTS {
+            later(60).await;
+            read(&state, user, document).await;
+            let now = current(&state, &cookie).await;
+            if attempt < MAX_ATTEMPTS {
+                assert_eq!(now["document"]["status"], "queued", "attempt {attempt}");
+            } else {
+                assert_eq!(now["document"]["status"], "failed");
+                assert_eq!(now["document"]["problem"], NOT_THIS_TIME);
+            }
+        }
+        later(600).await;
+        assert!(queued(&db.pool, 10).await.unwrap().is_empty(), "given up");
+        db.drop_schema().await;
     }
 
     #[tokio::test]
