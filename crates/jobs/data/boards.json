@@ -1,14 +1,16 @@
 {
-  "_note": "Company job boards read by the job index (spec 7.4, M1-06). Unverified: a board that answers 404 is switched off by the reader and reported. OWNER: curate this list; add the Canadian employers your candidates want. `board` is the token in the board's public address.",
+  "_note": "Company job boards read by the job index (spec 7.4). Each one answered with postings on 2026-12-10. A board that answers 404 later is switched off by the reader and reported. OWNER: add the Canadian employers your candidates want (Tech, Finance and Accounting); `board` is the token in the board's public address.",
   "boards": [
     { "source": "greenhouse", "board": "faire", "employer": "Faire" },
     { "source": "greenhouse", "board": "stripe", "employer": "Stripe" },
     { "source": "greenhouse", "board": "affirm", "employer": "Affirm" },
     { "source": "greenhouse", "board": "dropbox", "employer": "Dropbox" },
-    { "source": "lever", "board": "wealthsimple", "employer": "Wealthsimple" },
-    { "source": "lever", "board": "clio", "employer": "Clio" },
+    { "source": "greenhouse", "board": "questrade", "employer": "Questrade" },
+    { "source": "lever", "board": "pointclickcare", "employer": "PointClickCare" },
+    { "source": "ashby", "board": "wealthsimple", "employer": "Wealthsimple" },
     { "source": "ashby", "board": "cohere", "employer": "Cohere" },
     { "source": "ashby", "board": "1password", "employer": "1Password" },
-    { "source": "ashby", "board": "ada", "employer": "Ada" }
+    { "source": "ashby", "board": "float", "employer": "Float" },
+    { "source": "ashby", "board": "koho", "employer": "KOHO" }
   ]
 }

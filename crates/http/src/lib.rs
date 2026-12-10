@@ -344,12 +344,10 @@ mod tests {
     async fn run_refuses_a_missing_or_unknown_mode_and_a_worker_without_a_database() {
         assert!(run(None).await.unwrap_err().contains("usage"));
         assert!(run(Some("serve")).await.unwrap_err().contains("'serve'"));
-        assert!(
-            run(Some("worker"))
-                .await
-                .unwrap_err()
-                .contains("database_url")
-        );
+        // The worker's own start-up is the script test's (`scripts/tests/app.sh`): here a
+        // database in the environment would start it for good. Its configuration:
+        let missing = config::WorkerConfig::load(figment::providers::Env::prefixed("APP_NOT_SET_"));
+        assert!(missing.unwrap_err().to_string().contains("database_url"));
     }
 
     #[tokio::test]

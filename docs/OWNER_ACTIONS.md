@@ -10,11 +10,16 @@ Only what needs a human: accounts, passwords, payments, legal text, design taste
 - #49, the origin check lets through a request with neither `Origin` nor `Sec-Fetch-Site` (old browsers, non-browser clients).
 - #53, sign-up answers 409 when an address already has an account (reveals that it is registered, until email sending exists).
 - #54, five failed sign-ins lock an address for 15 minutes (someone who knows the address can keep it locked).
+- #71, matching leaves out postings first published more than 14 days ago (spec 3.6's default). On the live boards that removes about nine in ten roles that otherwise fit; 30 or 45 days would give new users more first matches.
+- #59, #60, #63, #68: the fee-waiver answers, the occupation codes and city list, PDFs read by the model, the fallback pay bands.
 - #37, the database connection trusts the operating system's certificate authorities.
 
 ## Things only you can do
 
-1. Hosting for the two instances behind a balancer (spec 6.4), the product name and domain (spec 15.7). The server's database user must not be a superuser or have `BYPASSRLS`, or row-level security does nothing (#56).
-2. To let agents read CI results: give the GitHub token "Actions: read" on this repository.
-3. Everything else in spec section 15 (prices, waiver text, quotes, avatar art, test-set labels). M1 builds around each with a config value.
-4. Run one build loop at a time (`pgrep -fl "claude -p"` before starting `build.sh`).
+1. A model key: set `APP_ANTHROPIC_API_KEY` for `app web` and `app worker` so CVs are read and reasons are written by the model (without it, CVs wait as "queued" and reasons come from the facts). Ceilings: `APP_AI_USER_DAILY_USD`, `APP_AI_PRODUCT_MONTHLY_USD`.
+2. Email sending: a domain with SPF, DKIM and DMARC, and a provider. Until then the daily email waits in the `emails` table as "held".
+3. The test sets: label 50 to 100 cases each in `evals/cv-parse/` and `evals/ranking/` (drafts show the format).
+4. Hosting for the two instances behind a balancer (spec 6.4), the product name and domain (spec 15.7). The server's database user must not be a superuser or have `BYPASSRLS`, or row-level security does nothing (#56).
+5. To let agents read CI results: give the GitHub token "Actions: read" on this repository.
+6. Everything else in spec section 15 (prices, waiver text, quotes, avatar art, test-set labels). M1 builds around each with a config value.
+7. Run one build loop at a time (`pgrep -fl "claude -p"` before starting `build.sh`).

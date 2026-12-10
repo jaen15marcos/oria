@@ -95,6 +95,10 @@ pub struct Posting {
 
 pub const MAX_DESCRIPTION: usize = 20_000;
 
+/// Raised whenever a reader keeps or reads postings differently: a board read with an older
+/// version is read again in full, without a conditional request.
+pub const PARSER_VERSION: i32 = 2;
+
 const PROVINCES: [&str; 26] = [
     "alberta",
     "british columbia",
@@ -170,26 +174,31 @@ fn has_word(text: &str, word: &str) -> bool {
     })
 }
 
-/// Whether a remote role can be done from Canada: remote with no country, or naming Canada
-/// or North America.
+/// Whether a remote role can be done from Canada: its location names Canada (or a place in
+/// it), North America or the whole world, or says only "Remote". "Remote Poland" or
+/// "Tel Aviv, Israel" on a board that marks every role remote does not count.
 pub fn remote_in_canada(location: &str) -> bool {
+    if is_canadian(location) {
+        return true;
+    }
     let text = location.to_lowercase();
-    let countries = [
-        "united states",
-        "usa",
-        "u.s.",
-        "us only",
-        "uk",
-        "europe",
-        "emea",
-        "germany",
-        "india",
-        "apac",
-        "latam",
-        "mexico",
+    let anywhere = [
+        "north america",
+        "americas",
+        "anywhere",
+        "worldwide",
+        "global",
     ];
-    let elsewhere = countries.iter().any(|country| text.contains(country)) || has_word(&text, "us");
-    is_canadian(location) || has_word(&text, "north america") || !elsewhere
+    if anywhere.iter().any(|place| has_word(&text, place)) {
+        return true;
+    }
+    // Nothing but "remote" (and punctuation): no country is named.
+    let rest: String = text
+        .replace("remote", "")
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect();
+    rest.is_empty()
 }
 
 fn normalise(text: &str) -> String {
@@ -361,7 +370,18 @@ pub fn ashby(answer: &Value) -> Vec<Posting> {
                 .flatten()
                 .filter_map(|place| text(place, "location")),
         );
-        let location = places.join("; ");
+        let mut location = places.join("; ");
+        // Some boards name an office ("KOHO (CAN)") and put the country in the address.
+        let country = job
+            .pointer("/address/postalAddress/addressCountry")
+            .and_then(Value::as_str);
+        if country == Some("Canada") && !is_canadian(&location) {
+            location = if location.is_empty() {
+                "Canada".into()
+            } else {
+                format!("{location}, Canada")
+            };
+        }
         let remote = job.get("isRemote").and_then(Value::as_bool) == Some(true)
             || text(job, "workplaceType").as_deref() == Some("Remote");
         if !(is_canadian(&location) || (remote && remote_in_canada(&location))) {
@@ -456,9 +476,21 @@ mod tests {
             assert!(!is_canadian(place), "{place}");
         }
         assert!(remote_in_canada("Remote"));
+        assert!(remote_in_canada(" - Remote - "));
         assert!(remote_in_canada("Remote, North America"));
-        assert!(!remote_in_canada("Remote (US only)"));
-        assert!(!remote_in_canada("Remote, EMEA"));
+        assert!(remote_in_canada("Remote (United States | Canada)"));
+        assert!(remote_in_canada("Anywhere"));
+        // Seen on live boards that mark every role remote.
+        for place in [
+            "Remote (US only)",
+            "Remote, EMEA",
+            "Remote Poland",
+            "Remote - Spain",
+            "Tel Aviv, Israel",
+            "United Kingdom",
+        ] {
+            assert!(!remote_in_canada(place), "{place}");
+        }
     }
 
     #[test]
@@ -555,7 +587,11 @@ mod tests {
     #[test]
     fn ashby_postings_skip_unlisted_and_read_compensation() {
         let found = ashby(&fixture("ashby.json"));
-        assert_eq!(found.len(), 1);
+        assert_eq!(found.len(), 2);
+        assert_eq!(
+            (found[1].location.as_str(), found[1].remote),
+            ("KOHO (CAN), Canada", true)
+        );
         assert_eq!(found[0].title, "Product Manager, Platform");
         assert_eq!(
             found[0].pay,
@@ -567,7 +603,7 @@ mod tests {
         assert_eq!(found[0].location, "San Francisco; Toronto");
         assert_eq!(
             super::postings(Source::Ashby, &fixture("ashby.json")).len(),
-            1
+            2
         );
         assert_eq!(
             super::postings(Source::Lever, &fixture("lever.json")).len(),

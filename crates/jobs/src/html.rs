@@ -8,7 +8,9 @@ pub fn unescape(text: &str) -> String {
     while let Some(at) = rest.find('&') {
         out.push_str(&rest[..at]);
         rest = &rest[at..];
-        let Some(end) = rest[..rest.len().min(12)].find(';') else {
+        // An entity is short: look for its `;` in the next few characters (not bytes: a
+        // character can be several bytes, and a slice must not cut one).
+        let Some((end, _)) = rest.char_indices().take(12).find(|(_, c)| *c == ';') else {
             out.push('&');
             rest = &rest[1..];
             continue;
@@ -92,5 +94,11 @@ mod tests {
             "a é é &unknown; & b  "
         );
         assert_eq!(to_text("<p>open <b"), "open");
+        // Found on a live board: a long character right after `&` once cut a slice in half.
+        assert_eq!(
+            unescape("R&D — équipe & ç’est “fini”;"),
+            "R&D — équipe & ç’est “fini”;"
+        );
+        assert_eq!(unescape("&——————————;"), "&——————————;");
     }
 }

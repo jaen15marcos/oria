@@ -108,26 +108,60 @@ pub fn fold(text: &str) -> String {
         .collect()
 }
 
-/// The cities a posting's location names ("Toronto, ON; Vancouver" is two). A name shared
-/// by two provinces counts only with its province; the longer of two nested names wins.
+/// City names that are also well-known places outside Canada: counted only when the same
+/// part of the location names a province or Canada ("London, ON", not "London; Paris").
+const SHARED_ABROAD: [&str; 17] = [
+    "london",
+    "cambridge",
+    "richmond",
+    "delta",
+    "victoria",
+    "kingston",
+    "windsor",
+    "waterloo",
+    "sydney",
+    "burlington",
+    "hamilton",
+    "halifax",
+    "milton",
+    "peterborough",
+    "surrey",
+    "langley",
+    "oakville",
+];
+
+/// The cities a posting's location names ("Toronto, ON; Vancouver" is two). The longer of
+/// two nested names wins ("North Vancouver" is not also Vancouver).
 pub fn cities_in(location: &str) -> Vec<&'static City> {
-    let text = fold(location);
-    let found: Vec<&'static City> = cities()
-        .iter()
-        .filter(|city| {
-            let name = fold(&city.name);
-            if !has_phrase(&text, &name) {
-                return false;
-            }
-            let shared = cities()
+    let mut found: Vec<&'static City> = Vec::new();
+    for part in fold(location).split([';', '|', '/']) {
+        let canadian = has_phrase(part, "canada")
+            || cities()
                 .iter()
-                .filter(|other| fold(&other.name) == name)
-                .count()
-                > 1;
-            !shared || has_phrase(&text, &city.province.to_lowercase())
-        })
-        .collect();
-    // "Richmond Hill" is not also Richmond, nor "North Vancouver" also Vancouver.
+                .any(|city| has_phrase(part, &city.province.to_lowercase()))
+            || [
+                "ontario",
+                "quebec",
+                "british columbia",
+                "alberta",
+                "manitoba",
+                "saskatchewan",
+                "nova scotia",
+                "new brunswick",
+            ]
+            .iter()
+            .any(|province| has_phrase(part, province));
+        for city in cities() {
+            let name = fold(&city.name);
+            if !has_phrase(part, &name) || found.contains(&city) {
+                continue;
+            }
+            if SHARED_ABROAD.contains(&name.as_str()) && !canadian {
+                continue;
+            }
+            found.push(city);
+        }
+    }
     found
         .iter()
         .copied()
@@ -288,6 +322,16 @@ mod tests {
         assert_eq!(ids("MONTREAL, Quebec"), ["montreal-qc"]);
         assert_eq!(ids("Québec City"), ["quebec-city-qc"]);
         assert_eq!(ids("Richmond, BC"), ["richmond-bc"]);
+        // Seen on a live board: London here is England.
+        assert_eq!(
+            ids("Toronto; San Francisco; London; New York; Paris; Montreal"),
+            ["toronto-on", "montreal-qc"]
+        );
+        assert_eq!(ids("London, ON"), ["london-on"]);
+        assert_eq!(
+            ids("Kitchener-Waterloo, ON; Toronto, ON"),
+            ["kitchener-on", "waterloo-on", "toronto-on"]
+        );
         assert_eq!(ids("Richmond Hill, ON"), ["richmond-hill-on"]);
         assert_eq!(ids("North Vancouver"), ["north-vancouver-bc"]);
         assert!(ids("Remote").is_empty());

@@ -36,21 +36,36 @@ pub struct Outcome {
     pub problems: usize,
 }
 
-type BoardRow = (Uuid, String, String, String, Option<String>, Option<String>);
+type BoardRow = (
+    Uuid,
+    String,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    i32,
+);
 
 /// Reads every active board once, one after the other (the reader spaces requests per host).
 pub async fn refresh(pool: &sqlx::PgPool, reader: &Reader) -> Result<Outcome, sqlx::Error> {
     let mut transaction = db::as_system(pool).await?;
     let boards: Vec<BoardRow> = sqlx::query_as(
-        "SELECT id, source, board, employer, etag, last_modified FROM job_boards WHERE active ORDER BY board",
+        "SELECT id, source, board, employer, etag, last_modified, parser_version
+         FROM job_boards WHERE active ORDER BY board",
     )
     .fetch_all(&mut *transaction)
     .await?;
     transaction.commit().await?;
     let mut outcome = Outcome::default();
-    for (id, source, board, employer, etag, last_modified) in boards {
+    for (id, source, board, employer, etag, last_modified, parsed_with) in boards {
         let Some(source) = Source::parse(&source) else {
             continue;
+        };
+        // Read with an older parser: ask for everything again.
+        let (etag, last_modified) = if parsed_with < jobs::PARSER_VERSION {
+            (None, None)
+        } else {
+            (etag, last_modified)
         };
         outcome.boards += 1;
         match reader
@@ -113,7 +128,8 @@ async fn note(
     let mut transaction = db::as_system(pool).await?;
     sqlx::query(
         "UPDATE job_boards SET last_read_at = now(), last_problem = $2, active = $3,
-            etag = coalesce($4, etag), last_modified = coalesce($5, last_modified)
+            etag = coalesce($4, etag), last_modified = coalesce($5, last_modified),
+            parser_version = CASE WHEN $2::text IS NULL THEN $6 ELSE parser_version END
          WHERE id = $1",
     )
     .bind(id)
@@ -121,6 +137,7 @@ async fn note(
     .bind(active)
     .bind(etag)
     .bind(last_modified)
+    .bind(jobs::PARSER_VERSION)
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await
@@ -459,6 +476,19 @@ mod tests {
         let rows = jobs(&db).await;
         assert!(!rows[0].6, "the accountant role is closed");
         assert!(rows[1].6 && rows[2].6);
+        // A board read with an older parser is read again in full, despite its ETag.
+        sqlx::query("UPDATE job_boards SET parser_version = 0 WHERE board = 'wealthsimple'")
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        let third = refresh(&db.pool, &reader).await.unwrap();
+        assert_eq!((third.unchanged, third.postings), (0, 2));
+        let versions: Vec<i32> =
+            sqlx::query_scalar("SELECT parser_version FROM job_boards WHERE active ORDER BY board")
+                .fetch_all(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!(versions, [0, jobs::PARSER_VERSION, jobs::PARSER_VERSION]);
         let etags: Vec<Option<String>> =
             sqlx::query_scalar("SELECT etag FROM job_boards ORDER BY board")
                 .fetch_all(&db.admin)

@@ -12,3 +12,4 @@ Rules learned the hard way. Read at the start of every session; add one line whe
 8. `jsdom` is not a browser: anything visual or policy-related (focus rings, layout, content security policy) is checked in a real browser before it ships.
 9. Documentation is written after the fact it describes, in the same change: never say "is recorded in X" before X says it.
 10. Build the feature the milestone asks for before hardening around it; tooling that is not in the spec needs a reason in the task contract.
+11. Code that reads the outside world (job boards, files people upload, model answers) is tried on the real thing before it is called done: recorded fixtures missed five problems the live boards showed in one run (LOG #70).

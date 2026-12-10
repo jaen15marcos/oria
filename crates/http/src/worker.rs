@@ -68,7 +68,7 @@ pub async fn tick(
 pub async fn work(config: &WorkerConfig) -> Result<(), String> {
     let pool = db::pool(&config.database_url)?;
     let state = AppState::with_gateway(pool.clone(), gateway(pool, &config.models));
-    let reader = jobs::Reader::default();
+    let reader = std::sync::Arc::new(jobs::Reader::default());
     let mut stop = Box::pin(
         crate::stop_signal().map_err(|error| format!("cannot wait for a stop signal: {error}"))?,
     );
@@ -78,7 +78,20 @@ pub async fn work(config: &WorkerConfig) -> Result<(), String> {
     let mut boards_read: Option<Instant> = None;
     loop {
         let due = boards_read.is_none_or(|at| at.elapsed() >= every);
-        match tick(&state, &reader, due, &config.public_url).await {
+        // A tick runs in its own task: a panic in one (a posting no parser foresaw) is
+        // logged, and the worker goes on.
+        let (task_state, task_reader, url) =
+            (state.clone(), reader.clone(), config.public_url.clone());
+        let outcome =
+            tokio::spawn(async move { tick(&task_state, &task_reader, due, &url).await }).await;
+        if due && outcome.is_err() {
+            // Do not read the boards again at once: wait for the next turn.
+            boards_read = Some(Instant::now());
+        }
+        match outcome.unwrap_or_else(|_| {
+            tracing::error!(alert = true, "a worker tick panicked");
+            Ok(Tick::default())
+        }) {
             Ok(done) => {
                 if done.boards_read {
                     boards_read = Some(Instant::now());

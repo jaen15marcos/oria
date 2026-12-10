@@ -7,7 +7,11 @@ Read this, `docs/lessons.md` and the top of `docs/budget.md` at the start of eve
 - **M0 foundations: done** (M0-01 to M0-11, 2026-12-09). Contracts in `docs/tasks/M0-*.md` are history.
 - **M0-12** (`Cache-Control` on every response, `crates/http/src/cache.rs`) and **M0-13** (the full-screen cover locks page scroll) merged 2026-12-10, before the review below.
 - **Cleanup, 2026-12-10** (an outside review, applied by the owner): removed the duplicate `agent-setup/` and its installer, the Stop hook, the text SQL lint, the Dockerfile lint and the workspace-layout test; slimmed this file, the lessons and the decision log. See `docs/REVIEW-2026-12-10.md` for what changed and why.
-- **M1 onboarding and matches: started.** The tasks are below; take the first unchecked one.
+- **M1 onboarding and matches: built** by the outside review (2026-12-10), every task below checked and re-checked against the live boards. **Not yet accepted** (spec 14). Next, in this order:
+  1. **Design review** (the `apple-design-reviewer`, once): sign-in, sign-up, the ten questions (phone and desktop, light and dark), the CV stages, completion with matches, home. Fix what it finds.
+  2. **Quality gate** over M1 as a whole (one review): the diff from `9defd45` to `main`.
+  3. **User simulator** (spec 9.4) with its own eyes, all candidate personas, against `docs/sim/M1.md`; turn any high or medium finding into a failing test first.
+  4. Then **M2** (spec 14): write the M2 task list here first, smallest useful slice first (tailoring with the validator).
 
 ## M1 tasks
 
@@ -17,7 +21,7 @@ Read this, `docs/lessons.md` and the top of `docs/budget.md` at the start of eve
 - [x] M1-03 The ten questions (2026-12-10, outside review; `docs/tasks/M1-03.md`). Also closes two gaps of M1-01: the age confirmation at sign-up and account deletion (`DELETE /api/v1/me`), spec 3.1. Question 10 offers only "add it later" until M1-05.
 - [x] M1-04 Role taxonomy and Canadian city list (2026-12-10, outside review; `docs/tasks/M1-04.md`). OWNER CONFIRM the occupation codes (LOG #60).
 - [x] M1-05 CV intake and the evidence profile (2026-12-10, outside review; `docs/tasks/M1-05.md`). PDFs go to the model whole (LOG #63, OWNER CONFIRM).
-- [x] M1-06 Job readers, de-duplication, open check, pay ranges (2026-12-10, outside review; `docs/tasks/M1-06.md`). Parsers tested against recorded board shapes; the board list in `crates/jobs/data/boards.json` is unverified (OWNER: curate it).
+- [x] M1-06 Job readers, de-duplication, open check, pay ranges (2026-12-10, outside review; `docs/tasks/M1-06.md`). Re-checked against the live boards (LOG #70): eleven boards, about 470 Canadian postings.
 - [x] M1-07 The `ai` gateway (2026-12-10, outside review; `docs/tasks/M1-07.md`). The test sets come with the tasks that use them (M1-05, M1-08) and need the owner's labels.
 - [x] M1-08 Daily matching with reasons; daily email (2026-12-10, outside review; `docs/tasks/M1-08.md`). Emails wait in the outbox as `held` until the owner sets up sending.
 - [x] M1-09 User simulation of the M1 flow (2026-12-10, outside review; `docs/sim/M1.md`): one medium finding (focus after each question) fixed; two low ones open. The `user-simulator` subagent repeats it before M1 is accepted.
