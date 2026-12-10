@@ -20,17 +20,16 @@ pub const NO_STORE: &str = "no-store";
 
 const ASSETS: &str = "/assets/";
 
-/// The layer around the front end: an asset that was found is immutable; anything else it
-/// answers is revalidated. An error is made `no-store` later, by `apply`.
+/// The layer around the front end: under `/assets/` immutable, anything else revalidated. The
+/// assets service answers only a file (200, 206, 304) or an error, never a redirect (a directory
+/// is a 404, `crate::router`), and an error is made `no-store` later, by `apply`.
 pub async fn front_end(request: Request, next: Next) -> Response {
-    let asset = request.uri().path().starts_with(ASSETS);
-    let mut response = next.run(request).await;
-    let found = response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED;
-    let value = if asset && found {
+    let value = if request.uri().path().starts_with(ASSETS) {
         IMMUTABLE
     } else {
         REVALIDATE
     };
+    let mut response = next.run(request).await;
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static(value));
@@ -114,6 +113,19 @@ mod tests {
             assert_eq!(the_one(&response), NO_STORE, "{path}");
             let body = body_json(response).await;
             assert_eq!(body["error"]["code"], "not_found", "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn cache_control_a_directory_under_assets_is_not_found_and_not_stored() {
+        let dir = static_dir("cache-directory");
+        std::fs::create_dir_all(dir.join("assets/nested")).unwrap();
+        let app = crate::router(&dir, no_database());
+        for path in ["/assets/nested", "/assets/nested/"] {
+            let response = get(app.clone(), path).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+            assert!(!response.headers().contains_key(header::LOCATION), "{path}");
+            assert_eq!(the_one(&response), NO_STORE, "{path}");
         }
     }
 

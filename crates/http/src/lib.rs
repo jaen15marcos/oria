@@ -48,8 +48,11 @@ impl AppState {
 /// kept as one (`cache`).
 pub fn router(static_dir: &Path, state: AppState) -> Router {
     let pages = ServeDir::new(static_dir).fallback(ServeFile::new(static_dir.join("index.html")));
+    // A directory here is a 404, not a redirect: inside `nest_service` the path has lost its
+    // `/assets`, so the redirect `ServeDir` would build points outside it.
+    let assets = ServeDir::new(static_dir.join("assets")).append_index_html_on_directories(false);
     let front_end = Router::new()
-        .nest_service("/assets", ServeDir::new(static_dir.join("assets")))
+        .nest_service("/assets", assets)
         .fallback_service(pages)
         .layer(axum::middleware::from_fn(cache::front_end));
     with_middleware(routes(state).fallback_service(front_end))
