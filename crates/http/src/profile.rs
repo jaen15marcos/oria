@@ -286,7 +286,8 @@ mod tests {
 
     /// Signs a new user up and answers with their session cookie.
     async fn signed_up(state: &AppState, email: &str) -> String {
-        let body = json!({ "email": email, "password": "a long enough password", "adult": true });
+        let body =
+            json!({ "email": email, "password": "a long enough password", "age_confirmed": true });
         let request = Request::post("/api/v1/auth/sign-up")
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))

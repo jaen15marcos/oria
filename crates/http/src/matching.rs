@@ -551,7 +551,8 @@ pub(crate) mod tests {
     }
 
     pub(crate) async fn signed_up(state: &AppState, email: &str) -> (String, Uuid) {
-        let body = json!({ "email": email, "password": "a long enough password", "adult": true });
+        let body =
+            json!({ "email": email, "password": "a long enough password", "age_confirmed": true });
         let request = Request::post("/api/v1/auth/sign-up")
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))

@@ -166,11 +166,11 @@ describe("App", () => {
     fireEvent.click(button);
     expect(
       await screen.findByText(
-        "Confirm that you are 18 or older to create an account.",
+        "Confirm that you are 16 or older to create an account.",
       ),
     ).toBeTruthy();
     expect(
-      screen.getByLabelText("I am 18 or older").getAttribute("aria-invalid"),
+      screen.getByLabelText("I am 16 or older").getAttribute("aria-invalid"),
     ).toBe("true");
     expect(
       screen.getByLabelText(/password/i).getAttribute("autocomplete"),
@@ -204,7 +204,7 @@ describe("App", () => {
     expect(window.location.pathname).toBe("/sign-up");
     type(/email/i, "ada@example.ca");
     type(/password/i, "a long enough password");
-    fireEvent.click(screen.getByLabelText("I am 18 or older"));
+    fireEvent.click(screen.getByLabelText("I am 16 or older"));
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     const message = await screen.findByText(/already exists/);
     expect(
@@ -228,7 +228,7 @@ describe("App", () => {
     await screen.findByRole("heading", { name: "Create your account" });
     type(/email/i, "ada@example.ca");
     type(/password/i, "a long enough password");
-    fireEvent.click(screen.getByLabelText("I am 18 or older"));
+    fireEvent.click(screen.getByLabelText("I am 16 or older"));
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     await screen.findByRole("heading", { name: "Your matches" });
 

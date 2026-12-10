@@ -60,10 +60,10 @@ export const account = {
       method: "POST",
       body: { email, password },
     }).then((body) => body.user),
-  signUp: (email: string, password: string, adult: boolean) =>
+  signUp: (email: string, password: string, ageConfirmed: boolean) =>
     api<{ user: User }>("/api/v1/auth/sign-up", {
       method: "POST",
-      body: { email, password, adult },
+      body: { email, password, age_confirmed: ageConfirmed },
     }).then((body) => body.user),
   signOut: () => api<undefined>("/api/v1/auth/sign-out", { method: "POST" }),
   deleteAccount: () => api<undefined>("/api/v1/me", { method: "DELETE" }),

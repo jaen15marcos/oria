@@ -56,10 +56,10 @@ export function Auth({
   const text = copy[mode];
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [adult, setAdult] = useState(false);
+  const [oldEnough, setOldEnough] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{
-    field?: "email" | "password" | "adult";
+    field?: "email" | "password" | "age";
     message: string;
   }>();
 
@@ -80,9 +80,9 @@ export function Auth({
         message: "Enter your password.",
       }) ||
       (mode === "sign-up" &&
-        !adult && {
-          field: "adult" as const,
-          message: "Confirm that you are 18 or older to create an account.",
+        !oldEnough && {
+          field: "age" as const,
+          message: "Confirm that you are 16 or older to create an account.",
         }) ||
       undefined;
     setProblem(local);
@@ -92,7 +92,7 @@ export function Auth({
       const user =
         mode === "sign-in"
           ? await account.signIn(email, password)
-          : await account.signUp(email, password, adult);
+          : await account.signUp(email, password, oldEnough);
       onSignedIn(user);
     } catch (error) {
       const failure =
@@ -105,7 +105,7 @@ export function Auth({
           : failure.code === "weak_password"
             ? "password"
             : failure.code === "confirm_age"
-              ? "adult"
+              ? "age"
               : undefined;
       setProblem({ field, message: failure.message });
       setBusy(false);
@@ -151,18 +151,18 @@ export function Auth({
             <label>
               <input
                 type="checkbox"
-                name="adult"
-                checked={adult}
-                aria-invalid={problem?.field === "adult"}
+                name="age"
+                checked={oldEnough}
+                aria-invalid={problem?.field === "age"}
                 aria-describedby={
-                  problem?.field === "adult" ? "adult-message" : undefined
+                  problem?.field === "age" ? "age-message" : undefined
                 }
-                onChange={(event) => setAdult(event.target.checked)}
+                onChange={(event) => setOldEnough(event.target.checked)}
               />
-              I am 18 or older
+              I am 16 or older
             </label>
-            {problem?.field === "adult" && (
-              <p className="auth-problem" id="adult-message">
+            {problem?.field === "age" && (
+              <p className="auth-problem" id="age-message">
                 {problem.message}
               </p>
             )}

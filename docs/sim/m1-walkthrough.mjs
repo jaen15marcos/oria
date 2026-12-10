@@ -23,7 +23,7 @@ async function signUp(page, email) {
   await page.goto(`${BASE}/sign-up`);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("a long enough password");
-  await page.getByLabel("I am 18 or older").check();
+  await page.getByLabel("I am 16 or older").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByRole("heading", { name: /Step 1 of 10/ }).waitFor();
 }
@@ -134,7 +134,7 @@ async function waitStep(page, n) {
   await page.getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("a long enough password");
-  await page.getByLabel("I am 18 or older").check();
+  await page.getByLabel("I am 16 or older").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByRole("heading", { name: /Step 1 of 10/ }).waitFor();
   await page.goBack();

@@ -50,6 +50,15 @@ describe("api", () => {
       .signUp("a@b.ca", "long enough!", true)
       .catch((e) => e);
     expect(error).toBeInstanceOf(ApiError);
+    const [, sent] = vi.mocked(fetch).mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(sent.body as string)).toEqual({
+      email: "a@b.ca",
+      password: "long enough!",
+      age_confirmed: true,
+    });
     expect(error).toMatchObject({
       status: 409,
       code: "email_taken",

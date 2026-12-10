@@ -43,9 +43,10 @@ pub struct Credentials {
 pub struct SignUp {
     email: String,
     password: String,
-    /// "I am 18 or older" (OWNER CONFIRM the age, spec 3.1).
+    /// "I am 16 or older": the owner set 16 (LOG #72), so students can look for part-time
+    /// work.
     #[serde(default)]
-    adult: bool,
+    age_confirmed: bool,
 }
 
 /// The signed-in user, from the session cookie. A handler that takes it answers 401 to anyone
@@ -111,18 +112,18 @@ pub async fn sign_up(
             problem,
         ));
     }
-    if !credentials.adult {
+    if !credentials.age_confirmed {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "confirm_age",
-            "Confirm that you are 18 or older to create an account.",
+            "Confirm that you are 16 or older to create an account.",
         ));
     }
     let hash = blocking(move || auth::hash_password(&credentials.password)).await?;
     // The account and its first session are made together, or neither is.
     let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
     let created: Option<(Uuid, String)> = sqlx::query_as(
-        "INSERT INTO users (email, password_hash, adult_confirmed_at) VALUES ($1, $2, now())
+        "INSERT INTO users (email, password_hash, age_confirmed_at) VALUES ($1, $2, now())
          ON CONFLICT (email) DO NOTHING RETURNING id, role",
     )
     .bind(&email)
@@ -450,7 +451,7 @@ mod tests {
     }
 
     fn sign_up_body(email: &str, password: &str) -> Value {
-        json!({ "email": email, "password": password, "adult": true })
+        json!({ "email": email, "password": password, "age_confirmed": true })
     }
 
     const PASSWORD: &str = "a long enough password";
@@ -539,7 +540,7 @@ mod tests {
                 "confirm_age",
             ),
             (
-                json!({ "email": "ada@example.ca", "password": PASSWORD, "adult": false }),
+                json!({ "email": "ada@example.ca", "password": PASSWORD, "age_confirmed": false }),
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "confirm_age",
             ),
@@ -839,7 +840,7 @@ mod tests {
         let ada = sign_up_ok(&state, "ada@example.ca").await;
         let grace = sign_up_ok(&state, "grace@example.ca").await;
         let (confirmed,): (bool,) =
-            sqlx::query_as("SELECT bool_and(adult_confirmed_at IS NOT NULL) FROM users")
+            sqlx::query_as("SELECT bool_and(age_confirmed_at IS NOT NULL) FROM users")
                 .fetch_one(&db.admin)
                 .await
                 .unwrap();
