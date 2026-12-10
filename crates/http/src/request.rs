@@ -1,4 +1,5 @@
-//! What every request gets: an ID, one log line, and the error shape on every error.
+//! What every request gets: an ID, one log line, the security headers, and the error shape on
+//! every error.
 
 use std::time::Instant;
 
@@ -32,6 +33,7 @@ pub async fn handle(request: Request, next: Next) -> Response {
     let mut response = error_shape(response, &id);
     let value = HeaderValue::from_str(&id).expect("a UUID is a valid header value");
     response.headers_mut().insert(REQUEST_ID_HEADER, value);
+    crate::headers::apply(response.headers_mut());
     span.in_scope(|| {
         tracing::info!(
             status = response.status().as_u16(),

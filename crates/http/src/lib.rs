@@ -4,6 +4,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod flags;
+pub mod headers;
 pub mod health;
 pub mod logging;
 pub mod request;
@@ -64,7 +65,7 @@ async fn api_not_found() -> ApiError {
 }
 
 /// What wraps every route: a panic becomes a 500, and `request::handle` (outermost) gives
-/// the request its ID, its log line and the error shape.
+/// the request its ID, its log line, the error shape and the security headers.
 fn with_middleware(router: Router) -> Router {
     router
         .layer(CatchPanicLayer::custom(panicked))
