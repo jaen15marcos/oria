@@ -13,6 +13,7 @@ name = "app"
 path = "src/main.rs"
 
 [dependencies]
+auth = { path = "../auth" }
 axum.workspace = true
 figment.workspace = true
 secrecy.workspace = true

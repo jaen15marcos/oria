@@ -259,6 +259,15 @@ mod tests {
     }
 
     async fn insert_answer(pool: &sqlx::PgPool, key: &str, user: Uuid, enabled: bool) {
+        // A per-user answer needs its user (the foreign key of migration 0002).
+        sqlx::query(
+            "INSERT INTO users (id, email, password_hash) VALUES ($1, $1::text || '@example.ca', '')
+             ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(user)
+        .execute(pool)
+        .await
+        .unwrap();
         sqlx::query(
             "INSERT INTO feature_flag_users (flag_id, user_id, enabled)
              SELECT id, $2, $3 FROM feature_flags WHERE key = $1",

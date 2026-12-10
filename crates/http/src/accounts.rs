@@ -1,0 +1,769 @@
+//! Accounts and sessions (M1-01, spec 3.1 and 11): sign-up, sign-in, sign-out, sign-out
+//! everywhere, and `GET /api/v1/me`.
+//!
+//! A session is a random token in a `__Host-` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`,
+//! path `/`); the database keeps only its SHA-256 (`auth::new_session_token`). The rules for
+//! addresses, passwords and tokens are in the `auth` crate; the tables are in migration 0002.
+//! Nothing here logs an address, a password or a token.
+
+use axum::Json;
+use axum::extract::{FromRequestParts, State};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::ApiError;
+
+/// The cookie that carries the session token. The `__Host-` prefix makes the browser refuse
+/// it unless it is `Secure`, has path `/` and names no domain, so no other host can set it.
+pub const COOKIE: &str = "__Host-session";
+/// How long a session lasts, in seconds (30 days).
+pub const SESSION_SECONDS: i64 = 30 * 24 * 60 * 60;
+/// Failed sign-ins for one address within [`LOCKOUT_MINUTES`] that lock it.
+pub const LOCKOUT_FAILURES: i64 = 5;
+/// The lockout window, in minutes.
+pub const LOCKOUT_MINUTES: i32 = 15;
+
+/// What a client may send to sign up or sign in. Any other field is refused (spec 7.2).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Credentials {
+    email: String,
+    password: String,
+}
+
+/// The signed-in user, from the session cookie. A handler that takes it answers 401 to anyone
+/// without a live session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CurrentUser {
+    pub id: Uuid,
+    pub email: String,
+    pub role: String,
+}
+
+impl CurrentUser {
+    fn json(&self) -> Value {
+        json!({ "id": self.id, "email": self.email, "role": self.role })
+    }
+}
+
+impl FromRequestParts<AppState> for CurrentUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let Some(token) = session_cookie(&parts.headers) else {
+            return Err(unauthenticated());
+        };
+        let row: Option<(Uuid, String, String)> = sqlx::query_as(
+            "SELECT u.id, u.email, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = $1 AND s.expires_at > now()",
+        )
+        .bind(&auth::session_token_hash(&token)[..])
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(database)?;
+        let (id, email, role) = row.ok_or_else(unauthenticated)?;
+        Ok(Self { id, email, role })
+    }
+}
+
+/// `POST /api/v1/auth/sign-up`: 201 with the user and a session cookie; 422 when the address
+/// or password is refused; 409 when the address already has an account.
+pub async fn sign_up(
+    State(state): State<AppState>,
+    Json(credentials): Json<Credentials>,
+) -> Result<Response, ApiError> {
+    let email = valid_email(&credentials.email)?;
+    if let Some(problem) = auth::password_problem(&credentials.password) {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "weak_password",
+            problem,
+        ));
+    }
+    let hash = blocking(move || auth::hash_password(&credentials.password)).await?;
+    let created: Option<(Uuid, String)> = sqlx::query_as(
+        "INSERT INTO users (email, password_hash) VALUES ($1, $2)
+         ON CONFLICT (email) DO NOTHING RETURNING id, role",
+    )
+    .bind(&email)
+    .bind(&hash)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(database)?;
+    let Some((id, role)) = created else {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "email_taken",
+            "An account with this email already exists. Sign in instead.",
+        ));
+    };
+    let user = CurrentUser { id, email, role };
+    signed_in(&state, StatusCode::CREATED, &user).await
+}
+
+/// `POST /api/v1/auth/sign-in`: 200 with the user and a session cookie; 401 for a wrong
+/// address or password (the same answer for both, in about the same time); 429 after
+/// [`LOCKOUT_FAILURES`] failures for the address within [`LOCKOUT_MINUTES`].
+pub async fn sign_in(
+    State(state): State<AppState>,
+    Json(credentials): Json<Credentials>,
+) -> Result<Response, ApiError> {
+    let Some(email) = auth::normalize_email(&credentials.email) else {
+        return Err(wrong_credentials());
+    };
+    let failures: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM sign_in_failures
+         WHERE email = $1 AND created_at > now() - make_interval(mins => $2)",
+    )
+    .bind(&email)
+    .bind(LOCKOUT_MINUTES)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(database)?;
+    if failures >= LOCKOUT_FAILURES {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too_many_attempts",
+            "Too many attempts. Wait 15 minutes, then try again.",
+        ));
+    }
+
+    let found: Option<(Uuid, String, String)> =
+        sqlx::query_as("SELECT id, password_hash, role FROM users WHERE email = $1")
+            .bind(&email)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(database)?;
+    let password = credentials.password;
+    let user = match found {
+        Some((id, hash, role)) => {
+            let matches = blocking(move || auth::verify_password(&password, &hash)).await?;
+            matches.then(|| CurrentUser {
+                id,
+                email: email.clone(),
+                role,
+            })
+        }
+        None => {
+            blocking(move || auth::verify_against_nothing(&password)).await?;
+            None
+        }
+    };
+    let Some(user) = user else {
+        record_failure(&state, &email).await?;
+        return Err(wrong_credentials());
+    };
+    sqlx::query("DELETE FROM sign_in_failures WHERE email = $1")
+        .bind(&email)
+        .execute(&state.pool)
+        .await
+        .map_err(database)?;
+    signed_in(&state, StatusCode::OK, &user).await
+}
+
+/// `POST /api/v1/auth/sign-out`: ends this session, if there is one, and clears the cookie.
+/// Always 204: signing out twice is not an error.
+pub async fn sign_out(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    if let Some(token) = session_cookie(&headers) {
+        sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
+            .bind(&auth::session_token_hash(&token)[..])
+            .execute(&state.pool)
+            .await
+            .map_err(database)?;
+    }
+    Ok(signed_out())
+}
+
+/// `POST /api/v1/auth/sign-out-everywhere`: ends every session of the signed-in user (spec 11,
+/// session theft) and clears the cookie.
+pub async fn sign_out_everywhere(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Response, ApiError> {
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+        .bind(user.id)
+        .execute(&state.pool)
+        .await
+        .map_err(database)?;
+    Ok(signed_out())
+}
+
+/// `GET /api/v1/me`: the signed-in user, or 401.
+pub async fn me(user: CurrentUser) -> Json<Value> {
+    Json(json!({ "user": user.json() }))
+}
+
+async fn signed_in(
+    state: &AppState,
+    status: StatusCode,
+    user: &CurrentUser,
+) -> Result<Response, ApiError> {
+    let (token, hash) = auth::new_session_token();
+    sqlx::query(
+        "INSERT INTO sessions (user_id, token_hash, expires_at)
+         VALUES ($1, $2, now() + make_interval(secs => $3))",
+    )
+    .bind(user.id)
+    .bind(&hash[..])
+    .bind(SESSION_SECONDS as f64)
+    .execute(&state.pool)
+    .await
+    .map_err(database)?;
+    let cookie = format!(
+        "{COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age={SESSION_SECONDS}"
+    );
+    let mut response = (status, Json(json!({ "user": user.json() }))).into_response();
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, header_value(&cookie)?);
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
+fn signed_out() -> Response {
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    let clear = format!("{COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0");
+    response.headers_mut().insert(
+        header::SET_COOKIE,
+        HeaderValue::from_str(&clear).expect("a fixed cookie is a valid header"),
+    );
+    response
+}
+
+/// Records a failed sign-in and forgets failures older than the lockout window.
+async fn record_failure(state: &AppState, email: &str) -> Result<(), ApiError> {
+    sqlx::query(
+        "DELETE FROM sign_in_failures
+         WHERE email = $1 AND created_at <= now() - make_interval(mins => $2)",
+    )
+    .bind(email)
+    .bind(LOCKOUT_MINUTES)
+    .execute(&state.pool)
+    .await
+    .map_err(database)?;
+    sqlx::query("INSERT INTO sign_in_failures (email) VALUES ($1)")
+        .bind(email)
+        .execute(&state.pool)
+        .await
+        .map_err(database)?;
+    Ok(())
+}
+
+/// The session token from the `Cookie` headers, if one has the shape of a token. A cookie
+/// named the same twice, or a value of another shape, counts as no session.
+fn session_cookie(headers: &HeaderMap) -> Option<String> {
+    let mut found = None;
+    for value in headers.get_all(header::COOKIE) {
+        let Ok(text) = value.to_str() else { continue };
+        for pair in text.split(';') {
+            if let Some((name, value)) = pair.trim().split_once('=')
+                && name == COOKIE
+            {
+                if found.is_some() {
+                    return None;
+                }
+                found = Some(value.to_owned());
+            }
+        }
+    }
+    found.filter(|value| auth::is_session_token(value))
+}
+
+fn valid_email(input: &str) -> Result<String, ApiError> {
+    auth::normalize_email(input).ok_or_else(|| {
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_email",
+            "Enter an email address like name@example.ca.",
+        )
+    })
+}
+
+fn wrong_credentials() -> ApiError {
+    ApiError::new(
+        StatusCode::UNAUTHORIZED,
+        "wrong_credentials",
+        "That email and password do not match an account.",
+    )
+}
+
+fn unauthenticated() -> ApiError {
+    ApiError::new(
+        StatusCode::UNAUTHORIZED,
+        "unauthenticated",
+        "Sign in to continue.",
+    )
+}
+
+/// A database failure: the error's text can name tables and users, so only its kind is
+/// logged, and the client sees a plain 500.
+fn database(error: sqlx::Error) -> ApiError {
+    tracing::error!(
+        kind = database_error_kind(&error),
+        "a database query failed"
+    );
+    ApiError::from_status(StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+fn database_error_kind(error: &sqlx::Error) -> &'static str {
+    match error {
+        sqlx::Error::Database(_) => "database",
+        sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed => "pool",
+        sqlx::Error::Io(_) | sqlx::Error::Tls(_) => "connection",
+        _ => "other",
+    }
+}
+
+fn header_value(text: &str) -> Result<HeaderValue, ApiError> {
+    HeaderValue::from_str(text)
+        .map_err(|_| ApiError::from_status(StatusCode::INTERNAL_SERVER_ERROR))
+}
+
+/// Runs password hashing off the async threads: argon2 takes tens of milliseconds on purpose.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ApiError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| ApiError::from_status(StatusCode::INTERNAL_SERVER_ERROR))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::tests::TestDb;
+    use crate::logging::tests::capture;
+    use crate::test_support::{body_json, send};
+    use axum::body::Body;
+    use axum::http::Request;
+
+    fn app(state: AppState) -> axum::Router {
+        crate::with_middleware(crate::routes(state))
+    }
+
+    fn post(path: &str, body: Value, cookie: Option<&str>) -> Request<Body> {
+        let mut request = Request::post(path).header(header::CONTENT_TYPE, "application/json");
+        if let Some(cookie) = cookie {
+            request = request.header(header::COOKIE, cookie);
+        }
+        request.body(Body::from(body.to_string())).unwrap()
+    }
+
+    fn get_me(cookie: Option<&str>) -> Request<Body> {
+        let mut request = Request::get("/api/v1/me");
+        if let Some(cookie) = cookie {
+            request = request.header(header::COOKIE, cookie);
+        }
+        request.body(Body::empty()).unwrap()
+    }
+
+    /// The `name=value` part of the response's session cookie.
+    fn cookie_of(response: &Response) -> String {
+        let set = response.headers()[header::SET_COOKIE].to_str().unwrap();
+        set.split(';').next().unwrap().to_owned()
+    }
+
+    fn credentials(email: &str, password: &str) -> Value {
+        json!({ "email": email, "password": password })
+    }
+
+    const PASSWORD: &str = "a long enough password";
+
+    async fn sign_up_ok(state: &AppState, email: &str) -> String {
+        let response = send(
+            app(state.clone()),
+            post("/api/v1/auth/sign-up", credentials(email, PASSWORD), None),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        cookie_of(&response)
+    }
+
+    #[tokio::test]
+    async fn sign_up_creates_an_account_and_a_session() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let response = send(
+            app(state.clone()),
+            post(
+                "/api/v1/auth/sign-up",
+                credentials(" Ada@Example.CA ", PASSWORD),
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let set = response.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        for part in [
+            "__Host-session=",
+            "Path=/",
+            "HttpOnly",
+            "Secure",
+            "SameSite=Lax",
+            "Max-Age=2592000",
+        ] {
+            assert!(set.contains(part), "{set} lacks {part}");
+        }
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let body = body_json(response).await;
+        assert_eq!(body["user"]["email"], "ada@example.ca");
+        assert_eq!(body["user"]["role"], "candidate");
+
+        // The password is stored as an argon2id hash, the token only as its SHA-256.
+        let (stored,): (String,) = sqlx::query_as("SELECT password_hash FROM users")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert!(stored.starts_with("$argon2id$") && !stored.contains(PASSWORD));
+        let token = set
+            .split(';')
+            .next()
+            .unwrap()
+            .trim_start_matches("__Host-session=");
+        let (kept,): (Vec<u8>,) = sqlx::query_as("SELECT token_hash FROM sessions")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, auth::session_token_hash(token).to_vec());
+        assert_ne!(kept, token.as_bytes());
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn sign_up_refuses_bad_input_and_a_second_account_for_an_address() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let cases = [
+            (
+                credentials("not an address", PASSWORD),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid_email",
+            ),
+            (
+                credentials("ada@example.ca", "short"),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "weak_password",
+            ),
+        ];
+        for (body, status, code) in cases {
+            let response = send(app(state.clone()), post("/api/v1/auth/sign-up", body, None)).await;
+            assert_eq!(response.status(), status);
+            assert_eq!(body_json(response).await["error"]["code"], code);
+        }
+        // A field the client may not set (spec 7.2, role escalation) is refused outright.
+        let response = send(
+            app(state.clone()),
+            post(
+                "/api/v1/auth/sign-up",
+                json!({ "email": "ada@example.ca", "password": PASSWORD, "role": "admin" }),
+                None,
+            ),
+        )
+        .await;
+        assert!(response.status().is_client_error(), "{}", response.status());
+        let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(users, 0);
+
+        sign_up_ok(&state, "ada@example.ca").await;
+        let again = send(
+            app(state.clone()),
+            post(
+                "/api/v1/auth/sign-up",
+                credentials("ADA@example.ca", PASSWORD),
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(again.status(), StatusCode::CONFLICT);
+        assert_eq!(body_json(again).await["error"]["code"], "email_taken");
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn me_answers_the_signed_in_user_and_401_otherwise() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let cookie = sign_up_ok(&state, "ada@example.ca").await;
+
+        let response = send(app(state.clone()), get_me(Some(&cookie))).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(body_json(response).await["user"]["email"], "ada@example.ca");
+
+        let forged = format!("{COOKIE}={}", "a".repeat(64));
+        let doubled = format!("{cookie}; {cookie}");
+        for cookie in [
+            None,
+            Some(forged.as_str()),
+            Some("__Host-session=short"),
+            Some(doubled.as_str()),
+        ] {
+            let response = send(app(state.clone()), get_me(cookie)).await;
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{cookie:?}");
+            assert_eq!(
+                body_json(response).await["error"]["code"],
+                "unauthenticated"
+            );
+        }
+
+        // An expired session is no session.
+        sqlx::query("UPDATE sessions SET expires_at = now() - interval '1 second'")
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let response = send(app(state.clone()), get_me(Some(&cookie))).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn sign_in_gives_a_new_session_and_wrong_credentials_get_one_answer() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        sign_up_ok(&state, "ada@example.ca").await;
+
+        let ok = send(
+            app(state.clone()),
+            post(
+                "/api/v1/auth/sign-in",
+                credentials("ADA@example.ca", PASSWORD),
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(ok.status(), StatusCode::OK);
+        let cookie = cookie_of(&ok);
+        let me = send(app(state.clone()), get_me(Some(&cookie))).await;
+        assert_eq!(me.status(), StatusCode::OK);
+
+        let mut answers = Vec::new();
+        for body in [
+            credentials("ada@example.ca", "a wrong password"),
+            credentials("nobody@example.ca", PASSWORD),
+            credentials("not an address", PASSWORD),
+        ] {
+            let response = send(app(state.clone()), post("/api/v1/auth/sign-in", body, None)).await;
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+            assert!(!response.headers().contains_key(header::SET_COOKIE));
+            answers.push(body_json(response).await["error"].clone());
+        }
+        for answer in &answers {
+            assert_eq!(answer["code"], "wrong_credentials");
+            assert_eq!(answer["message"], answers[0]["message"]);
+        }
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn an_address_is_locked_after_five_failures_and_a_success_clears_the_count() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        sign_up_ok(&state, "ada@example.ca").await;
+        let wrong = || {
+            post(
+                "/api/v1/auth/sign-in",
+                credentials("ada@example.ca", "a wrong password"),
+                None,
+            )
+        };
+        let right = || {
+            post(
+                "/api/v1/auth/sign-in",
+                credentials("ada@example.ca", PASSWORD),
+                None,
+            )
+        };
+
+        // Four failures, then the right password still works and clears them.
+        for _ in 0..4 {
+            assert_eq!(
+                send(app(state.clone()), wrong()).await.status(),
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        assert_eq!(
+            send(app(state.clone()), right()).await.status(),
+            StatusCode::OK
+        );
+        for _ in 0..LOCKOUT_FAILURES {
+            assert_eq!(
+                send(app(state.clone()), wrong()).await.status(),
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        // Now even the right password is refused until the window passes.
+        let locked = send(app(state.clone()), right()).await;
+        assert_eq!(locked.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(
+            body_json(locked).await["error"]["code"],
+            "too_many_attempts"
+        );
+        // Another address is not affected.
+        sign_up_ok(&state, "grace@example.ca").await;
+        let other = post(
+            "/api/v1/auth/sign-in",
+            credentials("grace@example.ca", PASSWORD),
+            None,
+        );
+        assert_eq!(
+            send(app(state.clone()), other).await.status(),
+            StatusCode::OK
+        );
+
+        sqlx::query("UPDATE sign_in_failures SET created_at = now() - interval '16 minutes'")
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            send(app(state.clone()), right()).await.status(),
+            StatusCode::OK
+        );
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn sign_out_ends_one_session_and_sign_out_everywhere_ends_all() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let first = sign_up_ok(&state, "ada@example.ca").await;
+        let sign_in = || {
+            post(
+                "/api/v1/auth/sign-in",
+                credentials("ada@example.ca", PASSWORD),
+                None,
+            )
+        };
+        let second = cookie_of(&send(app(state.clone()), sign_in()).await);
+        let third = cookie_of(&send(app(state.clone()), sign_in()).await);
+
+        let out = send(
+            app(state.clone()),
+            post("/api/v1/auth/sign-out", json!({}), Some(&first)),
+        )
+        .await;
+        assert_eq!(out.status(), StatusCode::NO_CONTENT);
+        let cleared = out.headers()[header::SET_COOKIE].to_str().unwrap();
+        assert!(
+            cleared.starts_with("__Host-session=;") && cleared.contains("Max-Age=0"),
+            "{cleared}"
+        );
+        assert_eq!(
+            send(app(state.clone()), get_me(Some(&first)))
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            send(app(state.clone()), get_me(Some(&second)))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        // Signing out again, or without a session, is not an error.
+        let again = send(
+            app(state.clone()),
+            post("/api/v1/auth/sign-out", json!({}), Some(&first)),
+        )
+        .await;
+        assert_eq!(again.status(), StatusCode::NO_CONTENT);
+
+        let everywhere = send(
+            app(state.clone()),
+            post("/api/v1/auth/sign-out-everywhere", json!({}), Some(&second)),
+        )
+        .await;
+        assert_eq!(everywhere.status(), StatusCode::NO_CONTENT);
+        for cookie in [&second, &third] {
+            assert_eq!(
+                send(app(state.clone()), get_me(Some(cookie)))
+                    .await
+                    .status(),
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        let anonymous = send(
+            app(state.clone()),
+            post("/api/v1/auth/sign-out-everywhere", json!({}), None),
+        )
+        .await;
+        assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn another_site_cannot_sign_in() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        sign_up_ok(&state, "ada@example.ca").await;
+        let mut request = post(
+            "/api/v1/auth/sign-in",
+            credentials("ada@example.ca", PASSWORD),
+            None,
+        );
+        request
+            .headers_mut()
+            .insert("sec-fetch-site", HeaderValue::from_static("cross-site"));
+        let response = send(app(state.clone()), request).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(!response.headers().contains_key(header::SET_COOKIE));
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn no_address_password_or_token_reaches_the_log() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (log, _guard) = capture();
+        let cookie = sign_up_ok(&state, "secret.person@example.ca").await;
+        let wrong = credentials("secret.person@example.ca", "a wrong password");
+        send(
+            app(state.clone()),
+            post("/api/v1/auth/sign-in", wrong, None),
+        )
+        .await;
+        send(app(state.clone()), get_me(Some(&cookie))).await;
+        let logs = log.text();
+        let token = cookie.trim_start_matches("__Host-session=");
+        for secret in ["secret.person", PASSWORD, "a wrong password", token] {
+            assert!(!logs.contains(secret), "the log holds {secret}: {logs}");
+        }
+        assert!(logs.contains("/api/v1/auth/sign-up"), "{logs}");
+        db.drop_schema().await;
+    }
+
+    #[test]
+    fn session_cookie_is_read_among_other_cookies_only_in_its_shape() {
+        let token = "b".repeat(64);
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            HeaderValue::from_str(&format!("theme=dark; {COOKIE}={token}; x=1")).unwrap(),
+        );
+        assert_eq!(session_cookie(&headers), Some(token.clone()));
+        headers.insert(
+            header::COOKIE,
+            HeaderValue::from_static("session=bbbb; x=1"),
+        );
+        assert_eq!(session_cookie(&headers), None);
+        headers.insert(
+            header::COOKIE,
+            HeaderValue::from_str(&format!("{COOKIE}={}", "B".repeat(64))).unwrap(),
+        );
+        assert_eq!(session_cookie(&headers), None);
+    }
+}

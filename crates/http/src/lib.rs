@@ -1,5 +1,6 @@
 //! Routes, sessions, rate limits, request IDs, static files, health and server-sent events.
 
+pub mod accounts;
 pub mod cache;
 pub mod config;
 pub mod db;
@@ -18,7 +19,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get};
+use axum::routing::{any, get, post};
 use axum::serve::Listener;
 use tokio::signal::unix::{SignalKind, signal};
 use tower_http::catch_panic::CatchPanicLayer;
@@ -64,6 +65,14 @@ fn routes(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
+        .route("/api/v1/auth/sign-up", post(accounts::sign_up))
+        .route("/api/v1/auth/sign-in", post(accounts::sign_in))
+        .route("/api/v1/auth/sign-out", post(accounts::sign_out))
+        .route(
+            "/api/v1/auth/sign-out-everywhere",
+            post(accounts::sign_out_everywhere),
+        )
+        .route("/api/v1/me", get(accounts::me))
         .route("/api", any(api_not_found))
         .route("/api/", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
