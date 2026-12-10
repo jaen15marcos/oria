@@ -1,0 +1,13 @@
+{
+  "offset": 0, "limit": 100, "totalFound": 3,
+  "content": [
+    {"id": "744000166453320", "name": "Data Analyst", "refNumber": "REF1", "company": {"identifier": "Ubisoft2", "name": "Ubisoft"},
+     "releasedDate": "2026-12-10T14:12:57.340Z",
+     "location": {"city": "Toronto", "region": "Ontario", "country": "ca", "remote": false, "hybrid": true, "fullLocation": "Toronto, Ontario, Canada"}},
+    {"id": "744000166453321", "name": "Game Designer", "company": {"identifier": "Ubisoft2", "name": "Ubisoft"},
+     "releasedDate": "2026-12-10T14:12:57.340Z",
+     "location": {"city": "Lyon", "region": "Auvergne-Rhône-Alpes", "country": "fr", "remote": false, "fullLocation": "Lyon, Auvergne-Rhône-Alpes, France"}},
+    {"id": "744000166453322", "name": "Software Engineer", "company": {"identifier": "Ubisoft2", "name": "Ubisoft"},
+     "location": {"city": "Montreal", "country": "ca", "remote": false}}
+  ]
+}

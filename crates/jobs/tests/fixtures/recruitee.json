@@ -1,0 +1,11 @@
+{
+  "offers": [
+    {"id": 2201, "title": "Financial Analyst", "company_name": "Maple", "location": "Toronto, Ontario, Canada", "country_code": "CA",
+     "remote": false, "careers_url": "https://maple.recruitee.com/o/financial-analyst", "published_at": "2026-12-09 10:27:30 UTC",
+     "description": "<p>FP&amp;A for our clinics.</p>", "salary": {"min": "85000", "max": "100000", "currency": "CAD", "period": "year"},
+     "locations": [{"city": "Toronto", "state": "Ontario", "country": "Canada"}]},
+    {"id": 2202, "title": "Nurse", "company_name": "Maple", "location": "Amsterdam, Netherlands", "country_code": "NL",
+     "remote": false, "careers_url": "https://maple.recruitee.com/o/nurse", "published_at": "2026-12-01 09:00:00 UTC",
+     "description": "", "salary": {"min": null, "max": null, "currency": null, "period": null}}
+  ]
+}

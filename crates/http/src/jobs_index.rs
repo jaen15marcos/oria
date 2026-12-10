@@ -450,11 +450,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        Bases {
-            greenhouse: base.clone(),
-            lever: base.clone(),
-            ashby: base,
-        }
+        Bases::all(&base)
     }
 
     fn board(source: Source, name: &str, employer: &str) -> jobs::Company {

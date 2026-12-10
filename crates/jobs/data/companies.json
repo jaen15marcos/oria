@@ -1,5 +1,5 @@
 {
- "_note": "Companies whose public job boards the index reads (objectives 14 to 16). Boards were found by `app companies add` discovery and each listed at least one Canadian posting on 2026-12-10. Labels hq_country, size, industry and stage are a first draft written by the outside review (OWNER CONFIRM); areas, cities and the number of Canadian postings are derived from the postings by the server. Add companies with `app companies add \"Name\"` or `app companies import names.txt`.",
+ "_note": "Companies whose public job boards the index reads (objectives 14 to 16). Boards were found by `app companies add` discovery and each listed at least one Canadian posting on 2026-12-10. Labels hq_country, size, industry and stage are a first draft written by the outside review (OWNER CONFIRM); areas, cities and the number of Canadian postings are derived from the postings by the server. Add companies with `app companies add \"Name\"` (or with a known board: `app companies add \"Name\" --board=smartrecruiters/Ubisoft2`) or `app companies import names.txt`.",
  "companies": [
   {
    "name": "1Password",
@@ -1093,6 +1093,21 @@
     {
      "source": "greenhouse",
      "board": "twilio"
+    }
+   ]
+  },
+  {
+   "name": "Ubisoft",
+   "slug": "ubisoft",
+   "website": "ubisoft.com",
+   "hq_country": "FR",
+   "size": "5001+",
+   "industry": "media",
+   "stage": "enterprise",
+   "boards": [
+    {
+     "source": "smartrecruiters",
+     "board": "Ubisoft2"
     }
    ]
   },

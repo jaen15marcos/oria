@@ -24,6 +24,9 @@ pub enum Source {
     Greenhouse,
     Lever,
     Ashby,
+    SmartRecruiters,
+    Workable,
+    Recruitee,
 }
 
 impl Source {
@@ -32,14 +35,29 @@ impl Source {
             Source::Greenhouse => "greenhouse",
             Source::Lever => "lever",
             Source::Ashby => "ashby",
+            Source::SmartRecruiters => "smartrecruiters",
+            Source::Workable => "workable",
+            Source::Recruitee => "recruitee",
         }
     }
+
+    pub const ALL: [Source; 6] = [
+        Source::Greenhouse,
+        Source::Lever,
+        Source::Ashby,
+        Source::SmartRecruiters,
+        Source::Workable,
+        Source::Recruitee,
+    ];
 
     pub fn parse(text: &str) -> Option<Self> {
         match text {
             "greenhouse" => Some(Source::Greenhouse),
             "lever" => Some(Source::Lever),
             "ashby" => Some(Source::Ashby),
+            "smartrecruiters" => Some(Source::SmartRecruiters),
+            "workable" => Some(Source::Workable),
+            "recruitee" => Some(Source::Recruitee),
             _ => None,
         }
     }
@@ -484,8 +502,13 @@ pub fn ashby(answer: &Value) -> Vec<Posting> {
 
 /// How many postings a board's answer holds, wherever they are.
 pub fn count(source: Source, answer: &Value) -> usize {
+    if let Some(total) = answer.get("totalFound").and_then(Value::as_u64) {
+        return usize::try_from(total).unwrap_or(usize::MAX);
+    }
     let list = match source {
         Source::Lever => answer.as_array(),
+        Source::SmartRecruiters => answer.get("content").and_then(Value::as_array),
+        Source::Recruitee => answer.get("offers").and_then(Value::as_array),
         _ => answer.get("jobs").and_then(Value::as_array),
     };
     list.map_or(0, Vec::len)
@@ -497,7 +520,187 @@ pub fn postings(source: Source, answer: &Value) -> Vec<Posting> {
         Source::Greenhouse => greenhouse(answer),
         Source::Lever => lever(answer),
         Source::Ashby => ashby(answer),
+        Source::SmartRecruiters => smartrecruiters(answer),
+        Source::Workable => workable(answer),
+        Source::Recruitee => recruitee(answer),
     }
+}
+
+/// The company name a board's answer carries, where it has one: a token that belongs to
+/// another company is refused by discovery (objective 17).
+pub fn board_name(source: Source, answer: &Value) -> Option<String> {
+    let name = match source {
+        Source::SmartRecruiters => answer.pointer("/content/0/company/name"),
+        Source::Workable => answer.get("name"),
+        Source::Recruitee => answer.pointer("/offers/0/company_name"),
+        _ => None,
+    };
+    name.and_then(Value::as_str).map(str::to_owned)
+}
+
+/// "2026-12-09 10:27:30 UTC" or "2026-12-09" as RFC 3339.
+fn rfc3339(text: &str) -> Option<String> {
+    let text = text.trim().trim_end_matches(" UTC");
+    let (date, time) = text.split_once([' ', 'T']).unwrap_or((text, "00:00:00"));
+    let ok = date.len() == 10 && date.as_bytes()[4] == b'-' && time.len() >= 8;
+    ok.then(|| format!("{date}T{}Z", &time[..8]))
+}
+
+/// Postings of a SmartRecruiters company (`/v1/companies/{id}/postings`, pages merged by the
+/// reader). The list carries no description; the posting page has it.
+pub fn smartrecruiters(answer: &Value) -> Vec<Posting> {
+    let jobs = answer
+        .get("content")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten();
+    jobs.filter_map(|job| {
+        let place = job.get("location").cloned().unwrap_or_default();
+        let location = text(&place, "fullLocation").unwrap_or_else(|| {
+            let mut parts: Vec<String> = ["city", "region"]
+                .iter()
+                .filter_map(|k| text(&place, k))
+                .collect();
+            match place.get("country").and_then(Value::as_str) {
+                Some("ca") => parts.push("Canada".into()),
+                Some(code) => parts.push(code.to_uppercase()),
+                None => {}
+            }
+            parts.join(", ")
+        });
+        let in_canada = place.get("country").and_then(Value::as_str) == Some("ca");
+        let remote = place.get("remote").and_then(Value::as_bool) == Some(true);
+        if !(in_canada || is_canadian(&location) || (remote && remote_in_canada(&location))) {
+            return None;
+        }
+        let company = job.pointer("/company/identifier").and_then(Value::as_str)?;
+        let id = text(job, "id")?;
+        Some(Posting {
+            url: format!("https://jobs.smartrecruiters.com/{company}/{id}"),
+            external_id: id,
+            title: text(job, "name")?,
+            location,
+            remote,
+            posted_at: text(job, "releasedDate"),
+            pay: None,
+            requisition_id: text(job, "refNumber"),
+            description: String::new(),
+            raw: job.clone(),
+        })
+    })
+    .collect()
+}
+
+/// Postings of a Workable account (`/api/v1/widget/accounts/{account}`).
+pub fn workable(answer: &Value) -> Vec<Posting> {
+    let jobs = answer
+        .get("jobs")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten();
+    jobs.filter_map(|job| {
+        let mut places: Vec<String> = Vec::new();
+        let main: Vec<String> = ["city", "state", "country"]
+            .iter()
+            .filter_map(|k| text(job, k))
+            .collect();
+        if !main.is_empty() {
+            places.push(main.join(", "));
+        }
+        for place in job
+            .get("locations")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let parts: Vec<String> = ["city", "region", "country"]
+                .iter()
+                .filter_map(|k| text(place, k))
+                .collect();
+            let joined = parts.join(", ");
+            if !joined.is_empty() && !places.contains(&joined) {
+                places.push(joined);
+            }
+        }
+        let location = places.join("; ");
+        let remote = job.get("telecommuting").and_then(Value::as_bool) == Some(true);
+        if !(is_canadian(&location) || (remote && remote_in_canada(&location))) {
+            return None;
+        }
+        Some(Posting {
+            external_id: text(job, "shortcode")?,
+            title: text(job, "title")?,
+            location,
+            remote,
+            url: text(job, "url").or_else(|| text(job, "shortlink"))?,
+            posted_at: text(job, "published_on").and_then(|date| rfc3339(&date)),
+            pay: None,
+            requisition_id: text(job, "code"),
+            description: String::new(),
+            raw: job.clone(),
+        })
+    })
+    .collect()
+}
+
+/// Postings of a Recruitee company (`https://{company}.recruitee.com/api/offers/`).
+pub fn recruitee(answer: &Value) -> Vec<Posting> {
+    let jobs = answer
+        .get("offers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten();
+    jobs.filter_map(|job| {
+        let mut places: Vec<String> = text(job, "location").into_iter().collect();
+        for place in job
+            .get("locations")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let parts: Vec<String> = ["city", "state", "country"]
+                .iter()
+                .filter_map(|k| text(place, k))
+                .collect();
+            let joined = parts.join(", ");
+            if !joined.is_empty() && !places.contains(&joined) {
+                places.push(joined);
+            }
+        }
+        let location = places.join("; ");
+        let in_canada = job.get("country_code").and_then(Value::as_str) == Some("CA");
+        let remote = job.get("remote").and_then(Value::as_bool) == Some(true);
+        if !(in_canada || is_canadian(&location) || (remote && remote_in_canada(&location))) {
+            return None;
+        }
+        let description = truncate(html::to_text(&text(job, "description").unwrap_or_default()));
+        let structured = job.get("salary").and_then(|salary| {
+            let yearly = salary.get("period").and_then(Value::as_str) == Some("year");
+            let cad = salary.get("currency").and_then(Value::as_str) == Some("CAD");
+            if !(yearly && cad) {
+                return None;
+            }
+            let amount = |key: &str| {
+                salary
+                    .get(key)
+                    .and_then(|v| v.as_f64().or_else(|| v.as_str()?.parse().ok()))
+            };
+            pay::yearly(amount("min")? as u64, amount("max")? as u64)
+        });
+        Some(Posting {
+            external_id: job.get("id")?.to_string(),
+            title: text(job, "title")?,
+            location,
+            remote,
+            url: text(job, "careers_url")?,
+            posted_at: text(job, "published_at").and_then(|at| rfc3339(&at)),
+            pay: structured.or_else(|| pay::from_text(&description)),
+            requisition_id: None,
+            description,
+            raw: job.clone(),
+        })
+    })
+    .collect()
 }
 
 #[cfg(test)]
@@ -724,6 +927,64 @@ mod tests {
             super::postings(Source::Greenhouse, &fixture("greenhouse.json")).len(),
             3
         );
+    }
+
+    #[test]
+    fn smartrecruiters_workable_and_recruitee_postings_keep_canada() {
+        let sr = smartrecruiters(&fixture("smartrecruiters.json"));
+        assert_eq!(
+            sr.iter().map(|p| p.title.as_str()).collect::<Vec<_>>(),
+            ["Data Analyst", "Software Engineer"]
+        );
+        assert_eq!(
+            sr[0].url,
+            "https://jobs.smartrecruiters.com/Ubisoft2/744000166453320"
+        );
+        assert_eq!(sr[0].requisition_id.as_deref(), Some("REF1"));
+        assert_eq!(sr[1].location, "Montreal, Canada");
+        assert_eq!(
+            count(Source::SmartRecruiters, &fixture("smartrecruiters.json")),
+            3
+        );
+        assert_eq!(
+            board_name(Source::SmartRecruiters, &fixture("smartrecruiters.json")).as_deref(),
+            Some("Ubisoft")
+        );
+
+        let wk = workable(&fixture("workable.json"));
+        assert_eq!(wk.len(), 1);
+        assert_eq!(
+            (wk[0].external_id.as_str(), wk[0].location.as_str()),
+            ("A1B2C3", "Ottawa, Ontario, Canada")
+        );
+        assert_eq!(wk[0].posted_at.as_deref(), Some("2026-12-01T00:00:00Z"));
+        assert_eq!(
+            board_name(Source::Workable, &fixture("workable.json")).as_deref(),
+            Some("Fellow")
+        );
+        assert_eq!(count(Source::Workable, &fixture("workable.json")), 2);
+
+        let rc = recruitee(&fixture("recruitee.json"));
+        assert_eq!(rc.len(), 1);
+        assert_eq!(
+            rc[0].pay,
+            Some(Pay {
+                min: 85_000,
+                max: 100_000
+            })
+        );
+        assert_eq!(rc[0].posted_at.as_deref(), Some("2026-12-09T10:27:30Z"));
+        assert_eq!(rc[0].description, "FP&A for our clinics.");
+        assert_eq!(
+            board_name(Source::Recruitee, &fixture("recruitee.json")).as_deref(),
+            Some("Maple")
+        );
+        assert_eq!(count(Source::Recruitee, &fixture("recruitee.json")), 2);
+        assert_eq!(board_name(Source::Lever, &fixture("lever.json")), None);
+        for source in Source::ALL {
+            assert_eq!(Source::parse(source.as_str()), Some(source));
+        }
+        assert_eq!(rfc3339("yesterday"), None);
     }
 
     #[test]

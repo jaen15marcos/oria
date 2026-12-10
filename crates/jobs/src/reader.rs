@@ -17,6 +17,10 @@ pub struct Bases {
     pub greenhouse: String,
     pub lever: String,
     pub ashby: String,
+    pub smartrecruiters: String,
+    pub workable: String,
+    /// Recruitee has a host per company: `{board}` is replaced by the board.
+    pub recruitee: String,
 }
 
 impl Default for Bases {
@@ -25,9 +29,30 @@ impl Default for Bases {
             greenhouse: "https://boards-api.greenhouse.io".into(),
             lever: "https://api.lever.co".into(),
             ashby: "https://api.ashbyhq.com".into(),
+            smartrecruiters: "https://api.smartrecruiters.com".into(),
+            workable: "https://apply.workable.com".into(),
+            recruitee: "https://{board}.recruitee.com".into(),
         }
     }
 }
+
+impl Bases {
+    /// Every source at one address (tests' local stand-ins; Recruitee under `/recruitee/`).
+    pub fn all(base: &str) -> Self {
+        Self {
+            greenhouse: base.into(),
+            lever: base.into(),
+            ashby: base.into(),
+            smartrecruiters: base.into(),
+            workable: base.into(),
+            recruitee: format!("{base}/recruitee/{{board}}"),
+        }
+    }
+}
+
+/// SmartRecruiters pages: at most this many, of [`PAGE`] postings each.
+const PAGES: usize = 10;
+const PAGE: usize = 100;
 
 #[derive(Debug, PartialEq)]
 pub enum Fetched {
@@ -37,6 +62,8 @@ pub enum Fetched {
         postings: Vec<Posting>,
         /// Every posting on the board, in Canada or not.
         total: usize,
+        /// The company name the answer carries, where the source has one.
+        name: Option<String>,
         etag: Option<String>,
         last_modified: Option<String>,
     },
@@ -94,6 +121,47 @@ impl Reader {
                 "{}/posting-api/job-board/{board}?includeCompensation=true",
                 self.bases.ashby
             ),
+            Source::SmartRecruiters => format!(
+                "{}/v1/companies/{board}/postings?limit={PAGE}",
+                self.bases.smartrecruiters
+            ),
+            Source::Workable => format!("{}/api/v1/widget/accounts/{board}", self.bases.workable),
+            Source::Recruitee => format!(
+                "{}/api/offers/",
+                self.bases.recruitee.replace("{board}", board)
+            ),
+        }
+    }
+
+    /// The other pages of a SmartRecruiters answer, merged into its `content`.
+    async fn more_pages(&self, board: &str, answer: &mut Value) {
+        let total = answer
+            .get("totalFound")
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as usize;
+        let mut offset = PAGE;
+        while offset < total && offset < PAGES * PAGE {
+            self.wait_for(Source::SmartRecruiters.as_str()).await;
+            let address = format!(
+                "{}&offset={offset}",
+                self.address(Source::SmartRecruiters, board)
+            );
+            let Ok(response) = self.client.get(address).send().await else {
+                break;
+            };
+            let Ok(page) = response.json::<Value>().await else {
+                break;
+            };
+            let Some(more) = page.get("content").and_then(Value::as_array).cloned() else {
+                break;
+            };
+            if more.is_empty() {
+                break;
+            }
+            if let Some(content) = answer.get_mut("content").and_then(Value::as_array_mut) {
+                content.extend(more);
+            }
+            offset += PAGE;
         }
     }
 
@@ -180,13 +248,17 @@ impl Reader {
                 .map(str::to_owned)
         };
         let (etag, last_modified) = (header(ETAG), header(LAST_MODIFIED));
-        let answer: Value = response
+        let mut answer: Value = response
             .json()
             .await
             .map_err(|_| ReadError::Failed("the board's answer was not JSON".into()))?;
+        if source == Source::SmartRecruiters {
+            self.more_pages(board, &mut answer).await;
+        }
         Ok(Fetched::Postings {
             postings: postings(source, &answer),
             total: crate::count(source, &answer),
+            name: crate::board_name(source, &answer),
             etag,
             last_modified,
         })
@@ -250,14 +322,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        (
-            Bases {
-                greenhouse: base.clone(),
-                lever: base.clone(),
-                ashby: base,
-            },
-            seen,
-        )
+        (Bases::all(&base), seen)
     }
 
     #[tokio::test]
@@ -329,6 +394,53 @@ mod tests {
             nowhere.read(Source::Lever, "x", None, None).await,
             Err(ReadError::Failed(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn smartrecruiters_pages_are_merged_and_recruitee_has_a_host_per_company() {
+        use axum::extract::RawQuery;
+        let app = axum::Router::new()
+            .route(
+                "/v1/companies/Acme/postings",
+                get(|RawQuery(query): RawQuery| async move {
+                    let offset: usize = query
+                        .unwrap_or_default()
+                        .split('&')
+                        .find_map(|pair| pair.strip_prefix("offset="))
+                        .and_then(|o| o.parse().ok())
+                        .unwrap_or(0);
+                    let job = |n: usize| serde_json::json!({"id": n.to_string(), "name": format!("Role {n}"), "company": {"identifier": "Acme", "name": "Acme"}, "location": {"country": "ca", "city": "Toronto"}});
+                    let content: Vec<Value> = (offset..(offset + 100).min(150)).map(job).collect();
+                    axum::Json(serde_json::json!({"offset": offset, "limit": 100, "totalFound": 150, "content": content}))
+                }),
+            )
+            .route("/recruitee/maple/api/offers/", get(|| async { fixture("recruitee.json") }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let reader = Reader::new(Bases::all(&base), Duration::ZERO);
+        let Ok(Fetched::Postings {
+            postings,
+            total,
+            name,
+            ..
+        }) = reader
+            .read(Source::SmartRecruiters, "Acme", None, None)
+            .await
+        else {
+            panic!("not read");
+        };
+        assert_eq!(
+            (postings.len(), total, name.as_deref()),
+            (150, 150, Some("Acme"))
+        );
+        let Ok(Fetched::Postings { postings, .. }) =
+            reader.read(Source::Recruitee, "maple", None, None).await
+        else {
+            panic!("not read");
+        };
+        assert_eq!(postings.len(), 1);
+        assert_eq!(Bases::default().recruitee, "https://{board}.recruitee.com");
     }
 
     #[tokio::test]

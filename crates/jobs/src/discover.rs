@@ -1,7 +1,8 @@
 //! Finding a company's boards (objective 14): from its name, the tokens a board is likely to
-//! use ("Wealthsimple Technologies Inc." tries `wealthsimpletechnologies`, `wealthsimple`,
+//! use ("Wealthsimple Technologies Inc." tries `wealthsimple`, `wealthsimpletechnologiesinc`,
 //! `wealthsimple-technologies`), each tried on every source. A board counts when it answers
-//! with at least one posting; on Greenhouse, whose boards carry a name, the name must match
+//! with at least one posting; where the board carries a name (Greenhouse, SmartRecruiters,
+//! Workable, Recruitee), the name must match
 //! too, so a token that belongs to another company is not taken.
 
 use serde::Serialize;
@@ -95,7 +96,10 @@ pub async fn discover(reader: &Reader, name: &str, sources: &[Source]) -> Vec<Fo
     for &source in sources {
         for token in candidates(name) {
             let Ok(Fetched::Postings {
-                postings, total, ..
+                postings,
+                total,
+                name: own_name,
+                ..
             }) = reader.read(source, &token, None, None).await
             else {
                 continue;
@@ -103,7 +107,11 @@ pub async fn discover(reader: &Reader, name: &str, sources: &[Source]) -> Vec<Fo
             if total == 0 {
                 continue;
             }
-            if let Some(board_name) = board_name(reader, source, &token).await
+            let named = match own_name {
+                Some(name) => Some(name),
+                None => board_name(reader, source, &token).await,
+            };
+            if let Some(board_name) = named
                 && !same_company(name, &board_name)
             {
                 continue;
@@ -160,14 +168,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let reader = Reader::new(
-            crate::reader::Bases {
-                greenhouse: base.clone(),
-                lever: base.clone(),
-                ashby: base,
-            },
-            std::time::Duration::ZERO,
-        );
+        let reader = Reader::new(crate::reader::Bases::all(&base), std::time::Duration::ZERO);
         let all = [Source::Greenhouse, Source::Lever, Source::Ashby];
         let found = discover(&reader, "Faire Inc.", &all).await;
         assert_eq!(

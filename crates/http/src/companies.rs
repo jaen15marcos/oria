@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::config::Config;
 use crate::db;
 
-pub const SOURCES: [Source; 3] = [Source::Greenhouse, Source::Lever, Source::Ashby];
+pub const SOURCES: [Source; 6] = Source::ALL;
 
 /// The slug of a company name: lowercase letters, digits and hyphens.
 pub fn slug(name: &str) -> String {
@@ -26,19 +26,37 @@ pub fn slug(name: &str) -> String {
     out.trim_matches('-').to_owned()
 }
 
-/// Finds and stores the boards of one company; answers what was found.
+/// Finds and stores the boards of one company; answers what was found. A `known` board
+/// (`smartrecruiters/Ubisoft2`) is read instead of guessing: some sources use tokens no name
+/// gives.
 pub async fn add(
     pool: &sqlx::PgPool,
     reader: &Reader,
     name: &str,
     website: Option<&str>,
+    known: Option<(Source, &str)>,
 ) -> Result<Vec<Found>, sqlx::Error> {
     let name = name.trim();
     let slug = slug(name);
     if slug.is_empty() {
         return Ok(Vec::new());
     }
-    let found = discover(reader, name, &SOURCES).await;
+    let found = match known {
+        Some((source, board)) => match reader.read(source, board, None, None).await {
+            Ok(jobs::Fetched::Postings {
+                postings, total, ..
+            }) if total > 0 => {
+                vec![Found {
+                    source,
+                    board: board.to_owned(),
+                    total,
+                    canadian: postings.len(),
+                }]
+            }
+            _ => Vec::new(),
+        },
+        None => discover(reader, name, &SOURCES).await,
+    };
     if found.is_empty() {
         return Ok(found);
     }
@@ -92,7 +110,16 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
     let url = Config::database_url_from_env().map_err(|error| error.to_string())?;
     let pool = db::pool(&url)?;
     let reader = Reader::default();
-    let names: Vec<(String, Option<String>)> = match args {
+    let known: Option<(Source, String)> = args.iter().find_map(|arg| {
+        let (source, board) = arg.strip_prefix("--board=")?.split_once('/')?;
+        Some((Source::parse(source)?, board.to_owned()))
+    });
+    let args: Vec<String> = args
+        .iter()
+        .filter(|arg| !arg.starts_with("--board="))
+        .cloned()
+        .collect();
+    let names: Vec<(String, Option<String>)> = match args.as_slice() {
         [command, name, rest @ ..] if command == "add" => {
             vec![(name.clone(), rest.first().cloned())]
         }
@@ -105,12 +132,16 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
             .collect(),
         _ => {
             return Err(
-                "usage: app companies add \"Name\" [website] | app companies import <file>".into(),
+                "usage: app companies add \"Name\" [website] [--board=source/token] | app companies import <file>"
+                    .into(),
             );
         }
     };
     for (name, website) in names {
-        let found = add(&pool, &reader, &name, website.as_deref())
+        let board = known
+            .as_ref()
+            .map(|(source, board)| (*source, board.as_str()));
+        let found = add(&pool, &reader, &name, website.as_deref(), board)
             .await
             .map_err(|error| format!("the database refused: {error}"))?;
         println!("{}", line(&name, &found));
@@ -160,31 +191,30 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let reader = Reader::new(
-            jobs::reader::Bases {
-                greenhouse: base.clone(),
-                lever: base.clone(),
-                ashby: base,
-            },
-            Duration::ZERO,
-        );
+        let reader = Reader::new(jobs::reader::Bases::all(&base), Duration::ZERO);
 
         let found = add(
             &db.pool,
             &reader,
             " Neo Financial ",
             Some("neofinancial.com"),
+            None,
         )
         .await
         .unwrap();
         assert_eq!(found.len(), 1);
         assert!(
-            add(&db.pool, &reader, "Nobody At All", None)
+            add(&db.pool, &reader, "Nobody At All", None, None)
                 .await
                 .unwrap()
                 .is_empty()
         );
-        assert!(add(&db.pool, &reader, "!!", None).await.unwrap().is_empty());
+        assert!(
+            add(&db.pool, &reader, "!!", None, None)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         let (slug, website, labelled): (String, Option<String>, String) =
             sqlx::query_as("SELECT slug, website, labelled_by FROM companies")
                 .fetch_one(&db.admin)
@@ -196,6 +226,29 @@ mod tests {
         );
         let outcome = crate::jobs_index::refresh(&db.pool, &reader).await.unwrap();
         assert_eq!((outcome.boards, outcome.postings), (1, 1));
+        // A known board is read as given; one that does not answer is not stored.
+        let known = add(
+            &db.pool,
+            &reader,
+            "Neo",
+            None,
+            Some((Source::Ashby, "neofinancial")),
+        )
+        .await
+        .unwrap();
+        assert_eq!(known[0].board, "neofinancial");
+        assert!(
+            add(
+                &db.pool,
+                &reader,
+                "Gone",
+                None,
+                Some((Source::Lever, "gone"))
+            )
+            .await
+            .unwrap()
+            .is_empty()
+        );
         db.drop_schema().await;
     }
 }

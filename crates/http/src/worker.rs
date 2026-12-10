@@ -141,11 +141,7 @@ mod tests {
         .execute(&db.admin)
         .await
         .unwrap();
-        let nowhere = jobs::reader::Bases {
-            greenhouse: "http://127.0.0.1:9".into(),
-            lever: "http://127.0.0.1:9".into(),
-            ashby: "http://127.0.0.1:9".into(),
-        };
+        let nowhere = jobs::reader::Bases::all("http://127.0.0.1:9");
         let reader = jobs::Reader::new(nowhere, Duration::ZERO);
         let done = tick(&state, &reader, true, "https://app.example")
             .await

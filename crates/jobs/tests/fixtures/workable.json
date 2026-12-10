@@ -1,0 +1,11 @@
+{
+  "name": "Fellow",
+  "description": null,
+  "jobs": [
+    {"title": "Product Manager", "shortcode": "A1B2C3", "code": "PM-7", "telecommuting": false, "url": "https://apply.workable.com/j/A1B2C3",
+     "published_on": "2026-12-01", "country": "Canada", "city": "Ottawa", "state": "Ontario",
+     "locations": [{"country": "Canada", "countryCode": "CA", "city": "Ottawa", "region": "Ontario"}]},
+    {"title": "Account Executive", "shortcode": "D4E5F6", "telecommuting": true, "url": "https://apply.workable.com/j/D4E5F6",
+     "published_on": "2026-11-20", "country": "United States", "city": "Austin", "state": "Texas"}
+  ]
+}
