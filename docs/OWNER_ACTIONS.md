@@ -16,7 +16,7 @@ Only what needs a human: accounts, passwords, payments, legal text, design taste
 
 ## Things only you can do
 
-1. A model key: set `APP_ANTHROPIC_API_KEY` for `app web` and `app worker` so CVs are read and reasons are written by the model (without it, CVs wait as "queued" and reasons come from the facts). Ceilings: `APP_AI_USER_DAILY_USD`, `APP_AI_PRODUCT_MONTHLY_USD`.
+1. A model key (#74): in the Anthropic Console make a separate workspace for the product with a monthly spend limit and a key in it; store it with `security add-generic-password -a "$USER" -s oria-app-anthropic -w` and run `scripts/run-local.sh`. In production, the host's secret store as `APP_ANTHROPIC_API_KEY`. Without it, CVs wait as "queued" and reasons come from the facts. Ceilings: `APP_AI_USER_DAILY_USD`, `APP_AI_PRODUCT_MONTHLY_USD`.
 2. Email sending: a domain with SPF, DKIM and DMARC, and a provider. Until then the daily email waits in the `emails` table as "held".
 3. The test sets: label 50 to 100 cases each in `evals/cv-parse/` and `evals/ranking/` (drafts show the format).
 4. Hosting for the two instances behind a balancer (spec 6.4), the product name and domain (spec 15.7). The server's database user must not be a superuser or have `BYPASSRLS`, or row-level security does nothing (#56).

@@ -88,6 +88,8 @@ Append-only. Never read it whole: search it (`grep -n "^| 37 |" docs/decisions/L
 
 | 73 | 2026-12-10 | No daily email: reminders after 3 days away and after 7, then none | The owner's decision. The worker writes one reminder when a person has not been back for 3 days and one at 7 (a missed first is not sent late), each with the roles found while they were away; then nothing until they visit again, which sets `users.reminders_sent` back to 0. `PUT /api/v1/me/email {reminders}` turns them off. The wording is a draft; the owner wants a style close to Duolingo's later | Daily email | `crates/notify`, `crates/http/src/reminders.rs`, migration 0011 |
 
+| 74 | 2026-12-10 | The product's model key: never in a file, a log, a response or the browser | Locally the key sits in the macOS Keychain (item `oria-app-anthropic`) and `scripts/run-local.sh` hands it only to `app web` and `app worker`; in production it goes in the host's secret store as `APP_ANTHROPIC_API_KEY`. In the server it is a `SecretString` (its `Debug` prints nothing), only `crates/ai` sends it, and only to the model host; provider errors carry the status alone. The log test now also fails on `sk-ant-` and `x-api-key`. Use a key from a separate Console workspace with a monthly spend limit, not the build agents' key | A `.env` entry | `scripts/run-local.sh`, `crates/http/src/logging.rs` |
+
 ## OWNER CONFIRM items built so far
 
 None yet.

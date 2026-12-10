@@ -83,7 +83,9 @@ pub(crate) mod tests {
     }
 
     /// Text that must never be in a log: what the secrets this product handles look like.
-    const SECRET_PATTERNS: [&str; 12] = [
+    const SECRET_PATTERNS: [&str; 14] = [
+        "sk-ant-",
+        "x-api-key",
         "authorization",
         "bearer ",
         "cookie",
@@ -213,11 +215,13 @@ pub(crate) mod tests {
             r#"{"fields":{"message":"sk_live_abc"}}"#,
             r#"{"fields":{"message":"whsec_abc"}}"#,
             r#"{"fields":{"message":"-----BEGIN PRIVATE KEY-----"}}"#,
+            r#"{"fields":{"message":"key sk-ant-api03-abc"}}"#,
+            r#"{"fields":{"headers":"x-api-key: abc"}}"#,
         ] {
             assert!(secret_pattern_in(line).is_some(), "{line}");
         }
         let found: std::collections::BTreeSet<_> = SECRET_PATTERNS.into_iter().collect();
-        assert_eq!(found.len(), 12);
+        assert_eq!(found.len(), 14);
         assert_eq!(
             secret_pattern_in(r#"{"fields":{"message":"request finished","status":200}}"#),
             None
