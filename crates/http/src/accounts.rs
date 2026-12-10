@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::db;
 use crate::error::ApiError;
 
 /// The cookie that carries the session token. The `__Host-` prefix makes the browser refuse
@@ -58,14 +59,17 @@ impl FromRequestParts<AppState> for CurrentUser {
         let Some(token) = session_cookie(&parts.headers) else {
             return Err(unauthenticated());
         };
+        // No user is known until the session is found, so the lookup reads as the system.
+        let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
         let row: Option<(Uuid, String, String)> = sqlx::query_as(
             "SELECT u.id, u.email, u.role FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = $1 AND s.expires_at > now()",
         )
         .bind(&auth::session_token_hash(&token)[..])
-        .fetch_optional(&state.pool)
+        .fetch_optional(&mut *transaction)
         .await
         .map_err(database)?;
+        transaction.commit().await.map_err(database)?;
         let (id, email, role) = row.ok_or_else(unauthenticated)?;
         Ok(Self { id, email, role })
     }
@@ -86,13 +90,15 @@ pub async fn sign_up(
         ));
     }
     let hash = blocking(move || auth::hash_password(&credentials.password)).await?;
+    // The account and its first session are made together, or neither is.
+    let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
     let created: Option<(Uuid, String)> = sqlx::query_as(
         "INSERT INTO users (email, password_hash) VALUES ($1, $2)
          ON CONFLICT (email) DO NOTHING RETURNING id, role",
     )
     .bind(&email)
     .bind(&hash)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *transaction)
     .await
     .map_err(database)?;
     let Some((id, role)) = created else {
@@ -103,7 +109,7 @@ pub async fn sign_up(
         ));
     };
     let user = CurrentUser { id, email, role };
-    signed_in(&state, StatusCode::CREATED, &user).await
+    signed_in(transaction, StatusCode::CREATED, &user).await
 }
 
 /// `POST /api/v1/auth/sign-in`: 200 with the user and a session cookie; 401 for a wrong
@@ -116,13 +122,15 @@ pub async fn sign_in(
     let Some(email) = auth::normalize_email(&credentials.email) else {
         return Err(wrong_credentials());
     };
+    // Before the password is checked nobody is signed in: these steps read as the system.
+    let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
     let failures: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM sign_in_failures
          WHERE email = $1 AND created_at > now() - make_interval(mins => $2)",
     )
     .bind(&email)
     .bind(LOCKOUT_MINUTES)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *transaction)
     .await
     .map_err(database)?;
     if failures >= LOCKOUT_FAILURES {
@@ -136,9 +144,11 @@ pub async fn sign_in(
     let found: Option<(Uuid, String, String)> =
         sqlx::query_as("SELECT id, password_hash, role FROM users WHERE email = $1")
             .bind(&email)
-            .fetch_optional(&state.pool)
+            .fetch_optional(&mut *transaction)
             .await
             .map_err(database)?;
+    // The password check takes tens of milliseconds: no transaction is held open for it.
+    transaction.commit().await.map_err(database)?;
     let password = credentials.password;
     let user = match found {
         Some((id, hash, role)) => {
@@ -158,12 +168,13 @@ pub async fn sign_in(
         record_failure(&state, &email).await?;
         return Err(wrong_credentials());
     };
+    let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
     sqlx::query("DELETE FROM sign_in_failures WHERE email = $1")
         .bind(&email)
-        .execute(&state.pool)
+        .execute(&mut *transaction)
         .await
         .map_err(database)?;
-    signed_in(&state, StatusCode::OK, &user).await
+    signed_in(transaction, StatusCode::OK, &user).await
 }
 
 /// `POST /api/v1/auth/sign-out`: ends this session, if there is one, and clears the cookie.
@@ -173,11 +184,13 @@ pub async fn sign_out(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     if let Some(token) = session_cookie(&headers) {
+        let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
         sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
             .bind(&auth::session_token_hash(&token)[..])
-            .execute(&state.pool)
+            .execute(&mut *transaction)
             .await
             .map_err(database)?;
+        transaction.commit().await.map_err(database)?;
     }
     Ok(signed_out())
 }
@@ -188,11 +201,14 @@ pub async fn sign_out_everywhere(
     State(state): State<AppState>,
     user: CurrentUser,
 ) -> Result<Response, ApiError> {
+    // On behalf of the user: row-level security keeps every other user's sessions out of reach.
+    let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
     sqlx::query("DELETE FROM sessions WHERE user_id = $1")
         .bind(user.id)
-        .execute(&state.pool)
+        .execute(&mut *transaction)
         .await
         .map_err(database)?;
+    transaction.commit().await.map_err(database)?;
     Ok(signed_out())
 }
 
@@ -201,8 +217,9 @@ pub async fn me(user: CurrentUser) -> Json<Value> {
     Json(json!({ "user": user.json() }))
 }
 
+/// Adds a session for `user` to `transaction`, commits it, and answers with the cookie.
 async fn signed_in(
-    state: &AppState,
+    mut transaction: sqlx::Transaction<'static, sqlx::Postgres>,
     status: StatusCode,
     user: &CurrentUser,
 ) -> Result<Response, ApiError> {
@@ -214,9 +231,10 @@ async fn signed_in(
     .bind(user.id)
     .bind(&hash[..])
     .bind(SESSION_SECONDS as f64)
-    .execute(&state.pool)
+    .execute(&mut *transaction)
     .await
     .map_err(database)?;
+    transaction.commit().await.map_err(database)?;
     let cookie = format!(
         "{COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age={SESSION_SECONDS}"
     );
@@ -242,20 +260,22 @@ fn signed_out() -> Response {
 
 /// Records a failed sign-in and forgets failures older than the lockout window.
 async fn record_failure(state: &AppState, email: &str) -> Result<(), ApiError> {
+    let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
     sqlx::query(
         "DELETE FROM sign_in_failures
          WHERE email = $1 AND created_at <= now() - make_interval(mins => $2)",
     )
     .bind(email)
     .bind(LOCKOUT_MINUTES)
-    .execute(&state.pool)
+    .execute(&mut *transaction)
     .await
     .map_err(database)?;
     sqlx::query("INSERT INTO sign_in_failures (email) VALUES ($1)")
         .bind(email)
-        .execute(&state.pool)
+        .execute(&mut *transaction)
         .await
         .map_err(database)?;
+    transaction.commit().await.map_err(database)?;
     Ok(())
 }
 
@@ -424,7 +444,7 @@ mod tests {
 
         // The password is stored as an argon2id hash, the token only as its SHA-256.
         let (stored,): (String,) = sqlx::query_as("SELECT password_hash FROM users")
-            .fetch_one(&db.pool)
+            .fetch_one(&db.admin)
             .await
             .unwrap();
         assert!(stored.starts_with("$argon2id$") && !stored.contains(PASSWORD));
@@ -434,7 +454,7 @@ mod tests {
             .unwrap()
             .trim_start_matches("__Host-session=");
         let (kept,): (Vec<u8>,) = sqlx::query_as("SELECT token_hash FROM sessions")
-            .fetch_one(&db.pool)
+            .fetch_one(&db.admin)
             .await
             .unwrap();
         assert_eq!(kept, auth::session_token_hash(token).to_vec());
@@ -475,7 +495,7 @@ mod tests {
         .await;
         assert!(response.status().is_client_error(), "{}", response.status());
         let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
-            .fetch_one(&db.pool)
+            .fetch_one(&db.admin)
             .await
             .unwrap();
         assert_eq!(users, 0);
@@ -523,7 +543,7 @@ mod tests {
 
         // An expired session is no session.
         sqlx::query("UPDATE sessions SET expires_at = now() - interval '1 second'")
-            .execute(&db.pool)
+            .execute(&db.admin)
             .await
             .unwrap();
         let response = send(app(state.clone()), get_me(Some(&cookie))).await;
@@ -626,7 +646,7 @@ mod tests {
         );
 
         sqlx::query("UPDATE sign_in_failures SET created_at = now() - interval '16 minutes'")
-            .execute(&db.pool)
+            .execute(&db.admin)
             .await
             .unwrap();
         assert_eq!(

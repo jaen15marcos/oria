@@ -12,7 +12,7 @@ Read this, `docs/lessons.md` and the top of `docs/budget.md` at the start of eve
 ## M1 tasks
 
 - [x] M1-01 Accounts and sessions (2026-12-10, outside review; `docs/tasks/M1-01.md`). Email and password only; Apple, Google, email link and passkeys come later on the same `sessions` table (LOG #51).
-- [ ] M1-01b Row-level security (spec 7.3, LOG #54): an app role without `BYPASSRLS`, `SET LOCAL app.user_id` per transaction, policies on `users`, `sessions`, `feature_flag_users`; a test that a query without the setting sees no rows. Do this before M1-03 adds `profiles`.
+- [x] M1-01b Row-level security (2026-12-10, outside review; `docs/tasks/M1-01b.md`, LOG #55).
 - [ ] M1-02 Sign-in and sign-up screens in `web/` (router, the API client, phone width first, design review).
 - [ ] M1-03 The ten questions: `profiles` and `answers` tables, `PUT /api/v1/profile/answers/{n}`, the question flow on screen with the progress bar from 15% (spec 3.2, 3.3).
 - [ ] M1-04 Role taxonomy and Canadian city list (data files, searchable pickers wired to them).
@@ -30,6 +30,7 @@ Read this, `docs/lessons.md` and the top of `docs/budget.md` at the start of eve
 - **Database tests:** `crate::db::tests::TestDb::migrated()` gives a pool on a schema of its own; end with `drop_schema()`. A router test without a database uses `test_support::no_database()`.
 - **SQL:** sqlx 0.9 accepts only a `&'static str` as SQL, so a `format!` query does not compile. Bind every value. `clippy.toml` bans the escape hatches.
 - **Accounts (M1-01):** `crates/http/src/accounts.rs`. `POST /api/v1/auth/sign-up`, `/sign-in`, `/sign-out`, `/sign-out-everywhere`, `GET /api/v1/me`. A handler that needs the user takes `accounts::CurrentUser` as an argument (401 otherwise). Cookie `__Host-session` (30 days), only the token's SHA-256 is stored. Rules for addresses, passwords and tokens are in `crates/auth`. Lockout: 5 failures per address in 15 minutes. The front end calls these with `credentials: "same-origin"`; the `__Host-` cookie needs HTTPS, so in local development run the dev server through the Vite proxy on `localhost` (browsers treat `localhost` as secure).
+- **Row-level security (M1-01b):** `users`, `sessions`, `feature_flag_users`, `sign_in_failures` force it. Work for a signed-in user runs in `db::as_user(&pool, id)`; sign-up, sign-in, sessions, flags and workers in `db::as_system(&pool)`. A query outside both sees no rows. Tests run as the plain role `oria_app_test`; write fixtures through `TestDb.admin`. A new table fails `every_table_but_the_listed_ones_forces_row_level_security` until it has a policy.
 - **Flags:** `state.flags.current().is_enabled(key, user)`; flags are set with SQL until the owner console.
 - **Front end:** React in `web/`. Every colour, size and space value lives in `web/src/tokens.css` (`tokens.test.ts` fails on a literal anywhere else and computes WCAG AA for every text pairing). Components are in `web/src/components/`, plain CSS. The gallery (`web/src/Gallery.tsx`) is the whole app until M1-02 adds routes. Bundle: 150 KB of a 200 KB budget; split routes when adding the router.
 - **Design:** `docs/OWNER_DESIGN_NOTES.md` wins over spec section 10 where they differ. Design review: `cd web && npm run dev`, then the `apple-design-reviewer` subagent with the address and the screen.

@@ -19,14 +19,14 @@ Any change under `crates/*/migrations/`, any new `sqlx` query, any new table or 
 ### Tables
 
 1. UUIDv7 primary key; `created_at` and `updated_at` (`timestamptz`) on every table; UTC everywhere, displayed in the user's zone by the front end.
-2. A table holding user data gets row-level security in the same migration that creates it: `ENABLE` and `FORCE ROW LEVEL SECURITY`, and a policy comparing the owner column with the per-transaction user setting. The application role is not the table owner and has no `BYPASSRLS`.
+2. A table holding user data gets row-level security in the same migration that creates it: `ENABLE` and `FORCE ROW LEVEL SECURITY`, and a policy `USING (app_is_system() OR user_id = app_user_id())` with the same `WITH CHECK` (the functions are in migration 0003). The server's role is never a superuser and has no `BYPASSRLS`. The test `every_table_but_the_listed_ones_forces_row_level_security` in `db.rs` fails on a new table without it; a table with no user data goes in its `WITHOUT_ROW_SECURITY` list, with a decision row.
 3. Append-only tables (`credits_ledger`, `audit_events`, `application_events`) grant `INSERT` and `SELECT` only; no `UPDATE` or `DELETE` for the application role.
 4. Sensitive fields (self-identification, site passwords) are encrypted before they reach the database.
 
 ### Queries
 
 5. `sqlx` with bound parameters only. Never build SQL with `format!` or string concatenation. sqlx 0.9 accepts only a `&'static str` as SQL, so a `format!` query does not compile; `clippy.toml` bans the escape hatches (`AssertSqlSafe`, `QueryBuilder`, `raw_sql`).
-6. Every query function takes the acting user as its first argument, opens a transaction, sets the user for row-level security with `set_config(..., true)` (transaction-local), and filters by owner in the SQL as well. Both layers must hold.
+6. Every query function takes the acting user as its first argument, runs inside `db::as_user(&pool, user_id)` (a transaction with the user set for row-level security), and filters by owner in the SQL as well. Both layers must hold. `db::as_system(&pool)` sees every row: only for sign-up, sign-in, reading a session, loading flags and workers. Tests run as a plain role (`TestDb.pool`), so a query outside a scope sees nothing; fixtures are written with `TestDb.admin`.
 7. Name the columns; no `SELECT *`.
 8. Money and credits change inside one transaction with the thing they pay for (spend a credit and queue the submission together), under a unique key.
 

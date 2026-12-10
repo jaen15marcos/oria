@@ -7,6 +7,32 @@ use secrecy::{ExposeSecret, SecretString};
 // The migrations are the files in `crates/http/migrations`, compiled into the binary by
 // `sqlx::migrate!()` where they are used.
 
+/// A transaction that sees only `user`'s rows in the tables with row-level security
+/// (migration 0003). Use it for everything done on behalf of a signed-in user.
+pub async fn as_user(
+    pool: &sqlx::PgPool,
+    user: uuid::Uuid,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT set_config('app.user_id', $1, true)")
+        .bind(user.to_string())
+        .execute(&mut *transaction)
+        .await?;
+    Ok(transaction)
+}
+
+/// A transaction that sees every row. Only for work no single user owns: sign-up, sign-in,
+/// reading a session, loading flags, and workers. Everything else uses [`as_user`].
+pub async fn as_system(
+    pool: &sqlx::PgPool,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT set_config('app.scope', 'system', true)")
+        .execute(&mut *transaction)
+        .await?;
+    Ok(transaction)
+}
+
 /// How long `/readyz` waits for the database.
 pub const READY_LIMIT: Duration = Duration::from_secs(2);
 
@@ -97,11 +123,18 @@ pub(crate) mod tests {
             .expect(HOW_TO)
     }
 
+    /// The role the test pools run as: not a superuser and without `BYPASSRLS`, so row-level
+    /// security applies to every test as it will to the server (spec 7.3).
+    const TEST_ROLE: &str = "oria_app_test";
+
     /// A schema of its own in the test database, and a pool whose connections see nothing
-    /// else. Call `drop_schema` at the end: a test that fails leaves its schema behind
+    /// else and run as [`TEST_ROLE`]. `admin` is the same schema as the database's own user,
+    /// which row-level security does not stop: for a test's fixtures only. Call
+    /// `drop_schema` at the end: a test that fails leaves its schema behind
     /// (`docker compose down --volumes` empties the server).
     pub(crate) struct TestDb {
         pub pool: sqlx::PgPool,
+        pub admin: sqlx::PgPool,
         schema: String,
     }
 
@@ -115,6 +148,14 @@ pub(crate) mod tests {
                 .await
                 .expect(HOW_TO)
                 .expect(HOW_TO);
+            // Tests run at the same time: a role another test just made is not an error.
+            sqlx::query(
+                "DO $$ BEGIN CREATE ROLE oria_app_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
+                 EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$",
+            )
+            .execute(&mut *connection)
+            .await
+            .unwrap();
             // A schema cannot take its name as a bound value, and SQL is a literal at the
             // call (sqlx accepts only a &'static str): the name travels as a setting of this connection.
             sqlx::query("SELECT set_config('test.schema', $1, false)")
@@ -123,7 +164,8 @@ pub(crate) mod tests {
                 .await
                 .unwrap();
             sqlx::query(
-                "DO $$ BEGIN EXECUTE format('CREATE SCHEMA %I', current_setting('test.schema')); END $$",
+                "DO $$ BEGIN EXECUTE format('CREATE SCHEMA %I AUTHORIZATION oria_app_test',
+                 current_setting('test.schema')); END $$",
             )
             .execute(&mut *connection)
             .await
@@ -131,12 +173,18 @@ pub(crate) mod tests {
             drop(connection);
             admin.close().await;
 
-            // The schema is tied to the connection at start-up, so no query can forget it.
+            // The schema and the role are tied to the connection at start-up, so no query can
+            // forget them.
             let separator = if base.contains('?') { '&' } else { '?' };
-            let url =
-                SecretString::from(format!("{base}{separator}options=-csearch_path%3D{schema}"));
-            let pool = pool(&url).unwrap();
-            Self { pool, schema }
+            let admin_url = format!("{base}{separator}options=-csearch_path%3D{schema}");
+            let url = format!("{admin_url}%20-crole%3D{TEST_ROLE}");
+            let pool = pool(&SecretString::from(url)).unwrap();
+            let admin = super::pool(&SecretString::from(admin_url)).unwrap();
+            Self {
+                pool,
+                admin,
+                schema,
+            }
         }
 
         /// A schema with every migration applied.
@@ -161,6 +209,7 @@ pub(crate) mod tests {
             .unwrap();
             drop(connection);
             self.pool.close().await;
+            self.admin.close().await;
         }
 
         /// Runs every down migration, the newest first.
@@ -254,6 +303,129 @@ pub(crate) mod tests {
         // The compiled migrator read the same files: an up and a down for each pair.
         assert_eq!(known_versions().len() * 2, files.len());
         assert!(!files.is_empty());
+    }
+
+    /// The tables that hold no user's data and so need no row-level security. A new table
+    /// goes here only with a decision row saying why (spec 7.3).
+    const WITHOUT_ROW_SECURITY: [&str; 2] = ["_sqlx_migrations", "feature_flags"];
+
+    #[tokio::test]
+    async fn every_table_but_the_listed_ones_forces_row_level_security() {
+        let db = TestDb::migrated().await;
+        let open: Vec<String> = sqlx::query_scalar(
+            "SELECT relname::text FROM pg_class
+             WHERE relnamespace = current_schema()::regnamespace AND relkind = 'r'
+               AND NOT (relrowsecurity AND relforcerowsecurity)
+               AND relname <> ALL($1)
+             ORDER BY 1",
+        )
+        .bind(&WITHOUT_ROW_SECURITY[..])
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+        assert!(
+            open.is_empty(),
+            "tables without forced row-level security: {open:?}"
+        );
+        // The test role is what the server must be: row-level security applies to it.
+        let bypasses: bool = sqlx::query_scalar(
+            "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user",
+        )
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+        assert!(!bypasses);
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn row_level_security_shows_a_user_only_their_rows() {
+        let db = TestDb::migrated().await;
+        let (ada, grace) = (Uuid::now_v7(), Uuid::now_v7());
+        for (id, email) in [(ada, "ada@example.ca"), (grace, "grace@example.ca")] {
+            sqlx::query("INSERT INTO users (id, email, password_hash) VALUES ($1, $2, '')")
+                .bind(id)
+                .bind(email)
+                .execute(&db.admin)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO sessions (user_id, token_hash, expires_at)
+                 VALUES ($1, sha256($1::text::bytea), now() + interval '1 day')",
+            )
+            .bind(id)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        }
+        sqlx::query("INSERT INTO feature_flags (key) VALUES ('beta')")
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO feature_flag_users (flag_id, user_id, enabled)
+             SELECT id, $1, true FROM feature_flags",
+        )
+        .bind(ada)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO sign_in_failures (email) VALUES ('ada@example.ca')")
+            .execute(&db.admin)
+            .await
+            .unwrap();
+
+        const COUNTS: &str = "SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM sessions),
+                (SELECT count(*) FROM feature_flag_users), (SELECT count(*) FROM sign_in_failures)";
+        // Without a scope a query forgets nothing: it sees nothing.
+        let none: (i64, i64, i64, i64) = sqlx::query_as(COUNTS).fetch_one(&db.pool).await.unwrap();
+        assert_eq!(none, (0, 0, 0, 0));
+
+        let mut as_ada = as_user(&db.pool, ada).await.unwrap();
+        let own: (i64, i64, i64, i64) = sqlx::query_as(COUNTS)
+            .fetch_one(&mut *as_ada)
+            .await
+            .unwrap();
+        assert_eq!(own, (1, 1, 1, 0));
+        let ids: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM sessions")
+            .fetch_all(&mut *as_ada)
+            .await
+            .unwrap();
+        assert_eq!(ids, [ada]);
+        // Another user's rows can be neither changed nor made.
+        let changed = sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+            .bind(grace)
+            .execute(&mut *as_ada)
+            .await
+            .unwrap();
+        assert_eq!(changed.rows_affected(), 0);
+        let forged = sqlx::query(
+            "INSERT INTO sessions (user_id, token_hash, expires_at)
+             VALUES ($1, sha256('x'::bytea), now() + interval '1 day')",
+        )
+        .bind(grace)
+        .execute(&mut *as_ada)
+        .await
+        .unwrap_err();
+        assert_eq!(
+            forged.as_database_error().and_then(|e| e.code()).as_deref(),
+            Some("42501"),
+            "{forged}"
+        );
+        drop(as_ada);
+
+        // The scope ends with its transaction.
+        let after: (i64, i64, i64, i64) = sqlx::query_as(COUNTS).fetch_one(&db.pool).await.unwrap();
+        assert_eq!(after, (0, 0, 0, 0));
+
+        let mut system = as_system(&db.pool).await.unwrap();
+        let all: (i64, i64, i64, i64) = sqlx::query_as(COUNTS)
+            .fetch_one(&mut *system)
+            .await
+            .unwrap();
+        assert_eq!(all, (2, 2, 1, 1));
+        system.commit().await.unwrap();
+        db.drop_schema().await;
     }
 
     #[tokio::test]

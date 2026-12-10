@@ -69,15 +69,18 @@ fn bucket(key: &str, user: Uuid) -> u8 {
 type FlagRow = (String, bool, i16, Option<Uuid>, Option<bool>);
 
 /// Reads every flag from the `feature_flags` table and its per-user answers, in one query so
-/// the set is one moment of the table.
+/// the set is one moment of the table. The answers belong to every user, so this reads as the
+/// system (`db::as_system`).
 pub async fn load(pool: &sqlx::PgPool) -> Result<Flags, sqlx::Error> {
+    let mut transaction = crate::db::as_system(pool).await?;
     let rows: Vec<FlagRow> = sqlx::query_as(
         "SELECT f.key, f.enabled, f.rollout_percent, u.user_id, u.enabled
          FROM feature_flags f
          LEFT JOIN feature_flag_users u ON u.flag_id = f.id",
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *transaction)
     .await?;
+    transaction.commit().await?;
     let mut flags: HashMap<String, Flag> = HashMap::new();
     for (key, enabled, rollout_percent, user, answer) in rows {
         let flag = flags.entry(key).or_default();
@@ -291,25 +294,25 @@ mod tests {
     #[tokio::test]
     async fn flags_table_has_uuidv7_keys_and_keeps_updated_at() {
         let db = TestDb::migrated().await;
-        insert_flag(&db.pool, KEY, true, 10).await;
-        insert_answer(&db.pool, KEY, user(1), true).await;
+        insert_flag(&db.admin, KEY, true, 10).await;
+        insert_answer(&db.admin, KEY, user(1), true).await;
 
         let fresh: (i16, bool, i16, bool) = sqlx::query_as(
             "SELECT uuid_extract_version(f.id), f.updated_at = f.created_at,
                     uuid_extract_version(u.id), u.updated_at = u.created_at
              FROM feature_flags f JOIN feature_flag_users u ON u.flag_id = f.id",
         )
-        .fetch_one(&db.pool)
+        .fetch_one(&db.admin)
         .await
         .unwrap();
         assert_eq!(fresh, (7, true, 7, true));
 
         sqlx::query("UPDATE feature_flags SET rollout_percent = 20")
-            .execute(&db.pool)
+            .execute(&db.admin)
             .await
             .unwrap();
         sqlx::query("UPDATE feature_flag_users SET enabled = false")
-            .execute(&db.pool)
+            .execute(&db.admin)
             .await
             .unwrap();
         let changed: (bool, bool, bool, bool) = sqlx::query_as(
@@ -317,7 +320,7 @@ mod tests {
                     u.updated_at > u.created_at, pg_typeof(u.updated_at) = 'timestamptz'::regtype
              FROM feature_flags f JOIN feature_flag_users u ON u.flag_id = f.id",
         )
-        .fetch_one(&db.pool)
+        .fetch_one(&db.admin)
         .await
         .unwrap();
         assert_eq!(changed, (true, true, true, true));
@@ -327,15 +330,15 @@ mod tests {
     #[tokio::test]
     async fn flags_table_refuses_a_second_key_a_wrong_percentage_and_a_second_answer() {
         let db = TestDb::migrated().await;
-        insert_flag(&db.pool, KEY, true, 0).await;
-        insert_flag(&db.pool, "other", false, 100).await;
-        insert_answer(&db.pool, KEY, user(1), true).await;
+        insert_flag(&db.admin, KEY, true, 0).await;
+        insert_flag(&db.admin, "other", false, 100).await;
+        insert_answer(&db.admin, KEY, user(1), true).await;
 
         let same_key =
             sqlx::query("INSERT INTO feature_flags (key, rollout_percent) VALUES ($1, $2)")
                 .bind(KEY)
                 .bind(50_i16)
-                .execute(&db.pool)
+                .execute(&db.admin)
                 .await
                 .unwrap_err();
         assert_eq!(state(&same_key), UNIQUE, "{same_key}");
@@ -345,7 +348,7 @@ mod tests {
                 sqlx::query("INSERT INTO feature_flags (key, rollout_percent) VALUES ($1, $2)")
                     .bind(key)
                     .bind(percent)
-                    .execute(&db.pool)
+                    .execute(&db.admin)
                     .await
                     .unwrap_err();
             assert_eq!(state(&wrong), CHECK, "{key}: {wrong}");
@@ -357,7 +360,7 @@ mod tests {
         )
         .bind(KEY)
         .bind(user(1))
-        .execute(&db.pool)
+        .execute(&db.admin)
         .await
         .unwrap_err();
         assert_eq!(state(&second_answer), UNIQUE, "{second_answer}");
@@ -365,11 +368,11 @@ mod tests {
         // The answers of a flag go with the flag.
         sqlx::query("DELETE FROM feature_flags WHERE key = $1")
             .bind(KEY)
-            .execute(&db.pool)
+            .execute(&db.admin)
             .await
             .unwrap();
         let left: i64 = sqlx::query_scalar("SELECT count(*) FROM feature_flag_users")
-            .fetch_one(&db.pool)
+            .fetch_one(&db.admin)
             .await
             .unwrap();
         assert_eq!(left, 0);
@@ -381,14 +384,14 @@ mod tests {
         let db = TestDb::migrated().await;
         assert!(!load(&db.pool).await.unwrap().is_enabled(KEY, None));
 
-        insert_flag(&db.pool, "off", false, 100).await;
-        insert_flag(&db.pool, "everybody", true, 100).await;
-        insert_flag(&db.pool, "nobody", true, 0).await;
-        insert_flag(&db.pool, "some", true, 30).await;
-        insert_answer(&db.pool, "off", user(1), true).await;
-        insert_answer(&db.pool, "nobody", user(1), true).await;
-        insert_answer(&db.pool, "everybody", user(1), false).await;
-        insert_answer(&db.pool, "everybody", user(2), true).await;
+        insert_flag(&db.admin, "off", false, 100).await;
+        insert_flag(&db.admin, "everybody", true, 100).await;
+        insert_flag(&db.admin, "nobody", true, 0).await;
+        insert_flag(&db.admin, "some", true, 30).await;
+        insert_answer(&db.admin, "off", user(1), true).await;
+        insert_answer(&db.admin, "nobody", user(1), true).await;
+        insert_answer(&db.admin, "everybody", user(1), false).await;
+        insert_answer(&db.admin, "everybody", user(2), true).await;
 
         let loaded = load(&db.pool).await.unwrap();
         assert!(!loaded.is_enabled("off", Some(user(1))));
@@ -412,7 +415,7 @@ mod tests {
     async fn flags_loader_is_off_before_the_first_load_and_keeps_the_last_good_set() {
         let (log, _guard) = capture();
         let db = TestDb::migrated().await;
-        insert_flag(&db.pool, KEY, true, 100).await;
+        insert_flag(&db.admin, KEY, true, 100).await;
 
         let live = LiveFlags::default();
         assert!(!live.current().is_enabled(KEY, None));
@@ -444,7 +447,7 @@ mod tests {
             .clone()
             .refresh_every(db.pool.clone(), Duration::from_millis(20));
 
-        insert_flag(&db.pool, KEY, true, 100).await;
+        insert_flag(&db.admin, KEY, true, 100).await;
         let seen = async {
             while !live.current().is_enabled(KEY, None) {
                 tokio::time::sleep(Duration::from_millis(5)).await;
@@ -455,7 +458,7 @@ mod tests {
             .expect("the flag set in the table is in use");
 
         sqlx::query("UPDATE feature_flags SET enabled = false")
-            .execute(&db.pool)
+            .execute(&db.admin)
             .await
             .unwrap();
         let unseen = async {
