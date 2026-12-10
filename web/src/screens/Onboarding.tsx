@@ -264,6 +264,7 @@ function Choice({
       onContinue={() => value !== null && save(body(value))}
       busy={busy}
       pageTitle
+      focusOnShow
     />
   );
 }
@@ -304,6 +305,7 @@ function Roles({ profile, save, busy }: StepProps) {
       onContinue={() => save({ roles: chosen })}
       busy={busy}
       pageTitle
+      focusOnShow
     >
       {chosen.length < MAX_ROLES ? (
         <SearchablePicker
@@ -406,6 +408,7 @@ function Location({ profile, save, busy }: StepProps) {
       onContinue={() => save(needsCity ? { mode, city } : { mode })}
       busy={busy}
       pageTitle
+      focusOnShow
     >
       {needsCity && cities.length > 0 && (
         <SearchablePicker
@@ -471,6 +474,7 @@ function Employer({ profile, save, busy }: StepProps) {
       }
       busy={busy}
       pageTitle
+      focusOnShow
     >
       <TextField
         label="Companies you'd like to work for (optional)"
@@ -530,6 +534,7 @@ function Pay({ profile, save, busy }: StepProps) {
       onContinue={() => value !== null && save({ floor: Number(value) })}
       busy={busy}
       pageTitle
+      focusOnShow
     />
   );
 }
@@ -569,6 +574,7 @@ function Cv({ save, busy, sent }: StepProps) {
       onContinue={() => input.current?.click()}
       busy={busy || sending}
       pageTitle
+      focusOnShow
     >
       <input
         ref={input}
@@ -640,6 +646,8 @@ const STAGES = [
 function Reading({ onSettled }: { onSettled: (state: CvState) => void }) {
   const [state, setState] = useState<CvState>();
   const settle = useRef(onSettled);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   useEffect(() => {
     settle.current = onSettled;
   });
@@ -674,7 +682,12 @@ function Reading({ onSettled }: { onSettled: (state: CvState) => void }) {
   );
   return (
     <section className="question" aria-labelledby="reading-heading">
-      <h2 className="question-heading" id="reading-heading">
+      <h2
+        className="question-heading"
+        id="reading-heading"
+        tabIndex={-1}
+        ref={heading}
+      >
         <span className="question-text">Reading your CV</span>
       </h2>
       <ol className="onboarding-stages" aria-live="polite">
@@ -732,6 +745,7 @@ function Done({
         complete
         onContinue={onContinue}
         pageTitle
+        focusOnShow
       >
         {strength && (
           <div className="onboarding-stack">

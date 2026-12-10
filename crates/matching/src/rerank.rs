@@ -154,32 +154,42 @@ pub async fn rerank(
         .collect())
 }
 
-/// A reason written in code from the facts: the role, the place and the pay.
+/// A reason written in code from the facts: why it fits (the role, the place, the pay) and
+/// the skills it shares with the CV. It does not repeat the title and employer, which the
+/// screen already shows.
 pub fn fallback(person: &Person, candidate: &Candidate) -> String {
+    let wanted: Vec<String> = person
+        .roles
+        .iter()
+        .map(|role| role.to_lowercase())
+        .collect();
+    let role = profile::taxonomy::classify_title(&candidate.title)
+        .iter()
+        .map(|role| role.label.to_lowercase())
+        .find(|label| wanted.contains(label))
+        .or_else(|| wanted.first().cloned())
+        .unwrap_or_else(|| "the".to_owned());
     let place = if candidate.remote {
         "remote in Canada".to_owned()
     } else {
         format!("in {}", candidate.location)
     };
-    let mut reason = format!("{} at {}, {place}", candidate.title, candidate.employer);
+    let mut reason = format!("Fits your search for {role} roles {place}");
     if let Some(pay) = candidate.pay_max {
-        reason.push_str(&format!(", paying up to ${}", group(pay)));
+        reason.push_str(&format!(", and pays up to ${}", group(pay)));
     }
-    let skills: Vec<&String> = person
+    let text = profile::taxonomy::fold(&format!("{} {}", candidate.title, candidate.snippet));
+    let skills: Vec<&str> = person
         .skills
         .iter()
-        .filter(|skill| {
-            let text =
-                profile::taxonomy::fold(&format!("{} {}", candidate.title, candidate.snippet));
-            profile::taxonomy::has_phrase(&text, &profile::taxonomy::fold(skill))
-        })
+        .filter(|skill| profile::taxonomy::has_phrase(&text, &profile::taxonomy::fold(skill)))
+        .map(String::as_str)
         .take(2)
         .collect();
     if !skills.is_empty() {
-        let names: Vec<&str> = skills.iter().map(|s| s.as_str()).collect();
         reason.push_str(&format!(
             "; it asks for {}, which your CV shows",
-            names.join(" and ")
+            skills.join(" and ")
         ));
     }
     reason.push('.');
@@ -305,17 +315,22 @@ mod tests {
 
     #[test]
     fn the_fallback_reason_names_role_place_pay_and_shared_skills() {
-        let mut remote = candidate(1, "Data Scientist");
+        let mut remote = candidate(1, "Senior Data Scientist");
         assert_eq!(
             fallback(&person(), &remote),
-            "Data Scientist at Faire, in Toronto, ON, paying up to $175,000; it asks for Python and SQL, which your CV shows."
+            "Fits your search for data scientist roles in Toronto, ON, and pays up to $175,000; it asks for Python and SQL, which your CV shows."
         );
         remote.remote = true;
         remote.pay_max = None;
+        remote.title = "Analytics lead".into();
         remote.snippet = "Spreadsheets.".into();
         assert_eq!(
             fallback(&person(), &remote),
-            "Data Scientist at Faire, remote in Canada."
+            "Fits your search for data scientist roles remote in Canada."
+        );
+        assert_eq!(
+            fallback(&Person::default(), &remote),
+            "Fits your search for the roles remote in Canada."
         );
         assert_eq!(group(1_234_567), "1,234,567");
         assert_eq!(group(950), "950");

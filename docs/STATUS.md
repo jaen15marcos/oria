@@ -20,7 +20,7 @@ Read this, `docs/lessons.md` and the top of `docs/budget.md` at the start of eve
 - [x] M1-06 Job readers, de-duplication, open check, pay ranges (2026-12-10, outside review; `docs/tasks/M1-06.md`). Parsers tested against recorded board shapes; the board list in `crates/jobs/data/boards.json` is unverified (OWNER: curate it).
 - [x] M1-07 The `ai` gateway (2026-12-10, outside review; `docs/tasks/M1-07.md`). The test sets come with the tasks that use them (M1-05, M1-08) and need the owner's labels.
 - [x] M1-08 Daily matching with reasons; daily email (2026-12-10, outside review; `docs/tasks/M1-08.md`). Emails wait in the outbox as `held` until the owner sets up sending.
-- [ ] M1-09 User simulation of the whole M1 flow.
+- [x] M1-09 User simulation of the M1 flow (2026-12-10, outside review; `docs/sim/M1.md`): one medium finding (focus after each question) fixed; two low ones open. The `user-simulator` subagent repeats it before M1 is accepted.
 
 ## How the system works today
 

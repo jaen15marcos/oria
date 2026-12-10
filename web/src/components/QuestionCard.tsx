@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useSpring } from "../motion";
 import { Button } from "./Button";
 import "./QuestionCard.css";
@@ -29,6 +29,11 @@ export type QuestionCardProps<T extends string> = {
   canContinue?: boolean;
   /** While the answer is being saved: Continue is disabled. */
   busy?: boolean;
+  /**
+   * Moves focus to the question when the card appears, so keyboard and screen-reader users
+   * start at the new question, not at the top of the page.
+   */
+  focusOnShow?: boolean;
 };
 
 const START = 15;
@@ -65,12 +70,20 @@ export function QuestionCard<T extends string>({
   children,
   canContinue,
   busy = false,
+  focusOnShow = false,
 }: QuestionCardProps<T>) {
   const id = useId();
   const Heading = `h${level}` as const;
   const transition = useSpring();
   const progress = questionProgress(step, total, complete);
   const position = `Step ${step} of ${total}`;
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (focusOnShow) heading.current?.focus();
+    // Only when the card appears: a re-render must not move focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <section className="question" aria-labelledby={id}>
@@ -90,7 +103,12 @@ export function QuestionCard<T extends string>({
           transition={transition}
         />
       </div>
-      <Heading className="question-heading" id={id}>
+      <Heading
+        className="question-heading"
+        id={id}
+        ref={heading}
+        tabIndex={focusOnShow ? -1 : undefined}
+      >
         <span className="question-step">{position}</span>
         <span className="question-text">{question}</span>
       </Heading>

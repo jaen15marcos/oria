@@ -15,6 +15,11 @@
   background: var(--color-secondary-grouped-background);
 }
 
+/* Inside a card (the completion screen), set off from it. */
+.question .match {
+  background: var(--color-grouped-background);
+}
+
 .match-title {
   font: var(--font-headline);
   letter-spacing: var(--tracking-headline);

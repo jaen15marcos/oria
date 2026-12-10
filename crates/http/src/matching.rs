@@ -741,7 +741,7 @@ pub(crate) mod tests {
         assert_eq!(ids, [target.to_string(), fits.to_string()]);
         assert_eq!(
             body["matches"][1]["reason"],
-            "Data Scientist at Wealthsimple, in Toronto, ON, paying up to $150,000; it asks for Python and SQL, which your CV shows."
+            "Fits your search for data scientist roles in Toronto, ON, and pays up to $150,000; it asks for Python and SQL, which your CV shows."
         );
         assert!(body["ran_at"].as_str().unwrap().ends_with('Z'));
         let _ = remote;

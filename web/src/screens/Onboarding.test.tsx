@@ -198,8 +198,10 @@ describe("Onboarding", () => {
     choose("Applying now");
     next();
 
-    await heading(2);
+    const second = await heading(2);
     expect(progress()).toBeGreaterThan(15);
+    // Keyboard and screen-reader users start at the new question.
+    expect(document.activeElement).toBe(second);
     choose("Work permit");
     next();
 

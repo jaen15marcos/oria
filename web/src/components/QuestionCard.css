@@ -81,3 +81,8 @@
   text-align: center;
   color: var(--color-secondary-text);
 }
+
+/* Focus moved here by the screen, not by the person: no ring. */
+.question-heading:focus:not(:focus-visible) {
+  outline: none;
+}
