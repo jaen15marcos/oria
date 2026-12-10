@@ -298,8 +298,10 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn readyz_check_passes_on_a_migrated_database_and_one_that_is_ahead() {
-        let (log, _guard) = capture();
         let db = TestDb::migrated().await;
+        // Captured after the migrations: under a parallel run their advisory lock can wait past
+        // sqlx's one-second slow-statement threshold, and that warning is not the check's.
+        let (log, _guard) = capture();
         assert!(ready(&db.pool, READY_LIMIT).await);
         // The other instance is newer and has applied a migration this binary does not know.
         sqlx::query(
