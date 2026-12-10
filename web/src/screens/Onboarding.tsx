@@ -90,6 +90,23 @@ export function Onboarding({
   return (
     <main className="onboarding">
       <div className="onboarding-column">
+        {/* Always there, so the card stands at one height on every screen of the flow;
+            it holds Back while a question shows. */}
+        <div className="onboarding-bar">
+          {!done && !reading && step > 1 && (
+            <Button
+              variant="plain"
+              disabled={busy}
+              onClick={() => {
+                setProblem(undefined);
+                setStep(step - 1);
+              }}
+            >
+              <ChevronLeft aria-hidden="true" />
+              Back
+            </Button>
+          )}
+        </div>
         {done ? (
           <Done read={read} onContinue={() => onDone(state)} />
         ) : reading ? (
@@ -101,22 +118,6 @@ export function Onboarding({
           />
         ) : (
           <>
-            {/* Always there, so the card never moves when Back appears. */}
-            <div className="onboarding-bar">
-              {step > 1 && (
-                <Button
-                  variant="plain"
-                  disabled={busy}
-                  onClick={() => {
-                    setProblem(undefined);
-                    setStep(step - 1);
-                  }}
-                >
-                  <ChevronLeft aria-hidden="true" />
-                  Back
-                </Button>
-              )}
-            </div>
             <Step key={step} step={step} {...props} />
             {/* "Give, then take" (spec 3.3), under the card and only when there is good
                 news: a count of zero mid-way only discourages. */}
@@ -703,14 +704,15 @@ function Reading({ onSettled }: { onSettled: (state: CvState) => void }) {
   );
   return (
     <section className="question" aria-labelledby="reading-heading">
-      <h2
+      <title>Reading your CV</title>
+      <h1
         className="question-heading"
         id="reading-heading"
         tabIndex={-1}
         ref={heading}
       >
         <span className="question-text">Reading your CV</span>
-      </h2>
+      </h1>
       <ol className="onboarding-stages" aria-live="polite">
         {STAGES.map((stage, n) => (
           <li
@@ -768,17 +770,6 @@ function Done({
         pageTitle
         focusOnShow
       >
-        {strength && (
-          <div className="onboarding-stack">
-            <p>Your profile is {strength.percent}% complete.</p>
-            <ul className="onboarding-tips" aria-label="Ways to raise it">
-              {strength.tips.map((tip) => (
-                <li key={tip}>{tip}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {!strength && problem && <p className="onboarding-note">{problem}</p>}
         {first === undefined ? (
           <p className="onboarding-note" aria-busy="true">
             Finding your first matches…
@@ -791,6 +782,18 @@ function Done({
             again tomorrow.
           </p>
         )}
+        {/* After the matches (the reward comes first): how complete the profile is. */}
+        {strength && (
+          <div className="onboarding-strength">
+            <p>Your profile is {strength.percent}% complete.</p>
+            <ul className="onboarding-tips" aria-label="Ways to raise it">
+              {strength.tips.map((tip) => (
+                <li key={tip}>{tip}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {!strength && problem && <p className="onboarding-note">{problem}</p>}
       </QuestionCard>
       <Confetti />
     </div>

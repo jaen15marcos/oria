@@ -158,8 +158,20 @@
   background: currentColor;
 }
 
-.onboarding-tips {
-  margin: 0;
-  padding-left: var(--space-24);
+/* Profile strength: a quiet note on the card's axis, its tips as plain lines. */
+.onboarding-strength {
+  display: grid;
+  gap: var(--space-4);
+  text-align: center;
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
   color: var(--color-secondary-text);
+}
+
+.onboarding-tips {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

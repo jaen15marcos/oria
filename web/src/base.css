@@ -37,6 +37,14 @@ input {
   outline-offset: var(--focus-offset);
 }
 
+/*
+ * A heading or panel that only ever takes focus from the page itself (so the next Tab starts
+ * there, and a screen reader says it) is not a control: it draws no ring.
+ */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 svg.lucide {
   width: var(--icon);
   height: var(--icon);

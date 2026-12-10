@@ -116,7 +116,10 @@ export function QuestionCard<T extends string>({
         ref={heading}
         tabIndex={focusOnShow ? -1 : undefined}
       >
-        <span className="question-step">{position}</span>
+        {/* At completion the count has done its work: kept for screen readers only. */}
+        <span className={complete ? "visually-hidden" : "question-step"}>
+          {position}
+        </span>
         <span className="question-text">{question}</span>
       </Heading>
       {lead !== undefined && <p className="question-lead">{lead}</p>}
