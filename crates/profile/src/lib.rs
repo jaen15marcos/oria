@@ -4,6 +4,7 @@
 //! taxonomy and the city list (M1-04), `questions` the ten questions and what a valid answer
 //! is (M1-03), `pay` the three pay bands of question 7.
 
+pub mod cv;
 pub mod pay;
 pub mod questions;
 pub mod taxonomy;

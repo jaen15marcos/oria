@@ -4,6 +4,7 @@ pub mod accounts;
 pub mod ai_ledger;
 pub mod cache;
 pub mod config;
+pub mod cv;
 pub mod db;
 pub mod error;
 pub mod flags;
@@ -103,6 +104,13 @@ fn routes(state: AppState) -> Router {
         .route("/api/v1/profile", get(profile::show))
         .route("/api/v1/profile/answers/{step}", put(profile::answer))
         .route("/api/v1/profile/pay-bands", get(profile::pay_bands))
+        .route(
+            "/api/v1/profile/cv",
+            get(cv::show)
+                .put(cv::upload)
+                .layer(axum::extract::DefaultBodyLimit::max(cv::BODY_LIMIT)),
+        )
+        .route("/api/v1/profile/cv/text", post(cv::paste))
         .route("/api/v1/reference/roles", get(reference::roles))
         .route("/api/v1/reference/cities", get(reference::cities))
         .route("/api", any(api_not_found))

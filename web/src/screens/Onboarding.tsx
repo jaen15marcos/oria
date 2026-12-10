@@ -1,10 +1,12 @@
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   UNREACHABLE,
+  cv as cvApi,
   profile as profileApi,
+  type CvState,
   reference,
   type CityOption,
   type Profile,
@@ -20,7 +22,13 @@ import "./Onboarding.css";
 /** Saves one answer; resolves to whether it was stored. */
 type Save = (body: Record<string, unknown>) => Promise<boolean>;
 
-type StepProps = { profile: Profile; save: Save; busy: boolean };
+type StepProps = {
+  profile: Profile;
+  save: Save;
+  busy: boolean;
+  /** Called once a CV is accepted (question 10). */
+  sent: () => Promise<void>;
+};
 
 const TOTAL = 10;
 
@@ -35,6 +43,8 @@ export function Onboarding({
   const [state, setState] = useState(initial);
   const [step, setStep] = useState(Math.min(initial.next_step, TOTAL));
   const [done, setDone] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [read, setRead] = useState<CvState>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
@@ -55,12 +65,29 @@ export function Onboarding({
     }
   };
 
-  const props = { profile: state.profile, save, busy };
+  /** A CV was accepted: the profile may now be complete; follow the reading. */
+  const sent = async () => {
+    try {
+      setState(await profileApi.get());
+    } catch {
+      // The reading screen below says what it can; the profile is fetched again later.
+    }
+    setReading(true);
+  };
+
+  const props = { profile: state.profile, save, busy, sent };
   return (
     <main className="onboarding">
       <div className="onboarding-column">
         {done ? (
-          <Done onContinue={() => onDone(state)} />
+          <Done read={read} onContinue={() => onDone(state)} />
+        ) : reading ? (
+          <Reading
+            onSettled={(settled) => {
+              setRead(settled);
+              setDone(true);
+            }}
+          />
         ) : (
           <>
             {step > 1 && (
@@ -489,25 +516,179 @@ function Pay({ profile, save, busy }: StepProps) {
   );
 }
 
-function Cv({ save, busy }: StepProps) {
+const ACCEPT =
+  ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+function Cv({ save, busy, sent }: StepProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string>();
+
+  async function send(action: () => Promise<unknown>) {
+    setSending(true);
+    setProblem(undefined);
+    try {
+      await action();
+      await sent();
+    } catch (error) {
+      setProblem(error instanceof ApiError ? error.message : UNREACHABLE);
+      setSending(false);
+    }
+  }
+
   return (
     <QuestionCard<string>
       step={10}
       question="Add your CV"
-      lead="Your CV is the evidence behind every application. You can add it later."
+      lead="It becomes the evidence behind every application. Leave out anything you wouldn't share with an employer."
       options={[]}
       value={null}
       onChange={() => undefined}
       canContinue
-      continueLabel="Add it later"
-      onContinue={() => save({ value: "later" })}
-      busy={busy}
+      continueLabel="Upload your CV"
+      onContinue={() => input.current?.click()}
+      busy={busy || sending}
       pageTitle
-    />
+    >
+      <input
+        ref={input}
+        type="file"
+        accept={ACCEPT}
+        hidden
+        aria-label="CV file"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void send(() => cvApi.upload(file));
+        }}
+      />
+      <p className="onboarding-note">PDF or Word, up to 10 MB.</p>
+      {problem && (
+        <p className="onboarding-problem" role="alert">
+          {problem}
+        </p>
+      )}
+      {pasting ? (
+        <div className="onboarding-stack">
+          <div className="field">
+            <label className="field-label" htmlFor="cv-text">
+              Your CV as text
+            </label>
+            <textarea
+              id="cv-text"
+              className="field-input onboarding-textarea"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
+          </div>
+          <Button
+            variant="secondary"
+            disabled={sending || text.trim() === ""}
+            onClick={() => send(() => cvApi.paste(text))}
+          >
+            Use this text
+          </Button>
+        </div>
+      ) : (
+        <Button
+          variant="secondary"
+          disabled={sending}
+          onClick={() => setPasting(true)}
+        >
+          Paste the text instead
+        </Button>
+      )}
+      <Button
+        variant="plain"
+        disabled={busy || sending}
+        onClick={() => save({ value: "later" })}
+      >
+        Add it later
+      </Button>
+    </QuestionCard>
   );
 }
 
-function Done({ onContinue }: { onContinue: () => void }) {
+const STAGES = [
+  { status: "received", label: "Received" },
+  { status: "reading", label: "Opening the file" },
+  { status: "understanding", label: "Reading your experience" },
+  { status: "done", label: "Done" },
+] as const;
+
+/** Live stages while the CV is read, never a bare spinner (spec 3.3). */
+function Reading({ onSettled }: { onSettled: (state: CvState) => void }) {
+  const [state, setState] = useState<CvState>();
+  const settle = useRef(onSettled);
+  useEffect(() => {
+    settle.current = onSettled;
+  });
+
+  useEffect(() => {
+    let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const next = await cvApi.get();
+        if (!current) return;
+        setState(next);
+        const status = next.document?.status;
+        if (status === "done" || status === "queued" || status === "failed") {
+          settle.current(next);
+          return;
+        }
+      } catch {
+        // Try again at the next tick.
+      }
+      if (current) timer = setTimeout(poll, 800);
+    };
+    void poll();
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  const at = STAGES.findIndex(
+    (stage) => stage.status === (state?.document?.status ?? "received"),
+  );
+  return (
+    <section className="question" aria-labelledby="reading-heading">
+      <h2 className="question-heading" id="reading-heading">
+        <span className="question-text">Reading your CV</span>
+      </h2>
+      <ol className="onboarding-stages" aria-live="polite">
+        {STAGES.map((stage, n) => (
+          <li
+            key={stage.status}
+            className="onboarding-stage"
+            data-state={n < at ? "done" : n === at ? "now" : "later"}
+            aria-current={n === at ? "step" : undefined}
+          >
+            {n < at ? (
+              <Check aria-hidden="true" />
+            ) : (
+              <span className="onboarding-dot" aria-hidden="true" />
+            )}
+            {stage.label}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Done({
+  read,
+  onContinue,
+}: {
+  read?: CvState;
+  onContinue: () => void;
+}) {
+  const strength = read?.strength;
+  const problem = read?.document?.problem;
   return (
     <div className="onboarding-done">
       <QuestionCard<string>
@@ -521,7 +702,19 @@ function Done({ onContinue }: { onContinue: () => void }) {
         complete
         onContinue={onContinue}
         pageTitle
-      />
+      >
+        {strength && (
+          <div className="onboarding-stack">
+            <p>Your profile is {strength.percent}% complete.</p>
+            <ul className="onboarding-tips" aria-label="Ways to raise it">
+              {strength.tips.map((tip) => (
+                <li key={tip}>{tip}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {!strength && problem && <p className="onboarding-note">{problem}</p>}
+      </QuestionCard>
       <Confetti />
     </div>
   );

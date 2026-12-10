@@ -36,13 +36,14 @@ type Call = { key: string; body?: Record<string, unknown> };
 /** A server that accepts every answer and moves on; `fail` makes the next answer fail. */
 function server(start: ProfileState = empty) {
   const calls: Call[] = [];
-  const control = { fail: false };
+  const control = { fail: false, stages: [] as string[] };
   let state = structuredClone(start);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init: RequestInit) => {
       const key = `${init.method} ${path}`;
-      const body = init.body ? JSON.parse(init.body as string) : undefined;
+      const body =
+        typeof init.body === "string" ? JSON.parse(init.body) : undefined;
       calls.push({ key, body });
       const json = (status: number, value: unknown) =>
         new Response(JSON.stringify(value), { status });
@@ -67,6 +68,52 @@ function server(start: ProfileState = empty) {
         return json(200, {
           bands: [100000, 125000, 150000],
           from_postings: false,
+        });
+      }
+      if (key === "GET /api/v1/profile") return json(200, state);
+      if (
+        key === "PUT /api/v1/profile/cv" ||
+        key === "POST /api/v1/profile/cv/text"
+      ) {
+        if (control.fail) {
+          control.fail = false;
+          return json(422, {
+            error: {
+              code: "unreadable_cv",
+              message:
+                "Upload a PDF or a Word (.docx) file, or paste the text.",
+            },
+          });
+        }
+        state = {
+          profile: { ...state.profile, complete: true },
+          next_step: 11,
+        };
+        return json(202, {
+          document: {
+            id: "d",
+            filename: null,
+            status: "received",
+            problem: null,
+          },
+        });
+      }
+      if (key === "GET /api/v1/profile/cv") {
+        const status = control.stages.shift() ?? "done";
+        return json(200, {
+          document: {
+            id: "d",
+            filename: null,
+            status,
+            problem:
+              status === "queued"
+                ? "We'll read your CV shortly. You can carry on."
+                : null,
+          },
+          strength:
+            status === "done"
+              ? { percent: 54, tips: ["Add a project", "Add your education"] }
+              : null,
         });
       }
       const step = Number(path.split("/").pop());
@@ -195,7 +242,7 @@ describe("Onboarding", () => {
     next();
 
     await heading(10);
-    next("Add it later");
+    fireEvent.click(screen.getByRole("button", { name: "Add it later" }));
 
     await screen.findByRole("heading", { name: /You're all set/ });
     expect(progress()).toBe(100);
@@ -326,5 +373,86 @@ describe("Onboarding", () => {
     ]) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
+  });
+});
+
+describe("the CV", () => {
+  const atTen: ProfileState = { ...empty, next_step: 10 };
+
+  it("uploads a file, shows the reading stages, then the profile strength", async () => {
+    const { calls, control } = server(atTen);
+    control.stages = ["reading", "understanding", "done"];
+    const done = vi.fn();
+    render(<Onboarding initial={atTen} onDone={done} />);
+    await heading(10);
+    const file = new File(["%PDF-1.7"], "Ada CV.pdf", {
+      type: "application/pdf",
+    });
+    const input = screen.getByLabelText("CV file") as HTMLInputElement;
+    const picker = vi.spyOn(input, "click");
+    next("Upload your CV");
+    expect(picker).toHaveBeenCalled();
+    fireEvent.change(input, { target: { files: [file] } });
+    await screen.findByRole("heading", { name: "Reading your CV" });
+    expect(screen.getByText("Received")).toBeTruthy();
+    await screen.findByRole(
+      "heading",
+      { name: /You're all set/ },
+      { timeout: 4000 },
+    );
+    expect(screen.getByText("Your profile is 54% complete.")).toBeTruthy();
+    expect(
+      screen.getByRole("list", { name: "Ways to raise it" }).textContent,
+    ).toContain("Add a project");
+    const upload = calls.find((call) => call.key === "PUT /api/v1/profile/cv");
+    expect(upload).toBeTruthy();
+    const init = (vi
+      .mocked(fetch)
+      .mock.calls.find(
+        ([path, request]) =>
+          path === "/api/v1/profile/cv" &&
+          (request as RequestInit).method === "PUT",
+      ) ?? [])[1] as RequestInit;
+    expect((init.headers as Record<string, string>)["X-Filename"]).toBe(
+      "Ada%20CV.pdf",
+    );
+    expect(init.body).toBe(file);
+    next();
+    expect(done).toHaveBeenCalledWith(
+      expect.objectContaining({ next_step: 11 }),
+    );
+  });
+
+  it("pastes the text, says when a file is refused, and tells when reading waits", async () => {
+    const { calls, control } = server(atTen);
+    render(<Onboarding initial={atTen} onDone={vi.fn()} />);
+    await heading(10);
+    control.fail = true;
+    fireEvent.change(screen.getByLabelText("CV file"), {
+      target: { files: [new File(["<html>"], "cv.html")] },
+    });
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "PDF or a Word",
+    );
+
+    control.stages = ["queued"];
+    fireEvent.click(
+      screen.getByRole("button", { name: "Paste the text instead" }),
+    );
+    const use = screen.getByRole("button", { name: "Use this text" });
+    expect(use).toHaveProperty("disabled", true);
+    fireEvent.change(screen.getByLabelText("Your CV as text"), {
+      target: { value: "Ada Lovelace, data scientist" },
+    });
+    fireEvent.click(use);
+    await screen.findByRole("heading", { name: /You're all set/ });
+    expect(
+      screen.getByText("We'll read your CV shortly. You can carry on."),
+    ).toBeTruthy();
+    expect(
+      calls.find((call) => call.key === "POST /api/v1/profile/cv/text")?.body,
+    ).toEqual({
+      text: "Ada Lovelace, data scientist",
+    });
   });
 });

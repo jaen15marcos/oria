@@ -16,6 +16,7 @@ unsafe_code = "forbid"
 argon2 = "=0.6.0"
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 figment = { version = "=0.10.19", features = ["env"] }
+quick-xml = "=0.42.0"
 rand = "=0.10.5"
 reqwest = { version = "=0.13.5", default-features = false, features = ["json", "rustls"] }
 secrecy = { version = "=0.10.3", features = ["serde"] }
@@ -29,3 +30,4 @@ tower-http = { version = "=0.7.1", features = ["catch-panic", "fs"] }
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", features = ["json"] }
 uuid = { version = "=1.29.3", features = ["serde", "v7"] }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }

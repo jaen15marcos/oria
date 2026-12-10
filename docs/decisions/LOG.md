@@ -71,6 +71,9 @@ Append-only. Never read it whole: search it (`grep -n "^| 37 |" docs/decisions/L
 
 | 62 | 2026-12-10 | M1-07: the gateway, its ceilings and one licence exception | Routes in order with three tries and a breaker per route (3 failures, 30 s); ceilings checked before each call from `model_calls` (US$0.50 a user a day, US$50 a month by default, OWNER SET); when spending cannot be read every call is refused. No prompt is stored yet (spec 6.5 asks for them encrypted: later, with the key management of M2). `reqwest`'s platform verifier carries `webpki-root-certs` (CDLA-Permissive-2.0, the Mozilla root data): allowed in `deny.toml` for that crate only | Storing prompts now; `webpki-roots` | `crates/ai`, `crates/http/src/ai_ledger.rs`, `deny.toml` |
 
+| 63 | 2026-12-10 | M1-05: a PDF CV goes to the model whole; no PDF parser in the server | Spec 7.6 asks for PDF text from a sandboxed process, and spec 8 bans the Rust PDF crates. The models read PDFs themselves (layout included), so the file goes through `ai` as a document and nothing parses it here. Word files are read in memory (`zip`, `quick-xml`) with ceilings (2,000 entries, 4 MB of text). A PDF's employers cannot be checked against its text; its dates still are. OWNER CONFIRM | A `pdftotext` child process in the image | `crates/profile/src/cv.rs`, `crates/http/src/cv.rs` |
+| 64 | 2026-12-10 | M1-05: CVs are read in a spawned task, followed by polling | Spec 3.3 asks for live stages; the queue (`apalis`, spec 7.3) is not in yet. The upload answers 202 at once; the screen polls the status. A CV that cannot be read for want of a model waits as `queued` and the worker (M1-08) retries it, five times at most | Server-sent events; the queue first | `crates/http/src/cv.rs` |
+
 ## OWNER CONFIRM items built so far
 
 None yet.

@@ -14,25 +14,11 @@ export class ApiError extends Error {
 export const UNREACHABLE =
   "Can't reach oria right now. Check your connection and try again.";
 
-/**
- * Calls the API on this origin with the session cookie. Resolves to the parsed body (or
- * undefined for 204); rejects with an ApiError for any other answer.
- */
-export async function api<T>(
-  path: string,
-  init: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {},
-): Promise<T> {
+/** Sends a request on this origin with the session cookie and reads the answer. */
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, {
-      method: init.method ?? "GET",
-      credentials: "same-origin",
-      headers:
-        init.body === undefined
-          ? { Accept: "application/json" }
-          : { Accept: "application/json", "Content-Type": "application/json" },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    });
+    response = await fetch(path, { ...init, credentials: "same-origin" });
   } catch {
     throw new ApiError(0, "unreachable", UNREACHABLE);
   }
@@ -45,6 +31,24 @@ export async function api<T>(
     throw new ApiError(response.status, error.code, error.message);
   }
   throw new ApiError(response.status, "unexpected", UNREACHABLE);
+}
+
+/**
+ * Calls the API on this origin with the session cookie. Resolves to the parsed body (or
+ * undefined for 204); rejects with an ApiError for any other answer.
+ */
+export function api<T>(
+  path: string,
+  init: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {},
+): Promise<T> {
+  return send<T>(path, {
+    method: init.method ?? "GET",
+    headers:
+      init.body === undefined
+        ? { Accept: "application/json" }
+        : { Accept: "application/json", "Content-Type": "application/json" },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
 }
 
 export type User = { id: string; email: string; role: string };
@@ -98,6 +102,35 @@ export const profile = {
     api<{ bands: [number, number, number]; from_postings: boolean }>(
       "/api/v1/profile/pay-bands",
     ),
+};
+
+export type CvStatus =
+  "received" | "reading" | "understanding" | "done" | "queued" | "failed";
+
+export type CvState = {
+  document: {
+    id: string;
+    filename: string | null;
+    status: CvStatus;
+    problem: string | null;
+  } | null;
+  strength: { percent: number; tips: string[] } | null;
+};
+
+export const cv = {
+  get: () => api<CvState>("/api/v1/profile/cv"),
+  paste: (text: string) =>
+    api<CvState>("/api/v1/profile/cv/text", { method: "POST", body: { text } }),
+  /** Sends the file itself as the body; the server reads its kind from its first bytes. */
+  upload: (file: File) =>
+    send<CvState>("/api/v1/profile/cv", {
+      method: "PUT",
+      headers: {
+        Accept: "application/json",
+        "X-Filename": encodeURIComponent(file.name),
+      },
+      body: file,
+    }),
 };
 
 export type RoleOption = { id: string; label: string; family: string };

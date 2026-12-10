@@ -30,6 +30,7 @@ tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+zip.workspace = true
 tokio = { workspace = true, features = ["io-util", "sync"] }
 tower.workspace = true
 

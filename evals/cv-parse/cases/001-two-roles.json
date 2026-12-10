@@ -1,0 +1,12 @@
+{
+  "approved": false,
+  "input": "Priya Sharma — Data Analyst\nToronto, ON\n\nExperience\nData Analyst, Loblaw Companies — Jan 2022 to present\n- Built weekly sales dashboards in Power BI used by 40 store managers\n- Cut report preparation time from 6 hours to 1 with Python automation\nJunior Analyst, Rogers Communications — Jun 2020 to Dec 2021\n- Cleaned and joined churn data from three systems in SQL\n\nEducation\nBSc Statistics, McMaster University, 2020\n\nSkills: SQL, Python, Power BI, Excel",
+  "expected": {
+    "experience": [
+      { "employer": "Loblaw Companies", "title": "Data Analyst", "start": "2022-01", "end": "present" },
+      { "employer": "Rogers Communications", "title": "Junior Analyst", "start": "2020-06", "end": "2021-12" }
+    ],
+    "education": [{ "institution": "McMaster University", "credential": "BSc Statistics", "year": "2020" }],
+    "skills": ["SQL", "Python", "Power BI", "Excel"]
+  }
+}
