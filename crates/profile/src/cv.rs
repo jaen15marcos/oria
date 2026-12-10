@@ -101,7 +101,7 @@ pub fn text_of(kind: Kind, bytes: &[u8]) -> Result<String, Refused> {
 /// UTF-8 (a byte-order mark dropped) or UTF-16 with its mark; no NUL bytes, and not markup.
 pub fn plain_text(bytes: &[u8]) -> Result<String, Refused> {
     let utf16 = |little: bool| -> Option<String> {
-        let units = bytes[2..].chunks_exact(2).map(|pair| {
+        let units = bytes[2..].as_chunks::<2>().0.iter().map(|pair| {
             if little {
                 u16::from_le_bytes([pair[0], pair[1]])
             } else {
@@ -145,10 +145,12 @@ pub const MIN_PDF_TEXT_CHARS: usize = 200;
 /// which limits its own time, memory and files first (objective 19, LOG #79).
 pub fn pdf_markdown(bytes: &[u8]) -> Result<String, Refused> {
     let unreadable = Refused("This PDF has no readable text.");
-    let mut options = unpdf::ParseOptions::default();
-    options.parallel = false;
-    options.extract_resources = false;
-    options.pages = unpdf::PageSelection::Range(1..=MAX_PDF_PAGES);
+    let options = unpdf::ParseOptions {
+        parallel: false,
+        extract_resources: false,
+        pages: unpdf::PageSelection::Range(1..=MAX_PDF_PAGES),
+        ..unpdf::ParseOptions::default()
+    };
     let document =
         unpdf::parse_bytes_with_options(bytes, options).map_err(|_| unreadable.clone())?;
     let markdown = unpdf::render::to_markdown(&document, &unpdf::RenderOptions::default())
