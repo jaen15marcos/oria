@@ -66,6 +66,71 @@ button.grouped-row .grouped-title {
   color: var(--color-tint-text);
 }
 
+/* A link that saves a file acts in place too. */
+a.grouped-row[download] .grouped-title {
+  color: var(--color-tint-text);
+}
+
+button.grouped-row[data-destructive] .grouped-title {
+  color: var(--color-destructive-text);
+}
+
+button.grouped-row:disabled {
+  opacity: var(--dim-disabled);
+  cursor: default;
+}
+
+.grouped-footer {
+  padding: 0 var(--space-16);
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
+  color: var(--color-secondary-text);
+}
+
+label.grouped-row {
+  cursor: pointer;
+}
+
+/* The switch: a track with a thumb that slides; green when on, as on a phone. */
+.grouped-switch {
+  flex: none;
+  appearance: none;
+  position: relative;
+  width: var(--switch-width);
+  height: var(--switch-height);
+  margin: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-fill);
+  cursor: pointer;
+  transition: background-color var(--duration);
+}
+
+.grouped-switch::after {
+  content: "";
+  position: absolute;
+  inset: var(--switch-inset) auto var(--switch-inset) var(--switch-inset);
+  aspect-ratio: 1;
+  border-radius: var(--radius-pill);
+  background: var(--color-thumb-on-fill);
+  box-shadow: var(--shadow-thumb);
+  transition: translate var(--duration);
+}
+
+.grouped-switch:checked {
+  background: var(--color-success);
+}
+
+.grouped-switch:checked::after {
+  translate: calc(var(--switch-width) - var(--switch-height)) 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grouped-switch,
+  .grouped-switch::after {
+    transition: none;
+  }
+}
+
 .grouped-detail,
 .grouped-chevron {
   color: var(--color-secondary-text);

@@ -62,6 +62,16 @@ it("collapses when the large title leaves the viewport and expands when it retur
   expect(observers[0]?.disconnected).toBe(true);
 });
 
+it("has room for the way back on the leading side", () => {
+  render(<NavigationBar title="Settings" leading={<a href="/">Matches</a>} />);
+  const bar = screen.getByRole("banner");
+  expect(bar.contains(screen.getByRole("link", { name: "Matches" }))).toBe(
+    true,
+  );
+  // Before the title, so it is reached first.
+  expect(bar.firstElementChild?.textContent).toBe("Matches");
+});
+
 it("has room for one trailing action", () => {
   render(
     <NavigationBar

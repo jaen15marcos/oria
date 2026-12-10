@@ -3,6 +3,7 @@ import { ApiError, account, type User } from "../api";
 import { Button } from "../components/Button";
 import { TextField } from "../components/TextField";
 import { Link } from "../router";
+import { BRAND } from "../brand";
 import "./Auth.css";
 
 export type AuthMode = "sign-in" | "sign-up";
@@ -116,6 +117,7 @@ export function Auth({
     <main className="auth">
       <form className="auth-form" onSubmit={submit} noValidate>
         <header className="auth-header">
+          <p className="auth-brand">{BRAND}</p>
           <h1 className="auth-title">{text.title}</h1>
           <p className="auth-lead">{text.lead}</p>
         </header>
@@ -177,7 +179,11 @@ export function Auth({
           {busy ? text.busy : text.action}
         </Button>
         <p className="auth-switch">
-          {text.switchText} <Link to={text.switchTo}>{text.switchLink}</Link>
+          {text.switchText}{" "}
+          <Link to={text.switchTo}>
+            {text.switchLink}
+            <span aria-hidden="true"> ›</span>
+          </Link>
         </p>
       </form>
     </main>

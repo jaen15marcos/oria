@@ -15,7 +15,8 @@
   padding: var(--space-8) var(--space-12);
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--color-secondary-grouped-background);
+  /* White on the grey page; grey inside a white card, which sets --field-surface. */
+  background: var(--field-surface, var(--color-secondary-grouped-background));
   font: var(--font-body);
   letter-spacing: var(--tracking-body);
 }

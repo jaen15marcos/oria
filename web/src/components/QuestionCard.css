@@ -4,6 +4,8 @@
   padding: var(--space-16);
   border-radius: var(--radius-card);
   background: var(--color-secondary-grouped-background);
+  /* Fields inside the card stand out from it. */
+  --field-surface: var(--color-grouped-background);
 }
 
 /* Thin, at the top of the card: a rounded track inside its padding. */
@@ -64,6 +66,8 @@
 }
 
 .question-option input {
+  /* Never squeezed by a label that runs to two lines. */
+  flex: none;
   width: var(--icon);
   height: var(--icon);
   margin: 0;
@@ -71,9 +75,9 @@
   outline: none;
 }
 
-/* The one primary action: a pill as wide as its words, on the card's axis. */
-.question > .button {
-  justify-self: center;
+/* The one primary action: full width on a phone, a pill on the card's axis above. */
+.question > .button-primary {
+  justify-self: var(--action-justify);
 }
 
 .question-lead {

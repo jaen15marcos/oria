@@ -3,27 +3,61 @@
   display: grid;
   justify-items: center;
   min-height: var(--viewport-height);
-  padding: var(--space-24) var(--gutter) var(--space-48);
+  padding: var(--stage-top) var(--gutter) var(--space-48);
 }
 
 .onboarding-column {
   display: grid;
-  gap: var(--space-16);
+  gap: var(--space-8);
   align-content: start;
   width: 100%;
   max-width: var(--content);
 }
 
-.onboarding-back {
-  justify-self: start;
+/* The row above the card: one touch target tall on every step, with or without Back. */
+.onboarding-bar {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
 }
 
 .onboarding-problem {
+  text-align: center;
   color: var(--color-destructive-text);
 }
 
+/* Notes stand on the card's axis, like its heading. */
 .onboarding-note {
+  text-align: center;
   color: var(--color-secondary-text);
+}
+
+/* Under the card: how many roles fit so far. Its room is kept, so nothing moves. */
+.onboarding-fitting {
+  min-height: var(--target);
+  padding-top: var(--space-8);
+  text-align: center;
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
+  color: var(--color-secondary-text);
+}
+
+/* Small print under the primary action. */
+.onboarding-caption {
+  margin-top: calc(-1 * var(--space-12));
+  text-align: center;
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
+  color: var(--color-secondary-text);
+}
+
+/* The quieter ways on: plain buttons side by side, on the card's axis. */
+.onboarding-alternatives {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--space-32);
+  margin-top: calc(-1 * var(--space-12));
 }
 
 .onboarding-chips {

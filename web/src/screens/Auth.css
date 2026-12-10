@@ -1,9 +1,14 @@
-/* Phone first: one column with the gutter; from tablet width a centred column. */
+/*
+ * Sign-in and sign-up: one centred column on one axis (the owner's notes: a short headline,
+ * one line under it, one filled button). Phone first; lower on the screen from tablet width.
+ */
 .auth {
   display: grid;
   justify-items: center;
+  align-content: start;
   min-height: var(--viewport-height);
-  padding: var(--space-48) var(--gutter) var(--space-32);
+  padding: calc(var(--stage-top) + var(--space-32)) var(--gutter)
+    var(--space-32);
 }
 
 .auth-form {
@@ -17,11 +22,19 @@
 .auth-header {
   display: grid;
   gap: var(--space-8);
+  text-align: center;
+}
+
+/* The product's name, small, above the headline. */
+.auth-brand {
+  margin-bottom: var(--space-16);
+  font: var(--font-headline);
+  letter-spacing: var(--tracking-headline);
 }
 
 .auth-title {
-  font: var(--font-large-title);
-  letter-spacing: var(--tracking-large-title);
+  font: var(--font-question);
+  letter-spacing: var(--tracking-question);
 }
 
 .auth-lead {
@@ -42,8 +55,16 @@
   color: var(--color-secondary-text);
 }
 
+/* The chevron marks the link, so it does not rest on colour alone. */
 .auth-switch a {
   color: var(--color-tint-text);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .auth-switch a:hover {
+    text-decoration: underline;
+  }
 }
 
 .auth-form .button {
@@ -63,6 +84,7 @@
 }
 
 .auth-check input {
+  flex: none;
   width: var(--icon);
   height: var(--icon);
   accent-color: var(--color-tint);

@@ -66,7 +66,17 @@ export const account = {
       body: { email, password, age_confirmed: ageConfirmed },
     }).then((body) => body.user),
   signOut: () => api<undefined>("/api/v1/auth/sign-out", { method: "POST" }),
-  deleteAccount: () => api<undefined>("/api/v1/me", { method: "DELETE" }),
+  /** `email` is the account's address as the person typed it: the server checks it. */
+  deleteAccount: (email: string) =>
+    api<undefined>("/api/v1/me", { method: "DELETE", body: { email } }),
+  /** Turns every email from the product on or off. */
+  emails: (on: boolean) =>
+    api<undefined>("/api/v1/me/email", {
+      method: "PUT",
+      body: { reminders: on },
+    }),
+  /** Everything held about the person, as one JSON file. */
+  exportUrl: "/api/v1/me/export",
 };
 
 /** The answers to the ten questions, as the server stores them (spec 3.2). */
@@ -156,11 +166,6 @@ export const matches = {
   get: () => api<Matches>("/api/v1/matches"),
   refresh: () => api<Matches>("/api/v1/matches/refresh", { method: "POST" }),
   preview: () => api<{ count: number | null }>("/api/v1/profile/preview"),
-  reminders: (on: boolean) =>
-    api<undefined>("/api/v1/me/email", {
-      method: "PUT",
-      body: { reminders: on },
-    }),
 };
 
 export type RoleOption = { id: string; label: string; family: string };

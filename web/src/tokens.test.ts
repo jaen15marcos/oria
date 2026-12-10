@@ -190,9 +190,11 @@ describe("one set of colours, two themes", () => {
   it("writes each colour once: nothing after the first rule sets a colour", () => {
     expect(tokensCss).not.toContain("prefers-color-scheme");
     expect([...declarations(afterRoot).keys()].sort()).toEqual([
+      "action-justify",
       "font-question",
       "gutter",
       "sheet-form",
+      "stage-top",
     ]);
     expect(afterRoot).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|light-dark\(/i);
   });

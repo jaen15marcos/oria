@@ -45,6 +45,7 @@ export function MatchList({
             rel="noopener noreferrer"
           >
             View the posting
+            <span aria-hidden="true">›</span>
           </a>
         </li>
       ))}

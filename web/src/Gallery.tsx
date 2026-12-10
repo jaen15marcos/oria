@@ -3,7 +3,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "./components/AppShell";
 import { Button } from "./components/Button";
 import { EmptyState } from "./components/EmptyState";
-import { GroupedList, GroupedListRow } from "./components/GroupedList";
+import {
+  GroupedList,
+  GroupedListRow,
+  GroupedListSwitch,
+} from "./components/GroupedList";
 import { NavigationBar } from "./components/NavigationBar";
 import { ProgressRing } from "./components/ProgressRing";
 import { QuestionCard } from "./components/QuestionCard";
@@ -69,6 +73,7 @@ function Example({
 
 /** Every first component of spec 10.3, in its states. The design reviewer judges this page. */
 export function Gallery() {
+  const [emails, setEmails] = useState(true);
   const toast = useToast();
   const [theme, setTheme] = useTheme();
   const [period, setPeriod] = useState<"weekly" | "monthly">("weekly");
@@ -231,6 +236,23 @@ export function Gallery() {
               onClick={() => toast({ message: "Showing closed roles" })}
             />
             <GroupedListRow title="Updated" detail="Today" />
+          </GroupedList>
+          <GroupedList
+            header="Settings"
+            level={3}
+            footer="One line under a group says what its rows mean."
+          >
+            <GroupedListSwitch
+              title="Email me"
+              checked={emails}
+              onChange={setEmails}
+            />
+            <GroupedListRow title="Download my data" href="#lists" download />
+            <GroupedListRow
+              title="Delete account"
+              destructive
+              onClick={() => toast({ message: "Nothing was deleted" })}
+            />
           </GroupedList>
         </Example>
 

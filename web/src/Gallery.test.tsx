@@ -65,6 +65,7 @@ it("shows every first component of spec 10.3 under a heading with its name", () 
   ).toEqual([
     "Step 1 of 10Where are you in your search?",
     "Applications",
+    "Settings",
     "No applications yet",
   ]);
   expect(screen.getByLabelText("Application email")).toBeTruthy();

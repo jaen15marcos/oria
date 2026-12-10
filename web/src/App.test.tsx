@@ -96,7 +96,7 @@ describe("App", () => {
     type(/email/i, "ada@example.ca");
     type(/password/i, "a long enough password");
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByText(/Signed in as ada@example\.ca\./);
+    await screen.findByRole("heading", { name: "Your matches" });
     expect(window.location.pathname).toBe("/");
     expect(calls.find((call) => call.key.startsWith("POST"))).toEqual({
       key: "POST /api/v1/auth/sign-in",
@@ -232,6 +232,13 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     await screen.findByRole("heading", { name: "Your matches" });
 
+    // The account is one tap away, not on the matches screen.
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(window.location.pathname).toBe("/settings");
+    expect(screen.getByText("ada@example.ca")).toBeTruthy();
+
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Something broke.",
@@ -315,7 +322,7 @@ describe("signed in", () => {
     await screen.findByRole("heading", { name: "Sign in" });
   });
 
-  it("deletes the account only after a second, explicit choice", async () => {
+  it("deletes the account only once its email address is typed", async () => {
     let reply: Reply = {
       status: 500,
       body: { error: { code: "internal", message: "Not now." } },
@@ -324,17 +331,38 @@ describe("signed in", () => {
       "GET /api/v1/me": { status: 200, body: { user: ada } },
       "DELETE /api/v1/me": () => reply,
     });
+    const deletes = () =>
+      calls.filter((call) => call.key === "DELETE /api/v1/me");
+    window.history.replaceState(null, "", "/settings");
     render(<App />);
     fireEvent.click(
       await screen.findByRole("button", { name: "Delete account" }),
     );
+    // A way out that deletes nothing.
     fireEvent.click(screen.getByRole("button", { name: "Keep my account" }));
-    expect(calls.some((call) => call.key === "DELETE /api/v1/me")).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(deletes()).toHaveLength(0);
+
     fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    const confirm = () =>
+      screen.getByRole("button", { name: "Delete my account" });
+    // Nothing typed, then someone else's address: the button stays off, and pressing
+    // Enter in the field sends nothing.
+    expect(confirm()).toHaveProperty("disabled", true);
+    type(/to confirm/, "grace@example.ca");
+    expect(confirm()).toHaveProperty("disabled", true);
+    fireEvent.submit(screen.getByLabelText(/to confirm/));
+    expect(deletes()).toHaveLength(0);
+
+    // Their own, typed as people type.
+    type(/to confirm/, " Ada@Example.ca ");
+    expect(confirm()).toHaveProperty("disabled", false);
+    fireEvent.click(confirm());
     expect((await screen.findByRole("alert")).textContent).toBe("Not now.");
+    // (An email field drops the spaces around what is typed.)
+    expect(deletes()[0]?.body).toEqual({ email: "Ada@Example.ca" });
     reply = { status: 204 };
-    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    fireEvent.click(confirm());
     await screen.findByRole("heading", { name: "Sign in" });
   });
 });

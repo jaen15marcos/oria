@@ -12,6 +12,7 @@ import { navigate, usePath } from "./router";
 import { Auth } from "./screens/Auth";
 import { Home } from "./screens/Home";
 import { Onboarding } from "./screens/Onboarding";
+import { Settings } from "./screens/Settings";
 
 // The component gallery is for building and design review, not for users: loaded only on /gallery.
 const Gallery = lazy(() =>
@@ -76,7 +77,10 @@ export function App() {
   );
 }
 
-/** A signed-in user: the questions until the profile is complete, then the home screen. */
+/**
+ * A signed-in user: the questions until the profile is complete, then the matches, with the
+ * settings on `/settings`.
+ */
 function SignedIn({
   user,
   onSignedOut,
@@ -84,6 +88,7 @@ function SignedIn({
   user: User;
   onSignedOut: () => void;
 }) {
+  const path = usePath();
   const [state, setState] = useState<ProfileState>();
   const [problem, setProblem] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -128,11 +133,17 @@ function SignedIn({
   if (!state.profile.complete) {
     return <Onboarding initial={state} onDone={setState} />;
   }
-  return (
-    <Home
-      user={user}
-      reminders={state.profile.reminders}
-      onSignedOut={onSignedOut}
-    />
-  );
+  if (path === "/settings") {
+    return (
+      <Settings
+        user={user}
+        emails={state.profile.reminders}
+        onEmails={(reminders) =>
+          setState({ ...state, profile: { ...state.profile, reminders } })
+        }
+        onSignedOut={onSignedOut}
+      />
+    );
+  }
+  return <Home />;
 }

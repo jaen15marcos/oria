@@ -40,9 +40,30 @@
   opacity: 1;
 }
 
+.navbar-leading {
+  grid-column: 1;
+  justify-self: start;
+}
+
 .navbar-action {
   grid-column: 3;
   justify-self: end;
+}
+
+/* A link or icon in the bar: the signal colour, a full touch target, no underline. */
+.navbar-leading a,
+.navbar-action a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: var(--target);
+  min-height: var(--target);
+  color: var(--color-tint-text);
+  text-decoration: none;
+}
+
+.navbar-action a {
+  justify-content: end;
 }
 
 .navbar-large-title {

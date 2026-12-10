@@ -41,51 +41,44 @@
   color: var(--color-secondary-label);
 }
 
+/* A text link as on the owner's reference: the signal colour, a chevron, no underline. */
 .match-link {
   justify-self: start;
   min-height: var(--target);
   display: inline-flex;
   align-items: center;
+  gap: var(--space-4);
   color: var(--color-tint-text);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .match-link:hover {
+    text-decoration: underline;
+  }
 }
 
 .home {
-  display: grid;
-  justify-items: center;
   min-height: var(--viewport-height);
-  padding: var(--space-32) var(--gutter) var(--space-48);
+  padding-bottom: var(--space-48);
 }
 
 .home-column {
   display: grid;
   gap: var(--space-24);
-  align-content: start;
-  width: 100%;
   max-width: var(--content);
+  margin-inline: auto;
+  padding: var(--space-16) var(--gutter) 0;
 }
 
-.home-settings {
-  display: grid;
-  gap: var(--space-12);
-  justify-items: start;
+.home-problem {
+  color: var(--color-destructive-text);
 }
 
-.home-check {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  min-height: var(--target);
-}
-
-.home-export {
-  min-height: var(--target);
-  display: inline-flex;
-  align-items: center;
-  color: var(--color-tint-text);
-}
-
-.home-check input {
-  width: var(--icon);
-  height: var(--icon);
-  accent-color: var(--color-tint);
+/* One quiet line under the list. */
+.home-note {
+  text-align: center;
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
+  color: var(--color-secondary-text);
 }

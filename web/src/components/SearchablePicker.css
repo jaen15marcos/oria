@@ -15,7 +15,7 @@
   gap: var(--space-8);
   padding: 0 var(--space-12);
   border-radius: var(--radius-control);
-  background: var(--color-secondary-grouped-background);
+  background: var(--field-surface, var(--color-secondary-grouped-background));
   color: var(--color-secondary-text);
 }
 
@@ -49,7 +49,7 @@
   max-height: calc(var(--picker-rows) * var(--target));
   overflow-y: auto;
   border-radius: var(--radius-card);
-  background: var(--color-secondary-grouped-background);
+  background: var(--field-surface, var(--color-secondary-grouped-background));
 }
 
 .picker-option {

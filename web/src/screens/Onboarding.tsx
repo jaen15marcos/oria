@@ -1,4 +1,4 @@
-import { Check, X } from "lucide-react";
+import { Check, ChevronLeft, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -101,8 +101,9 @@ export function Onboarding({
           />
         ) : (
           <>
-            {step > 1 && (
-              <div className="onboarding-back">
+            {/* Always there, so the card never moves when Back appears. */}
+            <div className="onboarding-bar">
+              {step > 1 && (
                 <Button
                   variant="plain"
                   disabled={busy}
@@ -111,18 +112,21 @@ export function Onboarding({
                     setStep(step - 1);
                   }}
                 >
+                  <ChevronLeft aria-hidden="true" />
                   Back
                 </Button>
-              </div>
-            )}
-            {fitting !== null && step > 3 && (
-              <p className="onboarding-note" aria-live="polite">
-                {fitting === 1
-                  ? "1 open role fits so far."
-                  : `${fitting} open roles fit so far.`}
-              </p>
-            )}
+              )}
+            </div>
             <Step key={step} step={step} {...props} />
+            {/* "Give, then take" (spec 3.3), under the card and only when there is good
+                news: a count of zero mid-way only discourages. */}
+            <p className="onboarding-fitting" aria-live="polite">
+              {fitting !== null && fitting > 0 && step > 3
+                ? fitting === 1
+                  ? "1 open role fits so far."
+                  : `${fitting} open roles fit so far.`
+                : ""}
+            </p>
           </>
         )}
         {problem && (
@@ -574,6 +578,8 @@ function Cv({ save, busy, sent }: StepProps) {
     }
   }
 
+  // One primary action at a time (Apple's guidelines on buttons): uploading a file, or,
+  // once the person chose to paste, using the pasted text. The other ways on are plain.
   return (
     <QuestionCard<string>
       step={10}
@@ -582,12 +588,39 @@ function Cv({ save, busy, sent }: StepProps) {
       options={[]}
       value={null}
       onChange={() => undefined}
-      canContinue
-      continueLabel="Upload your CV"
-      onContinue={() => input.current?.click()}
+      canContinue={!pasting || text.trim() !== ""}
+      continueLabel={pasting ? "Use this text" : "Upload your CV"}
+      onContinue={() =>
+        pasting ? void send(() => cvApi.paste(text)) : input.current?.click()
+      }
       busy={busy || sending}
       pageTitle
       focusOnShow
+      after={
+        <>
+          {!pasting && (
+            <p className="onboarding-caption">
+              PDF, Word, OpenDocument, RTF or text, up to 10 MB.
+            </p>
+          )}
+          <div className="onboarding-alternatives">
+            <Button
+              variant="plain"
+              disabled={sending}
+              onClick={() => setPasting(!pasting)}
+            >
+              {pasting ? "Upload a file instead" : "Paste the text instead"}
+            </Button>
+            <Button
+              variant="plain"
+              disabled={busy || sending}
+              onClick={() => save({ value: "later" })}
+            >
+              Add it later
+            </Button>
+          </div>
+        </>
+      }
     >
       <input
         ref={input}
@@ -601,51 +634,24 @@ function Cv({ save, busy, sent }: StepProps) {
           if (file) void send(() => cvApi.upload(file));
         }}
       />
-      <p className="onboarding-note">
-        PDF, Word, OpenDocument, RTF or text, up to 10 MB.
-      </p>
+      {pasting && (
+        <div className="field">
+          <label className="field-label" htmlFor="cv-text">
+            Your CV as text
+          </label>
+          <textarea
+            id="cv-text"
+            className="field-input onboarding-textarea"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </div>
+      )}
       {problem && (
         <p className="onboarding-problem" role="alert">
           {problem}
         </p>
       )}
-      {pasting ? (
-        <div className="onboarding-stack">
-          <div className="field">
-            <label className="field-label" htmlFor="cv-text">
-              Your CV as text
-            </label>
-            <textarea
-              id="cv-text"
-              className="field-input onboarding-textarea"
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-            />
-          </div>
-          <Button
-            variant="secondary"
-            disabled={sending || text.trim() === ""}
-            onClick={() => send(() => cvApi.paste(text))}
-          >
-            Use this text
-          </Button>
-        </div>
-      ) : (
-        <Button
-          variant="secondary"
-          disabled={sending}
-          onClick={() => setPasting(true)}
-        >
-          Paste the text instead
-        </Button>
-      )}
-      <Button
-        variant="plain"
-        disabled={busy || sending}
-        onClick={() => save({ value: "later" })}
-      >
-        Add it later
-      </Button>
     </QuestionCard>
   );
 }

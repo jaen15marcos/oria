@@ -25,6 +25,8 @@ export type QuestionCardProps<T extends string> = {
   lead?: string;
   /** More controls after the options, such as a picker. */
   children?: ReactNode;
+  /** Quieter ways on, under the one primary action: a note, plain buttons. */
+  after?: ReactNode;
   /** Whether Continue is enabled; by default, once an option is chosen. */
   canContinue?: boolean;
   /** While the answer is being saved: Continue is disabled. */
@@ -68,6 +70,7 @@ export function QuestionCard<T extends string>({
   level = 2,
   lead,
   children,
+  after,
   canContinue,
   busy = false,
   focusOnShow = false,
@@ -141,6 +144,7 @@ export function QuestionCard<T extends string>({
       >
         {continueLabel}
       </Button>
+      {after}
     </section>
   );
 }

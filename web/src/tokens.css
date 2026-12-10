@@ -56,6 +56,7 @@
     rgba(120, 120, 128, 0.32)
   );
   --color-thumb: light-dark(#ffffff, #636366);
+  --color-thumb-on-fill: #ffffff;
   --color-bar: light-dark(rgba(249, 249, 249, 0.8), rgba(29, 29, 31, 0.8));
   --color-bar-solid: light-dark(#f9f9f9, #1d1d1f);
   --color-sheet: light-dark(#f5f5f7, #1d1d1f);
@@ -138,6 +139,20 @@
   /* 1 from tablet width: a sheet is then a form sheet in the middle and fades in. */
   --sheet-form: 0;
   --picker-rows: 5.5;
+  --switch-width: 51px;
+  --switch-height: 31px;
+  --switch-inset: 2px;
+  /*
+   * The one primary action of a card: as wide as the card on a phone (easy under a thumb),
+   * a pill on the card's axis from tablet width.
+   */
+  --action-justify: stretch;
+  /*
+   * Where a screen's single column starts. Near the top on a phone, where the keyboard
+   * takes the rest; lower from tablet width, so a short screen does not hang at the top of
+   * a tall window.
+   */
+  --stage-top: var(--space-16);
 
   /* Materials and motion. */
   --blur-bar: blur(20px) saturate(180%);
@@ -160,6 +175,8 @@
   :root {
     --gutter: 24px;
     --sheet-form: 1;
+    --action-justify: center;
+    --stage-top: 12vh;
   }
 }
 

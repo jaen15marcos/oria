@@ -4,10 +4,13 @@ import "./GroupedList.css";
 
 export function GroupedList({
   header,
+  footer,
   level = 2,
   children,
 }: {
   header?: string;
+  /** One quiet line under the list: what its rows mean. */
+  footer?: string;
   /** The heading level of the header, one below the section the list stands in. */
   level?: 2 | 3;
   children: ReactNode;
@@ -27,6 +30,7 @@ export function GroupedList({
       >
         {children}
       </ul>
+      {footer !== undefined && <p className="grouped-footer">{footer}</p>}
     </section>
   );
 }
@@ -36,15 +40,23 @@ export type GroupedListRowProps = {
   detail?: string;
   /** A row that navigates: the whole row is a link and shows a chevron. */
   href?: string;
+  /** With `href`: the link saves a file instead of opening a screen, and shows no chevron. */
+  download?: boolean;
   /** A row that acts in place: the whole row is a button. */
   onClick?: () => void;
+  /** With `onClick`: the action cannot be undone, and the row says so in red. */
+  destructive?: boolean;
+  disabled?: boolean;
 };
 
 export function GroupedListRow({
   title,
   detail,
   href,
+  download = false,
   onClick,
+  destructive = false,
+  disabled = false,
 }: GroupedListRowProps) {
   const content = (
     <>
@@ -57,9 +69,11 @@ export function GroupedListRow({
   if (href !== undefined) {
     return (
       <li>
-        <a className="grouped-row" href={href}>
+        <a className="grouped-row" href={href} download={download}>
           {content}
-          <ChevronRight className="grouped-chevron" aria-hidden="true" />
+          {!download && (
+            <ChevronRight className="grouped-chevron" aria-hidden="true" />
+          )}
         </a>
       </li>
     );
@@ -67,11 +81,43 @@ export function GroupedListRow({
   if (onClick !== undefined) {
     return (
       <li>
-        <button type="button" className="grouped-row" onClick={onClick}>
+        <button
+          type="button"
+          className="grouped-row"
+          data-destructive={destructive || undefined}
+          disabled={disabled}
+          onClick={onClick}
+        >
           {content}
         </button>
       </li>
     );
   }
   return <li className="grouped-row">{content}</li>;
+}
+
+/** A row that turns one thing on or off, in place: the whole row is the switch's label. */
+export function GroupedListSwitch({
+  title,
+  checked,
+  onChange,
+}: {
+  title: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <li>
+      <label className="grouped-row">
+        <span className="grouped-title">{title}</span>
+        <input
+          type="checkbox"
+          role="switch"
+          className="grouped-switch"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+      </label>
+    </li>
+  );
 }

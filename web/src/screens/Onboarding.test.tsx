@@ -38,6 +38,8 @@ type Call = { key: string; body?: Record<string, unknown> };
 function server(start: ProfileState = empty) {
   const calls: Call[] = [];
   const control = {
+    /** How many open roles the preview answers. */
+    fitting: 12,
     fail: false,
     stages: [] as string[],
     matches: [] as Record<string, unknown>[],
@@ -70,7 +72,7 @@ function server(start: ProfileState = empty) {
         });
       }
       if (key === "GET /api/v1/profile/preview")
-        return json(200, { count: 12 });
+        return json(200, { count: control.fitting });
       if (key === "POST /api/v1/matches/refresh") {
         return json(200, {
           ran_at: null,
@@ -183,7 +185,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("Onboarding", () => {
   it("asks the ten questions in order and celebrates at the end", async () => {
-    const { calls } = server();
+    const { calls, control } = server();
     const done = vi.fn();
     render(<Onboarding initial={empty} onDone={done} />);
 
@@ -222,11 +224,23 @@ describe("Onboarding", () => {
     next();
 
     await heading(4);
-    expect(screen.getByText("12 open roles fit so far.")).toBeTruthy();
+    // Good news is told under the card, in a line whose room is always kept.
+    const fitting = document.querySelector(".onboarding-fitting");
+    expect(fitting?.textContent).toBe("12 open roles fit so far.");
+    expect(fitting?.getAttribute("aria-live")).toBe("polite");
+    // The row above the card is there on every step, so the card never jumps.
+    expect(document.querySelector(".onboarding-bar")).toBeTruthy();
+    // A count of zero mid-way only discourages: the line then says nothing.
+    control.fitting = 0;
     choose("2 to 7 years");
     next();
 
     await heading(5);
+    await waitFor(() =>
+      expect(document.querySelector(".onboarding-fitting")?.textContent).toBe(
+        "",
+      ),
+    );
     choose("Both");
     expect(screen.getByRole("button", { name: "Continue" })).toHaveProperty(
       "disabled",
@@ -468,6 +482,21 @@ describe("the CV", () => {
     );
 
     control.stages = ["queued"];
+    // One primary action at a time: uploading, or, after choosing to paste, the text.
+    const primary = () =>
+      [...document.querySelectorAll(".button-primary")].map(
+        (button) => button.textContent,
+      );
+    expect(primary()).toEqual(["Upload your CV"]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Paste the text instead" }),
+    );
+    expect(primary()).toEqual(["Use this text"]);
+    // And the way back to a file.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Upload a file instead" }),
+    );
+    expect(primary()).toEqual(["Upload your CV"]);
     fireEvent.click(
       screen.getByRole("button", { name: "Paste the text instead" }),
     );

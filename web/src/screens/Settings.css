@@ -1,0 +1,33 @@
+/* The settings: grouped lists on the grey page, one column. */
+.settings {
+  min-height: var(--viewport-height);
+  padding-bottom: var(--space-48);
+}
+
+.settings-column {
+  display: grid;
+  gap: var(--space-32);
+  max-width: var(--content);
+  margin-inline: auto;
+  padding: var(--space-16) var(--gutter) 0;
+}
+
+.settings-problem {
+  color: var(--color-destructive-text);
+}
+
+/* Inside the sheet: the warning, the field, then the two ways out. */
+.settings-delete {
+  display: grid;
+  gap: var(--space-16);
+  /* The sheet is grey: its field is white. */
+  --field-surface: var(--color-overlay);
+}
+
+.settings-delete .button-secondary {
+  margin-top: var(--space-8);
+}
+
+.settings-delete .button-plain {
+  justify-self: center;
+}

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { GroupedList, GroupedListRow } from "./GroupedList";
+import { GroupedList, GroupedListRow, GroupedListSwitch } from "./GroupedList";
 import css from "./GroupedList.css?raw";
 
 it("shows a header and rows; a row that navigates is a link with a chevron", () => {
@@ -33,6 +33,46 @@ it("shows a header and rows; a row that navigates is a link with a chevron", () 
   expect(within(rows[2] as HTMLElement).queryByRole("link")).toBeNull();
   expect(within(rows[2] as HTMLElement).queryByRole("button")).toBeNull();
   expect((rows[2] as HTMLElement).textContent).toBe("Version 1.0");
+});
+
+it("says what a group means in a line under it", () => {
+  render(
+    <GroupedList header="Emails" footer="One summary every two weeks.">
+      <GroupedListRow title="Version" />
+    </GroupedList>,
+  );
+  expect(screen.getByText("One summary every two weeks.")).toBeTruthy();
+});
+
+it("has a row that saves a file, a row that cannot be undone, and a switch", () => {
+  const onChange = vi.fn();
+  const onDelete = vi.fn();
+  render(
+    <GroupedList>
+      <GroupedListRow title="Download my data" href="/export" download />
+      <GroupedListRow title="Delete account" destructive onClick={onDelete} />
+      <GroupedListRow title="Sign out" disabled onClick={onDelete} />
+      <GroupedListSwitch title="Email me" checked={false} onChange={onChange} />
+    </GroupedList>,
+  );
+  // Saving a file opens no screen: no chevron.
+  const download = screen.getByRole("link", { name: "Download my data" });
+  expect(download.hasAttribute("download")).toBe(true);
+  expect(download.querySelector("svg")).toBeNull();
+
+  const remove = screen.getByRole("button", { name: "Delete account" });
+  expect(remove.hasAttribute("data-destructive")).toBe(true);
+  expect(css).toContain(
+    "button.grouped-row[data-destructive] .grouped-title {\n  color: var(--color-destructive-text);\n}",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(onDelete).not.toHaveBeenCalled();
+
+  // The whole row is the switch's label.
+  const toggle = screen.getByRole("switch", { name: "Email me" });
+  fireEvent.click(screen.getByText("Email me"));
+  expect(onChange).toHaveBeenCalledWith(true);
+  expect((toggle as HTMLInputElement).checked).toBe(false);
 });
 
 it("works without a header", () => {

@@ -1,8 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Home } from "./Home";
-
-const ada = { id: "1", email: "ada@example.ca", role: "candidate" };
 
 const match = {
   id: "j1",
@@ -58,7 +56,7 @@ it("lists the matches with where, pay and the reason, and links the posting", as
       },
     }),
   });
-  render(<Home user={ada} reminders onSignedOut={vi.fn()} />);
+  render(<Home />);
   const list = await screen.findByRole("list", { name: "Roles that fit you" });
   const cards = [...list.querySelectorAll("li")].map(
     (card) => card as HTMLElement,
@@ -87,7 +85,7 @@ it("says when nothing fits yet and looks again on request", async () => {
       body: { ran_at: null, matches: found },
     }),
   });
-  render(<Home user={ada} reminders onSignedOut={vi.fn()} />);
+  render(<Home />);
   await screen.findByRole("heading", { name: "No roles fit yet" });
   found = [match];
   fireEvent.click(screen.getByRole("button", { name: "Look again" }));
@@ -97,52 +95,42 @@ it("says when nothing fits yet and looks again on request", async () => {
   ).toHaveLength(2);
 });
 
-it("turns the reminders off, and back when the server refuses", async () => {
-  let status = 204;
-  const calls = server({
-    "POST /api/v1/matches/refresh": () => ({
-      status: 503,
-      body: { error: { code: "unavailable", message: "Busy." } },
-    }),
-    "PUT /api/v1/me/email": () =>
-      status === 204
-        ? { status }
-        : {
-            status,
-            body: { error: { code: "internal", message: "Not saved." } },
-          },
-  });
-  render(<Home user={ada} reminders onSignedOut={vi.fn()} />);
-  expect((await screen.findByRole("alert")).textContent).toBe("Busy.");
-  const box = screen.getByLabelText(
-    "Email me if I am away (after 3 days and after 7)",
-  ) as HTMLInputElement;
-  expect(box.checked).toBe(true);
-  fireEvent.click(box);
-  await waitFor(() =>
-    expect(calls.at(-1)).toEqual({
-      key: "PUT /api/v1/me/email",
-      body: { reminders: false },
-    }),
-  );
-  expect(box.checked).toBe(false);
-  status = 500;
-  fireEvent.click(box);
-  await waitFor(() =>
-    expect(screen.getByRole("alert").textContent).toBe("Not saved."),
-  );
-  expect(box.checked).toBe(false);
-});
-
-it("offers everything held about the person as a download", async () => {
+it("shows the matches and nothing else: the account is behind one link", async () => {
   server({
     "POST /api/v1/matches/refresh": () => ({
       status: 200,
-      body: { ran_at: null, matches: [] },
+      body: { ran_at: null, matches: [match] },
     }),
   });
-  render(<Home user={ada} reminders onSignedOut={vi.fn()} />);
-  const link = await screen.findByRole("link", { name: "Download my data" });
-  expect(link.getAttribute("href")).toBe("/api/v1/me/export");
-  expect(link.hasAttribute("download")).toBe(true);
+  render(<Home />);
+  // While looking: a placeholder in the shape of the list, never a bare spinner.
+  expect(
+    screen.getByRole("status", { name: "Looking for roles that fit" }),
+  ).toBeTruthy();
+  await screen.findByRole("list", { name: "Roles that fit you" });
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "Settings" }).getAttribute("href"),
+  ).toBe("/settings");
+  expect(screen.queryByRole("button", { name: /sign out|delete/i })).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+it("says what went wrong when looking fails, and offers to look again", async () => {
+  let fail = true;
+  server({
+    "POST /api/v1/matches/refresh": () =>
+      fail
+        ? {
+            status: 503,
+            body: { error: { code: "unavailable", message: "Busy." } },
+          }
+        : { status: 200, body: { ran_at: null, matches: [match] } },
+  });
+  render(<Home />);
+  expect((await screen.findByRole("alert")).textContent).toBe("Busy.");
+  fail = false;
+  fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+  await screen.findByRole("list", { name: "Roles that fit you" });
+  expect(screen.queryByRole("alert")).toBeNull();
 });
