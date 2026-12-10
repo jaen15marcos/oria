@@ -27,7 +27,7 @@ const empty: ProfileState = {
     weekly_applications: null,
     cv_later: false,
     complete: false,
-    daily_email: true,
+    reminders: true,
   },
   next_step: 1,
 };

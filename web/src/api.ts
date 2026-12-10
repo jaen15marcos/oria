@@ -87,7 +87,7 @@ export type Profile = {
   weekly_applications: number | null;
   cv_later: boolean;
   complete: boolean;
-  daily_email: boolean;
+  reminders: boolean;
 };
 
 export type ProfileState = { profile: Profile; next_step: number };
@@ -154,8 +154,11 @@ export const matches = {
   get: () => api<Matches>("/api/v1/matches"),
   refresh: () => api<Matches>("/api/v1/matches/refresh", { method: "POST" }),
   preview: () => api<{ count: number | null }>("/api/v1/profile/preview"),
-  dailyEmail: (daily: boolean) =>
-    api<undefined>("/api/v1/me/email", { method: "PUT", body: { daily } }),
+  reminders: (on: boolean) =>
+    api<undefined>("/api/v1/me/email", {
+      method: "PUT",
+      body: { reminders: on },
+    }),
 };
 
 export type RoleOption = { id: string; label: string; family: string };

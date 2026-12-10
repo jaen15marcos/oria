@@ -131,7 +131,7 @@ function SignedIn({
   return (
     <Home
       user={user}
-      dailyEmail={state.profile.daily_email}
+      reminders={state.profile.reminders}
       onSignedOut={onSignedOut}
     />
   );

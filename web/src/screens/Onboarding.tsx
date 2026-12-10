@@ -766,8 +766,8 @@ function Done({
           <MatchList matches={first} label="Your first matches" />
         ) : (
           <p className="onboarding-note">
-            No open roles fit yet. New postings arrive every few hours, and
-            we'll email you.
+            No open roles fit yet. New postings arrive every few hours: look
+            again tomorrow.
           </p>
         )}
       </QuestionCard>

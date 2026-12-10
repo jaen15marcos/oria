@@ -84,7 +84,7 @@ impl FromRequestParts<AppState> for CurrentUser {
         if let Some((id, _, _)) = &row {
             // Active means seen in the last 7 days (spec 3.4); written at most hourly.
             sqlx::query(
-                "UPDATE users SET last_seen_at = now()
+                "UPDATE users SET last_seen_at = now(), reminders_sent = 0
                  WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '1 hour')",
             )
             .bind(id)
@@ -282,7 +282,7 @@ async fn signed_in(
     .await
     .map_err(database)?;
     // A sign-in makes the user active again: the daily runs resume (spec 3.4).
-    sqlx::query("UPDATE users SET last_seen_at = now() WHERE id = $1")
+    sqlx::query("UPDATE users SET last_seen_at = now(), reminders_sent = 0 WHERE id = $1")
         .bind(user.id)
         .execute(&mut *transaction)
         .await

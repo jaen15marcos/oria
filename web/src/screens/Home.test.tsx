@@ -58,7 +58,7 @@ it("lists the matches with where, pay and the reason, and links the posting", as
       },
     }),
   });
-  render(<Home user={ada} dailyEmail onSignedOut={vi.fn()} />);
+  render(<Home user={ada} reminders onSignedOut={vi.fn()} />);
   const list = await screen.findByRole("list", { name: "Roles that fit you" });
   const cards = [...list.querySelectorAll("li")].map(
     (card) => card as HTMLElement,
@@ -87,7 +87,7 @@ it("says when nothing fits yet and looks again on request", async () => {
       body: { ran_at: null, matches: found },
     }),
   });
-  render(<Home user={ada} dailyEmail onSignedOut={vi.fn()} />);
+  render(<Home user={ada} reminders onSignedOut={vi.fn()} />);
   await screen.findByRole("heading", { name: "No roles fit yet" });
   found = [match];
   fireEvent.click(screen.getByRole("button", { name: "Look again" }));
@@ -97,7 +97,7 @@ it("says when nothing fits yet and looks again on request", async () => {
   ).toHaveLength(2);
 });
 
-it("turns the daily email off, and back when the server refuses", async () => {
+it("turns the reminders off, and back when the server refuses", async () => {
   let status = 204;
   const calls = server({
     "POST /api/v1/matches/refresh": () => ({
@@ -112,17 +112,17 @@ it("turns the daily email off, and back when the server refuses", async () => {
             body: { error: { code: "internal", message: "Not saved." } },
           },
   });
-  render(<Home user={ada} dailyEmail onSignedOut={vi.fn()} />);
+  render(<Home user={ada} reminders onSignedOut={vi.fn()} />);
   expect((await screen.findByRole("alert")).textContent).toBe("Busy.");
   const box = screen.getByLabelText(
-    "Email me new matches each day",
+    "Email me if I am away (after 3 days and after 7)",
   ) as HTMLInputElement;
   expect(box.checked).toBe(true);
   fireEvent.click(box);
   await waitFor(() =>
     expect(calls.at(-1)).toEqual({
       key: "PUT /api/v1/me/email",
-      body: { daily: false },
+      body: { reminders: false },
     }),
   );
   expect(box.checked).toBe(false);

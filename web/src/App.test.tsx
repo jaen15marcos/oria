@@ -34,7 +34,7 @@ export const completeProfile = {
     weekly_applications: 15,
     cv_later: true,
     complete: true,
-    daily_email: true,
+    reminders: true,
   },
   next_step: 11,
 };

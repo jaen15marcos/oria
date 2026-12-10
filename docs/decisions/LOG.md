@@ -86,6 +86,8 @@ Append-only. Never read it whole: search it (`grep -n "^| 37 |" docs/decisions/L
 
 | 72 | 2026-12-10 | Minimum age 16, not 18 | The owner's decision: students may look for part-time work when the product expands. Sign-up asks "I am 16 or older" (`age_confirmed`), stored in `users.age_confirmed_at` (renamed from `adult_confirmed_at`: nothing is deployed). Before launch, check consent rules for 16 and 17 year olds (privacy law, and provincial employment rules for minors) | 18 | `crates/http/src/accounts.rs`, migration 0010 |
 
+| 73 | 2026-12-10 | No daily email: reminders after 3 days away and after 7, then none | The owner's decision. The worker writes one reminder when a person has not been back for 3 days and one at 7 (a missed first is not sent late), each with the roles found while they were away; then nothing until they visit again, which sets `users.reminders_sent` back to 0. `PUT /api/v1/me/email {reminders}` turns them off. The wording is a draft; the owner wants a style close to Duolingo's later | Daily email | `crates/notify`, `crates/http/src/reminders.rs`, migration 0011 |
+
 ## OWNER CONFIRM items built so far
 
 None yet.

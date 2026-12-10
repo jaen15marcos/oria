@@ -1,15 +1,13 @@
 //! Matching (M1-08, spec 3.4): hard filters in SQL, full-text ranking, a model rerank of the
 //! top 30 with one reason each, reasons cached by (profile version, job), and the run
 //! skipped when neither the profile nor the candidate postings changed. The worker runs it
-//! once a day for each active candidate and writes the daily email to the outbox.
+//! once a day for each active candidate (reminders are `reminders.rs`).
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
 use matching::rerank::{self, Candidate, Person};
 use profile::cv::Evidence;
 use profile::questions::{Experience, LocationMode};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Transaction};
@@ -439,83 +437,6 @@ pub async fn preview(
     Ok(Json(json!({ "count": count })))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct EmailChoice {
-    daily: bool,
-}
-
-/// `PUT /api/v1/me/email`: turns the daily email on or off.
-pub async fn email_choice(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Json(choice): Json<EmailChoice>,
-) -> Result<StatusCode, ApiError> {
-    let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
-    sqlx::query(
-        "INSERT INTO profiles (user_id, daily_email) VALUES ($1, $2)
-         ON CONFLICT (user_id) DO UPDATE SET daily_email = $2",
-    )
-    .bind(user.id)
-    .bind(choice.daily)
-    .execute(&mut *transaction)
-    .await
-    .map_err(database)?;
-    transaction.commit().await.map_err(database)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Puts the daily email of new matches in the outbox, once per match, for users who want it.
-pub async fn queue_email(state: &AppState, user: Uuid, app_url: &str) -> Result<bool, sqlx::Error> {
-    let mut transaction = db::as_user(&state.pool, user).await?;
-    let wanted: Option<(String, bool)> = sqlx::query_as(
-        "SELECT u.email, p.daily_email FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1",
-    )
-    .bind(user)
-    .fetch_optional(&mut *transaction)
-    .await?;
-    let Some((to, true)) = wanted else {
-        transaction.commit().await?;
-        return Ok(false);
-    };
-    let fresh: Vec<(Uuid, String, String, String)> = sqlx::query_as(
-        "SELECT m.id, j.title, j.employer, m.reason FROM matches m JOIN jobs j ON j.id = m.job_id
-         WHERE m.user_id = $1 AND m.current AND m.reason IS NOT NULL AND m.emailed_at IS NULL AND j.closed_at IS NULL
-         ORDER BY m.rank",
-    )
-    .bind(user)
-    .fetch_all(&mut *transaction)
-    .await?;
-    let lines: Vec<notify::MatchLine> = fresh
-        .iter()
-        .map(|(_, title, employer, reason)| notify::MatchLine {
-            title: title.clone(),
-            employer: employer.clone(),
-            reason: reason.clone(),
-        })
-        .collect();
-    let Some(email) = notify::daily_matches(&to, &lines, app_url, &format!("{app_url}/settings"))
-    else {
-        transaction.commit().await?;
-        return Ok(false);
-    };
-    sqlx::query(
-        "INSERT INTO emails (user_id, to_address, kind, subject, body) VALUES ($1, $2, 'daily_matches', $3, $4)",
-    )
-    .bind(user)
-    .bind(&email.to)
-    .bind(&email.subject)
-    .bind(&email.text)
-    .execute(&mut *transaction)
-    .await?;
-    sqlx::query("UPDATE matches SET emailed_at = now() WHERE id = ANY ($1)")
-        .bind(fresh.iter().map(|(id, ..)| *id).collect::<Vec<_>>())
-        .execute(&mut *transaction)
-        .await?;
-    transaction.commit().await?;
-    Ok(true)
-}
-
 /// Complete profiles of users seen in the last 7 days with no run today (spec 3.4: active
 /// means signed in within 7 days; the runs stop after that and resume at the next sign-in).
 pub async fn due(pool: &sqlx::PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
@@ -818,70 +739,6 @@ pub(crate) mod tests {
         };
         assert!(prompt.contains(&third.to_string()));
         assert!(!prompt.contains(&first.to_string()) && !prompt.contains(&second.to_string()));
-        db.drop_schema().await;
-    }
-
-    #[tokio::test]
-    async fn the_daily_email_goes_to_the_outbox_once_and_only_if_wanted() {
-        let db = TestDb::migrated().await;
-        let state = AppState::new(db.pool.clone());
-        let (cookie, ada) = signed_up(&state, "ada@example.ca").await;
-        ready(&db, ada, "citizen_pr").await;
-        posting(&db, "Data Scientist", "Wealthsimple", json!({})).await;
-        assert_eq!(due(&db.pool).await.unwrap(), [ada]);
-        run_for(&state, ada).await.unwrap();
-        assert!(due(&db.pool).await.unwrap().is_empty(), "already ran today");
-
-        assert!(
-            queue_email(&state, ada, "https://app.example")
-                .await
-                .unwrap()
-        );
-        assert!(
-            !queue_email(&state, ada, "https://app.example")
-                .await
-                .unwrap(),
-            "nothing new"
-        );
-        let (subject, body, status): (String, String, String) =
-            sqlx::query_as("SELECT subject, body, status FROM emails")
-                .fetch_one(&db.admin)
-                .await
-                .unwrap();
-        assert_eq!(
-            subject,
-            "1 new role fits you: Data Scientist at Wealthsimple"
-        );
-        assert!(body.contains("https://app.example/settings"));
-        assert_eq!(status, "held");
-
-        let request = Request::put("/api/v1/me/email")
-            .header(header::COOKIE, &cookie)
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from("{\"daily\": false}"))
-            .unwrap();
-        assert_eq!(
-            send(app(&state), request).await.status(),
-            StatusCode::NO_CONTENT
-        );
-        posting(&db, "Data Scientist II", "Clio", json!({})).await;
-        run_for(&state, ada).await.unwrap();
-        assert!(
-            !queue_email(&state, ada, "https://app.example")
-                .await
-                .unwrap(),
-            "turned off"
-        );
-        let (cookie_b, grace) = signed_up(&state, "grace@example.ca").await;
-        let _ = cookie_b;
-        assert!(
-            !queue_email(&state, grace, "https://app.example")
-                .await
-                .unwrap(),
-            "no profile"
-        );
-        // An incomplete profile is not run.
-        assert_eq!(run_for(&state, grace).await.unwrap(), Run::default());
         db.drop_schema().await;
     }
 

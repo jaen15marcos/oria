@@ -1,12 +1,13 @@
 //! The `worker` mode (spec 7.1): reads the job boards every few hours, retries CVs that
 //! waited for a model, and runs matching once a day for each active candidate, then puts
-//! their daily email in the outbox. One tick a minute; every step is safe to run twice.
+//! the reminders of people who have been away. One tick a minute; every step is safe to run
+//! twice.
 
 use std::time::{Duration, Instant};
 
 use crate::AppState;
 use crate::config::{Models, WorkerConfig};
-use crate::{ai_ledger, cv, db, jobs_index, matching};
+use crate::{ai_ledger, cv, db, jobs_index, matching, reminders};
 
 /// Builds the gateway from the model settings.
 pub fn gateway(pool: sqlx::PgPool, models: &Models) -> ai::Gateway {
@@ -54,12 +55,13 @@ pub async fn tick(
         match matching::run_for(state, user).await {
             Ok(_) => {
                 done.runs += 1;
-                if matching::queue_email(state, user, public_url).await? {
-                    done.emails += 1;
-                }
             }
             Err(_) => tracing::error!(alert = true, user = %user, "a matching run failed"),
         }
+    }
+    for (user, which) in reminders::due(&state.pool).await? {
+        reminders::send(state, user, which, public_url).await?;
+        done.emails += 1;
     }
     Ok(done)
 }
@@ -125,7 +127,7 @@ mod tests {
     use crate::matching::tests::{posting, ready, signed_up};
 
     #[tokio::test]
-    async fn a_tick_reads_boards_retries_cvs_runs_matching_and_queues_email() {
+    async fn a_tick_reads_boards_retries_cvs_and_runs_matching() {
         let db = TestDb::migrated().await;
         let state = AppState::new(db.pool.clone());
         let (_, ada) = signed_up(&state, "ada@example.ca").await;
@@ -154,7 +156,7 @@ mod tests {
                 boards_read: true,
                 cvs_retried: 1,
                 runs: 1,
-                emails: 1
+                emails: 0
             }
         );
         let boards: i64 =

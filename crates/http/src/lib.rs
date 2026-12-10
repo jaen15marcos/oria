@@ -16,6 +16,7 @@ pub mod matching;
 pub mod origin;
 pub mod profile;
 pub mod reference;
+pub mod reminders;
 pub mod request;
 pub mod worker;
 
@@ -117,7 +118,7 @@ fn routes(state: AppState) -> Router {
         .route("/api/v1/profile/preview", get(matching::preview))
         .route("/api/v1/matches", get(matching::show))
         .route("/api/v1/matches/refresh", post(matching::refresh))
-        .route("/api/v1/me/email", put(matching::email_choice))
+        .route("/api/v1/me/email", put(reminders::choice))
         .route("/api/v1/reference/roles", get(reference::roles))
         .route("/api/v1/reference/cities", get(reference::cities))
         .route("/api", any(api_not_found))

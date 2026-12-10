@@ -17,17 +17,17 @@ import "./Matches.css";
 /** The signed-in home: today's matches with their reasons, then the account. */
 export function Home({
   user,
-  dailyEmail,
+  reminders,
   onSignedOut,
 }: {
   user: User;
-  dailyEmail: boolean;
+  reminders: boolean;
   onSignedOut: () => void;
 }) {
   const [found, setFound] = useState<Matches>();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [daily, setDaily] = useState(dailyEmail);
+  const [remind, setRemind] = useState(reminders);
   const [problem, setProblem] = useState<string>();
 
   async function look() {
@@ -66,12 +66,12 @@ export function Home({
     }
   }
 
-  async function toggleDaily(next: boolean) {
-    setDaily(next);
+  async function toggleReminders(next: boolean) {
+    setRemind(next);
     try {
-      await matchesApi.dailyEmail(next);
+      await matchesApi.reminders(next);
     } catch (error) {
-      setDaily(!next);
+      setRemind(!next);
       setProblem(error instanceof ApiError ? error.message : UNREACHABLE);
     }
   }
@@ -98,7 +98,7 @@ export function Home({
           <EmptyState
             icon={<Search />}
             title="No roles fit yet"
-            help="New postings arrive every few hours. We'll email you when one fits."
+            help="New postings arrive every few hours. Look again tomorrow."
             action={{ label: "Look again", onClick: () => void look() }}
           />
         ) : (
@@ -108,10 +108,10 @@ export function Home({
           <label className="home-check">
             <input
               type="checkbox"
-              checked={daily}
-              onChange={(event) => void toggleDaily(event.target.checked)}
+              checked={remind}
+              onChange={(event) => void toggleReminders(event.target.checked)}
             />
-            Email me new matches each day
+            Email me if I am away (after 3 days and after 7)
           </label>
           <Button
             variant="secondary"
