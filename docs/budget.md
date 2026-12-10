@@ -36,3 +36,5 @@ Costs marked "est." are the agent's rough estimate, because `/cost` cannot be re
 | 2026-12-09 | M0-11 | 4.00 est. | 74.12 est. | First session on Opus 5.5. About 3.00 main session (the spec and documents read, the origin module with seven tests, one decision), 1.00 quality gate (one Opus 5.5 reviewer, one review: PASS; 35k tokens) |
 | 2026-12-10 | session start | | 74.09 | Owner's figure; replaces the estimate above |
 | 2026-12-10 | M0-12 | 3.50 est. | 77.59 est. | Across two sessions on Opus 5.5. This session about 2.00 main session (the documents read, a flaky readiness test fixed, checks), 1.00 quality gate (one Opus 5.5 reviewer, second review: PASS; 40k tokens); the first session's build and first review about 0.50 beyond the 74.09 already counted |
+| 2026-12-10 | session start | | 75.71 | Owner's figure; replaces the estimate above |
+| 2026-12-10 | M0-13 | 2.80 est. | 78.51 est. | On Opus 5.5. About 2.00 main session (the documents and spec sections read, one test made to run for both overlays, the cover's overlay, a browser check), 0.80 quality gate (one Opus 5.5 reviewer, one review: PASS; 31k tokens) |
