@@ -7,6 +7,7 @@ pub mod flags;
 pub mod headers;
 pub mod health;
 pub mod logging;
+pub mod origin;
 pub mod request;
 
 use std::any::Any;
@@ -64,11 +65,13 @@ async fn api_not_found() -> ApiError {
     ApiError::not_found()
 }
 
-/// What wraps every route: a panic becomes a 500, and `request::handle` (outermost) gives
-/// the request its ID, its log line, the error shape and the security headers.
+/// What wraps every route: a panic becomes a 500, `origin::check` refuses a state-changing
+/// request from another site before routing, and `request::handle` (outermost) gives the
+/// request its ID, its log line, the error shape and the security headers.
 fn with_middleware(router: Router) -> Router {
     router
         .layer(CatchPanicLayer::custom(panicked))
+        .layer(axum::middleware::from_fn(origin::check))
         .layer(axum::middleware::from_fn(request::handle))
 }
 
