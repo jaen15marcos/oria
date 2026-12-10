@@ -51,7 +51,9 @@ fn numbers(text: &str) -> Vec<String> {
 }
 
 /// Capitalised words after the first, and words with a capital or digit inside (SQL, Node.js,
-/// B2B): the names a rewrite could invent.
+/// B2B): the names a rewrite could invent. A plain capitalised first word is not checked,
+/// because every sentence starts with one ("Built", "Led"); a name invented there is left to
+/// the model pass.
 fn names(text: &str) -> Vec<String> {
     text.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | ':' | '(' | ')' | '/' | '"'))
         .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric() && c != '+' && c != '#'))

@@ -575,6 +575,7 @@ mod tests {
                 .any(|part| matches!(part, ai::Part::Text(text) if text.contains("Ada Lovelace")))
         );
         std::fs::remove_dir_all(dir).unwrap();
+        db.drop_schema().await;
     }
 
     #[tokio::test]
@@ -595,6 +596,7 @@ mod tests {
             .unwrap();
             assert_eq!((stored.0.as_str(), stored.1.as_deref()), (source, Some(CV)));
         }
+        db.drop_schema().await;
     }
 
     #[tokio::test]
@@ -723,6 +725,13 @@ mod tests {
         let (state, _) = state(&db, vec![]);
         // A document that does not exist: the read fails inside and is logged.
         read(&state, Uuid::now_v7(), Uuid::now_v7()).await;
+        let (documents, evidence): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM documents), (SELECT count(*) FROM evidence_items)",
+        )
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!((documents, evidence), (0, 0));
         db.drop_schema().await;
     }
 

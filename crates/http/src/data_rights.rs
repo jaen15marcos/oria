@@ -120,6 +120,7 @@ mod tests {
                 && !text.contains("password")
         );
         assert_eq!(export(&state, "__Host-session=nope").await.status(), 401);
+        db.drop_schema().await;
     }
 
     #[tokio::test]
@@ -157,5 +158,6 @@ mod tests {
         .unwrap();
         assert_eq!(left, (1, 1, 1), "only Grace's rows stay");
         assert_eq!(export(&state, &ada).await.status(), 401);
+        db.drop_schema().await;
     }
 }

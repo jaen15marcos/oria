@@ -799,6 +799,7 @@ pub(crate) mod tests {
         let state = AppState::new(db.pool.clone());
         let (_, ada) = signed_up(&state, "ada@example.ca").await;
         ready(&db, ada, "citizen_pr").await;
+        assert_eq!(due(&db.pool).await.unwrap(), [ada], "seen today: due");
         sqlx::query("UPDATE users SET last_seen_at = now() - interval '8 days'")
             .execute(&db.admin)
             .await
