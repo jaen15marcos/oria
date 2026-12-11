@@ -28,7 +28,7 @@ This is a short map for a reviewer; the code and its tests are the authority.
 
 ## Attack rounds, 2026-12-11
 
-Branch `review/hardening-2026-12-11`, from main `1428491` with `oria-tailored-cv-and-review.mbox` applied (`c8e7324`). `docs/sim/attack.mjs` plays an attacker against a sandbox server (20,000 postings, 5,000 people; `APP_TRUSTED_PROXIES=127.0.0.1` so it can speak as many addresses): 116 probes, each saying what a safe server does. Run it after any change to a route: `node attack.mjs <base>`, exit 1 on a finding. A normal person's rounds are the six-persona walkthrough, the accessibility scan and `cv-and-hiring.mjs` (all pass on the final build).
+Branch `review/hardening-2026-12-11`, from main `1428491` with `oria-tailored-cv-and-review.mbox` applied (`c8e7324`). `docs/sim/attack.mjs` plays an attacker against a sandbox server (20,000 postings, 5,000 people; `APP_TRUSTED_PROXIES=127.0.0.1` so it can speak as many addresses): 116 probes, each saying what a safe server does. Run it after any change to a route: `node attack.mjs <base>`, exit 1 on a finding. A normal person's rounds are the six-persona walkthrough, the accessibility scan and `cv-and-hiring.mjs` (all pass on the final build). `docs/sim/xss.mjs` fills an employer's company and posting and a person's CV and answers with markup that would run if any screen drew it as HTML, and opens each screen that shows them in Chrome: nothing ran, nothing was drawn as markup, no link led to a script.
 
 | # | Round | Found | Severity | Reproduce | Fix | Regression test |
 |---|---|---|---|---|---|---|
@@ -40,7 +40,7 @@ Branch `review/hardening-2026-12-11`, from main `1428491` with `oria-tailored-cv
 
 Round 2 (accounts, fields nobody asked for, the server's own files, tailored CVs, what a count gives away) and round 3 (two lengths in one request, a megabyte of header, bodies built to cost, races) found nothing new, and the final round on the finished branch found nothing: 116 probes, 0 findings, no error in the server's log. Also clean: every commit of the history for keys and secret files (one match, a test's own marker); `cargo audit`, `cargo deny` and `npm audit` (0 advisories).
 
-What was tried and held, among others: forged, empty and oversized sessions; a session after sign-out, sign-out everywhere and account deletion; choosing a role or an id at sign-up; another person's matches, applications, tailored CV, company, drafts and download; requests from another origin, with `Origin: null`, or cross-site without an Origin; SQL, markup, template and shell strings in every text field; `javascript:`, `data:`, `file:` and plain `http:` links; odd numbers; malformed, nested and 3 MB bodies; paths out of the site; a megabyte of password; 25 refreshes (one model call); reach said in tens and never below ten.
+What was tried and held, among others: the pattern that looks for "no sponsorship" in a posting, on text built to make it slow (1.6 ms on 20 kB); forged, empty and oversized sessions; a session after sign-out, sign-out everywhere and account deletion; choosing a role or an id at sign-up; another person's matches, applications, tailored CV, company, drafts and download; requests from another origin, with `Origin: null`, or cross-site without an Origin; SQL, markup, template and shell strings in every text field; `javascript:`, `data:`, `file:` and plain `http:` links; odd numbers; malformed, nested and 3 MB bodies; paths out of the site; a megabyte of password; 25 refreshes (one model call); reach said in tens and never below ten.
 
 What remains, and why:
 
