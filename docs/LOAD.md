@@ -57,6 +57,8 @@ The 50 and 200 rows were measured at the end. The 25 and 100 rows were measured 
 
 **The database restarted under load.** PostgreSQL restarted (fast mode) 10 s into a run of 200 people at 50 at once; it was back in 0.35 to 0.51 s. Before: 12 answers of 500. After: no 500, 19 answers of 503 busy, which the app asks again, no mix-up, and the server carried on without being restarted; a run straight after had no error.
 
+**The model slow or failing, under load.** 100 people at 50 at once with the stand-in model answering every call after 20 s: each match refresh waited 20 to 40 s, and every other request kept its usual speed (p50 32 to 57 ms), with no busy answer, error or mix-up, so a waiting model call holds no database connection. With the model failing every call: no error, refreshes answered with reasons written from the facts (p99 192 ms overall), the breaker opened, all 100 CVs queued for the worker to read later, and the model's error text never reached the log.
+
 **Stopping a worker.** Asked to stop while reading job boards: out in 0.2 s. Asked to stop 3 s into matching 6,211 people: 2,283 done when the signal came, 2,295 when it exited 0.11 s later (the runs already going finished), no error and no CV left half read. The next pass does the rest.
 
 **Where the time goes.** Throughput stays near 1,000 a second whatever the number of people: the machine's two cores are full (PostgreSQL about 110%, the server about 37%, the load generator about 34%). Latency then grows with the queue, as it should. The costliest call is `POST /matches/refresh`, which the home screen makes on every visit: about twice a plain read (57 vs 35 ms at 50 at a time), because it works out every candidate role again even when nothing has changed since the last run.
