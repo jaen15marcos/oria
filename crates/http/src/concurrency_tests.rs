@@ -392,3 +392,68 @@ async fn many_people_at_once_each_see_only_their_own() {
     }
     db.drop_schema().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn senders_at_the_same_moment_write_one_reminder_and_one_summary() {
+    use crate::reminders::{send, send_summary};
+    use notify::Reminder;
+    let db = TestDb::migrated().await;
+    let state = server(&db).await;
+    let (_, ada) = signed_up(&state, "ada@example.ca").await;
+    ready(&db, ada, "citizen_pr").await;
+    posting(&db, "Data Scientist", "Wealthsimple", json!({})).await;
+    crate::matching::run_for(&state, ada).await.unwrap();
+    // Away four days, and signed up long enough ago for a summary to be due.
+    sqlx::query(
+        "UPDATE users SET last_seen_at = now() - interval '4 days', created_at = now() - interval '30 days'
+         WHERE id = $1",
+    )
+    .bind(ada)
+    .execute(&db.admin)
+    .await
+    .unwrap();
+    let mut senders = JoinSet::new();
+    for n in 0..6 {
+        let state = state.clone();
+        senders.spawn(async move {
+            if n % 2 == 0 {
+                send(&state, ada, Reminder::First, "https://app.example")
+                    .await
+                    .unwrap()
+            } else {
+                send_summary(&state, ada, "https://app.example")
+                    .await
+                    .unwrap()
+            }
+        });
+    }
+    let mut written = 0;
+    while let Some(done) = senders.join_next().await {
+        written += usize::from(done.unwrap());
+    }
+    let kinds: Vec<String> =
+        sqlx::query_scalar("SELECT kind FROM emails WHERE user_id = $1 ORDER BY kind")
+            .bind(ada)
+            .fetch_all(&db.admin)
+            .await
+            .unwrap();
+    // Three senders each: one reminder, and one summary at most, whoever came first.
+    assert_eq!(
+        kinds
+            .iter()
+            .filter(|kind| kind.as_str() != crate::reminders::SUMMARY_KIND)
+            .count(),
+        1,
+        "{kinds:?}"
+    );
+    assert!(
+        kinds
+            .iter()
+            .filter(|kind| kind.as_str() == crate::reminders::SUMMARY_KIND)
+            .count()
+            <= 1,
+        "{kinds:?}"
+    );
+    assert_eq!(written, kinds.len());
+    db.drop_schema().await;
+}

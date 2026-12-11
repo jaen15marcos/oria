@@ -2,6 +2,12 @@
 //! waited for a model, and runs matching once a day for each active candidate, then puts
 //! the reminders of people who have been away and the two-week summaries in the outbox. One
 //! tick a minute; every step is safe to run twice.
+//!
+//! **One worker works at a time.** A worker leads while it holds a lock in the database
+//! ([`try_lead`]) on a connection of its own; any other worker started beside it waits as a
+//! standby and takes over within a minute of the leader stopping, since the database lets
+//! the lock go when the leader's connection ends. Two workers therefore never read the same
+//! boards, ask the model twice for the same person, or send one reminder twice.
 
 use std::time::{Duration, Instant};
 
@@ -23,6 +29,36 @@ pub fn gateway(pool: sqlx::PgPool, models: &Models) -> ai::Gateway {
         product_monthly_usd: models.ai_product_monthly_usd,
     };
     ai_ledger::gateway(pool, routes, ceilings)
+}
+
+/// The key of the lock the leading worker holds (`pg_advisory_lock`): "oriawork" in ASCII.
+const LEADER: i64 = 0x6f72_6961_776f_726b;
+
+/// How many people's matching runs at once in a tick. Each run waits on the model for most
+/// of its time, so several at once finish a day's runs many times sooner; the limit keeps
+/// the model's rate and the database's connections in hand.
+pub const MATCHING_AT_ONCE: usize = 8;
+
+/// Takes the lead if no other worker holds it, on a connection of its own that it keeps:
+/// the lead lasts as long as that connection. `None` when another worker leads.
+pub async fn try_lead(pool: &sqlx::PgPool) -> Result<Option<sqlx::PgConnection>, sqlx::Error> {
+    use sqlx::Connection;
+    let mut connection = sqlx::PgConnection::connect_with(&pool.connect_options()).await?;
+    let led: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
+        .bind(LEADER)
+        .fetch_one(&mut connection)
+        .await?;
+    if led {
+        Ok(Some(connection))
+    } else {
+        connection.close().await?;
+        Ok(None)
+    }
+}
+
+/// Whether the lead's connection still answers: when it does not, the lock went with it.
+async fn still_leads(connection: &mut sqlx::PgConnection) -> bool {
+    sqlx::query("SELECT 1").execute(connection).await.is_ok()
 }
 
 /// What one tick did, for the log and the tests.
@@ -57,17 +93,30 @@ pub async fn tick(
         cv::read(state, user, document).await;
         done.cvs_retried += 1;
     }
+    // Several people at once, at most MATCHING_AT_ONCE: each run is mostly waiting for the
+    // model, and every write it makes is under that person's own lock.
+    let mut running = tokio::task::JoinSet::new();
+    let turns = std::sync::Arc::new(tokio::sync::Semaphore::new(MATCHING_AT_ONCE));
     for user in matching::due(&state.pool).await? {
-        match matching::run_for(state, user).await {
-            Ok(_) => {
-                done.runs += 1;
+        let (state, turns) = (state.clone(), turns.clone());
+        running.spawn(async move {
+            let _turn = turns.acquire_owned().await;
+            (user, matching::run_for(&state, user).await.is_ok())
+        });
+    }
+    while let Some(finished) = running.join_next().await {
+        match finished {
+            Ok((_, true)) => done.runs += 1,
+            Ok((user, false)) => {
+                tracing::error!(alert = true, user = %user, "a matching run failed");
             }
-            Err(_) => tracing::error!(alert = true, user = %user, "a matching run failed"),
+            Err(_) => tracing::error!(alert = true, "a matching run panicked"),
         }
     }
     for (user, which) in reminders::due(&state.pool).await? {
-        reminders::send(state, user, which, public_url).await?;
-        done.emails += 1;
+        if reminders::send(state, user, which, public_url).await? {
+            done.emails += 1;
+        }
     }
     for user in reminders::summaries_due(&state.pool).await? {
         if reminders::send_summary(state, user, public_url).await? {
@@ -89,7 +138,31 @@ pub async fn work(config: &WorkerConfig) -> Result<(), String> {
     tracing::info!("worker started");
     let every = Duration::from_secs(config.boards_every_hours.get() * 3_600);
     let mut boards_read: Option<Instant> = None;
+    let mut lead: Option<sqlx::PgConnection> = None;
     loop {
+        // Lead, or wait as a standby: only one worker works at a time.
+        if let Some(connection) = lead.as_mut()
+            && !still_leads(connection).await
+        {
+            tracing::warn!("the worker lost its lead with its connection: standing by");
+            lead = None;
+        }
+        if lead.is_none() {
+            match try_lead(&state.pool).await {
+                Ok(Some(connection)) => {
+                    tracing::info!("the worker leads");
+                    lead = Some(connection);
+                }
+                Ok(None) => tracing::info!("another worker leads: standing by"),
+                Err(_) => tracing::error!(alert = true, "the worker cannot reach the database"),
+            }
+        }
+        if lead.is_none() {
+            tokio::select! {
+                () = &mut stop => break,
+                () = tokio::time::sleep(Duration::from_secs(60)) => continue,
+            }
+        }
         let due = boards_read.is_none_or(|at| at.elapsed() >= every);
         // A tick runs in its own task: a panic in one (a posting no parser foresaw) is
         // logged, and the worker goes on.
@@ -143,6 +216,52 @@ mod tests {
     use super::*;
     use crate::db::tests::TestDb;
     use crate::matching::tests::{posting, ready, signed_up};
+
+    #[tokio::test]
+    async fn one_worker_leads_and_another_takes_over_when_it_stops() {
+        let db = TestDb::migrated().await;
+        let first = try_lead(&db.pool).await.unwrap();
+        assert!(first.is_some(), "nobody led, so the first worker leads");
+        // A second worker, started beside it, stands by.
+        assert!(try_lead(&db.pool).await.unwrap().is_none());
+        let mut first = first.unwrap();
+        assert!(still_leads(&mut first).await);
+        // The leader stops (its connection ends): the lead is free for the standby.
+        sqlx::Connection::close(first).await.unwrap();
+        let second = try_lead(&db.pool).await.unwrap();
+        assert!(second.is_some());
+        sqlx::Connection::close(second.unwrap()).await.unwrap();
+        db.drop_schema().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_tick_runs_many_people_several_at_once_and_each_once() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        posting(&db, "Data Scientist", "Wealthsimple", json!({})).await;
+        let count = MATCHING_AT_ONCE * 3;
+        for n in 0..count {
+            let (_, id) = signed_up(&state, &format!("person{n}@example.ca")).await;
+            ready(&db, id, "citizen_pr").await;
+        }
+        let nowhere = jobs::reader::Bases::all("http://127.0.0.1:9");
+        let reader = jobs::Reader::new(nowhere, Duration::ZERO);
+        let done = tick(&state, &reader, false, "https://app.example", None)
+            .await
+            .unwrap();
+        assert_eq!(done.runs, count);
+        let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM match_runs")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+        assert_eq!(runs as usize, count);
+        // Ran today for everyone: the next tick has nobody to run.
+        let again = tick(&state, &reader, false, "https://app.example", None)
+            .await
+            .unwrap();
+        assert_eq!(again.runs, 0);
+        db.drop_schema().await;
+    }
 
     #[tokio::test]
     async fn a_tick_reads_boards_retries_cvs_and_runs_matching() {

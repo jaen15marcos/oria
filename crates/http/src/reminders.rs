@@ -144,20 +144,34 @@ pub async fn send(
     user: Uuid,
     which: Reminder,
     app_url: &str,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
+    let number: i16 = match which {
+        Reminder::First => 1,
+        Reminder::Last => 2,
+    };
     let mut transaction = db::as_user(&state.pool, user).await?;
+    // Claimed before it is written: a second sender at the same moment waits for this one
+    // and then finds the reminder already sent, so a person never gets it twice.
+    let claimed: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM users WHERE id = $1 AND reminders_sent < $2 FOR UPDATE")
+            .bind(user)
+            .bind(number)
+            .fetch_optional(&mut *transaction)
+            .await?;
+    if claimed.is_none() {
+        transaction.commit().await?;
+        return Ok(false);
+    }
     let (to, lines) = found_since(&mut transaction, user, Since::LastVisit).await?;
     let email = notify::reminder(&to, which, &lines, app_url, &settings_url(app_url));
     put_in_outbox(&mut transaction, user, which.kind(), &email).await?;
     sqlx::query("UPDATE users SET reminders_sent = $2 WHERE id = $1")
         .bind(user)
-        .bind(match which {
-            Reminder::First => 1_i16,
-            Reminder::Last => 2_i16,
-        })
+        .bind(number)
         .execute(&mut *transaction)
         .await?;
-    transaction.commit().await
+    transaction.commit().await?;
+    Ok(true)
 }
 
 /// Where a person turns the emails off.
@@ -193,6 +207,18 @@ pub async fn send_summary(
     app_url: &str,
 ) -> Result<bool, sqlx::Error> {
     let mut transaction = db::as_user(&state.pool, user).await?;
+    // Claimed first, as a reminder is: two senders at once write one summary.
+    let claimed: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM users WHERE id = $1
+           AND coalesce(summary_sent_at, created_at) <= now() - interval '14 days' FOR UPDATE",
+    )
+    .bind(user)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    if claimed.is_none() {
+        transaction.commit().await?;
+        return Ok(false);
+    }
     let (to, lines) = found_since(&mut transaction, user, Since::LastSummary).await?;
     if !lines.is_empty() {
         let email = notify::summary(&to, &lines, app_url, &settings_url(app_url));
