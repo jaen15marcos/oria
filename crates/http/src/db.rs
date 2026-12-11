@@ -68,14 +68,42 @@ pub async fn as_system(
 /// How long `/readyz` waits for the database.
 pub const READY_LIMIT: Duration = Duration::from_secs(2);
 
-/// A pool for the database at `url`. No connection is opened here: a database that is down
-/// shows in `/readyz`, not as a server that will not start.
+/// How many connections one process keeps to the database, and how long a request waits
+/// for one before it is told the server is busy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PoolSize {
+    pub connections: u32,
+    pub wait: Duration,
+}
+
+impl Default for PoolSize {
+    /// Twenty connections: two web instances, the worker and an operator stay well inside
+    /// PostgreSQL's default of 100. A request waits at most five seconds for one; past that
+    /// it is answered 503 at once instead of joining a queue that only grows.
+    fn default() -> Self {
+        Self {
+            connections: 20,
+            wait: Duration::from_secs(5),
+        }
+    }
+}
+
+/// A pool for the database at `url`, of the default size. No connection is opened here: a
+/// database that is down shows in `/readyz`, not as a server that will not start.
 pub fn pool(url: &SecretString) -> Result<sqlx::PgPool, String> {
+    sized_pool(url, PoolSize::default())
+}
+
+/// A pool for the database at `url` of the given size.
+pub fn sized_pool(url: &SecretString, size: PoolSize) -> Result<sqlx::PgPool, String> {
     // The parser's own error is not passed on: this message must never quote the value.
     let options = url.expose_secret().parse().map_err(|_: sqlx::Error| {
         "database_url: not a PostgreSQL URL (postgres://user:password@host:port/database)"
     })?;
-    Ok(sqlx::postgres::PgPoolOptions::new().connect_lazy_with(options))
+    Ok(sqlx::postgres::PgPoolOptions::new()
+        .max_connections(size.connections)
+        .acquire_timeout(size.wait)
+        .connect_lazy_with(options))
 }
 
 /// Applies the migrations that are not applied yet and says how many that was. `web` never

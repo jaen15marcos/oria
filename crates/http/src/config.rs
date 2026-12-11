@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::net::SocketAddr;
-use std::num::NonZeroU64;
+use std::num::{NonZeroU32, NonZeroU64};
 use std::path::PathBuf;
 
 use figment::providers::Env;
@@ -25,8 +25,33 @@ pub struct Config {
     /// (`APP_FLAGS_REFRESH_SECONDS`).
     #[serde(default = "default_flags_refresh_seconds")]
     pub flags_refresh_seconds: NonZeroU64,
+    /// Connections this instance keeps to the database (`APP_DATABASE_MAX_CONNECTIONS`).
+    #[serde(default = "default_database_max_connections")]
+    pub database_max_connections: NonZeroU32,
+    /// How long a request waits for a connection before it is answered 503
+    /// (`APP_DATABASE_WAIT_SECONDS`).
+    #[serde(default = "default_database_wait_seconds")]
+    pub database_wait_seconds: NonZeroU64,
     #[serde(flatten)]
     pub models: Models,
+}
+
+fn default_database_max_connections() -> NonZeroU32 {
+    NonZeroU32::new(crate::db::PoolSize::default().connections).expect("the default is not zero")
+}
+
+fn default_database_wait_seconds() -> NonZeroU64 {
+    NonZeroU64::new(crate::db::PoolSize::default().wait.as_secs()).expect("the default is not zero")
+}
+
+impl Config {
+    /// The database pool these settings ask for.
+    pub fn pool_size(&self) -> crate::db::PoolSize {
+        crate::db::PoolSize {
+            connections: self.database_max_connections.get(),
+            wait: std::time::Duration::from_secs(self.database_wait_seconds.get()),
+        }
+    }
 }
 
 /// The model gateway's settings, shared by `web` and `worker`.
@@ -216,6 +241,28 @@ mod tests {
 
         let config = load("config-refresh", &[("flags_refresh_seconds", "5")]).unwrap();
         assert_eq!(config.flags_refresh_seconds.get(), 5);
+    }
+
+    #[test]
+    fn config_sizes_the_database_pool_with_defaults_and_refuses_zero() {
+        let config = load("config-pool", &[]).unwrap();
+        assert_eq!(config.pool_size(), crate::db::PoolSize::default());
+        assert_eq!(config.pool_size().connections, 20);
+        assert_eq!(config.pool_size().wait.as_secs(), 5);
+        let config = load(
+            "config-pool-set",
+            &[
+                ("database_max_connections", "40"),
+                ("database_wait_seconds", "2"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(config.pool_size().connections, 40);
+        assert_eq!(config.pool_size().wait.as_secs(), 2);
+        for setting in ["database_max_connections", "database_wait_seconds"] {
+            let error = load("config-pool-zero", &[(setting, "0")]).unwrap_err();
+            assert!(error.to_string().contains(setting), "{error}");
+        }
     }
 
     #[test]

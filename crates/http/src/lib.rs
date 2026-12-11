@@ -227,7 +227,7 @@ pub async fn run(mode: Option<&str>) -> Result<(), String> {
 }
 
 async fn serve(config: &Config) -> Result<(), String> {
-    let pool = db::pool(&config.database_url)?;
+    let pool = db::sized_pool(&config.database_url, config.pool_size())?;
     let mut state = AppState::with_gateway(pool.clone(), worker::gateway(pool, &config.models));
     state.extractor = std::env::current_exe().ok();
     let listener = tokio::net::TcpListener::bind(config.bind)
@@ -414,6 +414,8 @@ mod tests {
             static_dir: static_dir("serve"),
             database_url: "postgres://nobody:seeded-pass@127.0.0.1:1/none".into(),
             flags_refresh_seconds: std::num::NonZeroU64::MIN,
+            database_max_connections: std::num::NonZeroU32::new(20).unwrap(),
+            database_wait_seconds: std::num::NonZeroU64::new(5).unwrap(),
             models: crate::config::Models {
                 anthropic_api_key: Some("sk-test".to_owned().into()),
                 anthropic_base_url: "https://api.anthropic.com".into(),

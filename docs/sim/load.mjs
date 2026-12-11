@@ -128,7 +128,12 @@ async function act(person) {
     if (!id) return;
     const mark = Math.random() < 0.3 ? "dismissed" : "saved";
     const { status } = await call(person, "PUT", `/api/v1/matches/${id}/mark`, { mark }, "PUT /matches/{id}/mark", [200, 404]);
-    if (status === 200 && mark === "dismissed") person.dismissed.add(id);
+    // Keeping a role takes back turning it down: the two marks exclude each other.
+    if (status === 200 && mark === "dismissed") {
+      person.dismissed.add(id);
+      person.matches = person.matches.filter((one) => one !== id);
+    }
+    if (status === 200 && mark === "saved") person.dismissed.delete(id);
   } else if (roll < 0.62 && person.matches.length > 0) {
     const id = pick(person.matches.filter((one) => !person.dismissed.has(one)));
     if (!id) return;

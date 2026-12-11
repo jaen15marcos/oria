@@ -436,6 +436,15 @@ fn unauthenticated() -> ApiError {
 /// A database failure: the error's text can name tables and users, so only its kind is
 /// logged, and the client sees a plain 500.
 pub(crate) fn database(error: sqlx::Error) -> ApiError {
+    if matches!(error, sqlx::Error::PoolTimedOut) {
+        // Every connection was in use for the whole wait: more requests than the database
+        // can serve. Said as busy, so the client tries again instead of seeing a fault.
+        tracing::warn!(
+            kind = "pool",
+            "no database connection came free: answered busy"
+        );
+        return ApiError::busy();
+    }
     tracing::error!(
         kind = database_error_kind(&error),
         "a database query failed"
@@ -457,10 +466,37 @@ fn header_value(text: &str) -> Result<HeaderValue, ApiError> {
         .map_err(|_| ApiError::from_status(StatusCode::INTERNAL_SERVER_ERROR))
 }
 
-/// Runs password hashing off the async threads: argon2 takes tens of milliseconds on purpose.
+/// How many passwords are hashed or checked at once. Each argon2 hash takes about 19 MiB and
+/// tens of milliseconds of one core, so more at once than there are cores only adds memory:
+/// 200 sign-ups at the same moment took the server to 2.9 GB and 202 threads before this
+/// limit (LOG #105). The others wait their turn without holding memory.
+fn hashing() -> &'static tokio::sync::Semaphore {
+    static PERMITS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+    PERMITS.get_or_init(|| {
+        let cores = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
+        tokio::sync::Semaphore::new(cores.clamp(1, 8))
+    })
+}
+
+/// The longest a sign-up or sign-in waits for its turn before it is told the server is busy.
+const HASHING_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Runs password hashing off the async threads (argon2 takes tens of milliseconds on
+/// purpose), at most [`hashing`] at a time.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ApiError> {
+    bounded(work, HASHING_WAIT).await
+}
+
+async fn bounded<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+    wait: std::time::Duration,
+) -> Result<T, ApiError> {
+    let _turn = tokio::time::timeout(wait, hashing().acquire())
+        .await
+        .map_err(|_| ApiError::busy())?
+        .map_err(|_| ApiError::from_status(StatusCode::INTERNAL_SERVER_ERROR))?;
     tokio::task::spawn_blocking(work)
         .await
         .map_err(|_| ApiError::from_status(StatusCode::INTERNAL_SERVER_ERROR))
@@ -519,6 +555,94 @@ mod tests {
         .await;
         assert_eq!(response.status(), StatusCode::CREATED);
         cookie_of(&response)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn passwords_are_hashed_a_few_at_a_time_and_a_long_wait_is_answered_busy() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let limit = hashing().available_permits();
+        assert!((1..=8).contains(&limit));
+        let (running, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let mut all = tokio::task::JoinSet::new();
+        for _ in 0..(limit * 6) {
+            let (running, most) = (running.clone(), most.clone());
+            all.spawn(blocking(move || {
+                let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                most.fetch_max(now, Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                running.fetch_sub(1, Ordering::SeqCst);
+            }));
+        }
+        while let Some(done) = all.join_next().await {
+            assert!(done.unwrap().is_ok());
+        }
+        // However many arrive at once, no more than the limit run together.
+        assert_eq!(most.load(Ordering::SeqCst), limit);
+
+        // Every turn taken: a request that cannot get one in time is told to come back.
+        let held = hashing()
+            .acquire_many(u32::try_from(limit).unwrap())
+            .await
+            .unwrap();
+        let answer = bounded(|| (), std::time::Duration::from_millis(50)).await;
+        assert_eq!(answer.unwrap_err(), ApiError::busy());
+        drop(held);
+        assert!(
+            bounded(|| (), std::time::Duration::from_millis(50))
+                .await
+                .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_request_that_gets_no_database_connection_in_time_is_answered_busy() {
+        let db = TestDb::migrated().await;
+        let (cookie, _) =
+            crate::matching::tests::signed_up(&AppState::new(db.pool.clone()), "ada@example.ca")
+                .await;
+        // One connection, held: nothing else can get one.
+        let options = (*db.pool.connect_options()).clone();
+        let small = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(std::time::Duration::from_millis(200))
+            .connect_lazy_with(options);
+        let held = small.acquire().await.unwrap();
+        let (log, _guard) = capture();
+        let request = axum::http::Request::get("/api/v1/matches")
+            .header(header::COOKIE, cookie.clone())
+            .body(Body::empty())
+            .unwrap();
+        let started = std::time::Instant::now();
+        let response = send(
+            crate::with_middleware(crate::routes(AppState::new(small.clone()))),
+            request,
+        )
+        .await;
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        assert_eq!(response.status(), 503);
+        assert_eq!(response.headers()[header::RETRY_AFTER], "5");
+        let body = body_json(response).await;
+        assert_eq!(body["error"]["code"], "busy");
+        assert!(
+            log.text().contains("no database connection came free"),
+            "{}",
+            log.text()
+        );
+        // A connection free again: the same request is answered as usual.
+        drop(held);
+        let request = axum::http::Request::get("/api/v1/matches")
+            .header(header::COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+        let response = send(
+            crate::with_middleware(crate::routes(AppState::new(small.clone()))),
+            request,
+        )
+        .await;
+        assert_eq!(response.status(), 200);
+        small.close().await;
+        db.drop_schema().await;
     }
 
     #[tokio::test]
