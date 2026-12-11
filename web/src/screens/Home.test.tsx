@@ -326,3 +326,23 @@ it('does not offer "I applied" when applications are off, and says when it fails
     screen.getByRole("button", { name: "I applied: Data Scientist" }),
   ).toBeTruthy();
 });
+
+it("offers a CV for each role only while tailored CVs are switched on", async () => {
+  const replies = {
+    "POST /api/v1/matches/refresh": () => ({
+      status: 200,
+      body: { ran_at: null, matches: [match] },
+    }),
+  };
+  server(replies);
+  const { unmount } = render(<Home features={["tailoring"]} />);
+  const link = await screen.findByRole("link", {
+    name: "A CV for this role: Data Scientist",
+  });
+  expect(link.getAttribute("href")).toBe("/matches/j1/cv");
+  unmount();
+  server(replies);
+  render(<Home features={[]} />);
+  await screen.findByText("Your churn models fit their retention work.");
+  expect(screen.queryByRole("link", { name: /A CV for this role/ })).toBeNull();
+});

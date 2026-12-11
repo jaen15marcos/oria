@@ -112,6 +112,7 @@ export function Home({ features = [] }: { features?: string[] }) {
                 ? (id) => void applied(id)
                 : undefined
             }
+            prepare={features.includes("tailoring")}
           />
           <p className="home-note">Your agent looks again every day.</p>
         </>

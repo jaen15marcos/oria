@@ -189,6 +189,14 @@ fn routes(state: AppState) -> Router {
         .route("/api/v1/applications/{id}", put(applications::set_stage))
         .route("/api/v1/matches/{id}/prepare", post(tailoring::prepare))
         .route("/api/v1/matches/{id}/prepared", get(tailoring::prepared))
+        .route(
+            "/api/v1/matches/{id}/prepared/lines/{n}",
+            put(tailoring::edit_line),
+        )
+        .route(
+            "/api/v1/matches/{id}/prepared/approve",
+            post(tailoring::approve),
+        )
         .route("/api/v1/me/email", put(reminders::choice))
         .route("/api/v1/me/export", get(data_rights::export))
         .route("/api/v1/reference/roles", get(reference::roles))

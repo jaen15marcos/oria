@@ -1,0 +1,125 @@
+/*
+ * A CV written for one role, line by line: what it says for the role first, then the line of
+ * the person's own CV it rests on, in the secondary grey. From 768 wide the two stand side by
+ * side; on a phone the CV's own line is shown only where the two differ.
+ */
+.prepared {
+  display: grid;
+  gap: var(--space-32);
+  min-width: 0;
+}
+
+.prepared-section {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.prepared-lines {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prepared-line {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+  padding: var(--space-16) 0;
+  border-top: var(--pixel) solid var(--color-separator);
+}
+
+.prepared-line:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.prepared-tailored {
+  display: grid;
+  gap: var(--space-8);
+  justify-items: start;
+  min-width: 0;
+}
+
+.prepared-tailored p,
+.prepared-original p {
+  overflow-wrap: anywhere;
+}
+
+.prepared-tailored > p {
+  font: var(--font-body-large);
+  letter-spacing: var(--tracking-body-large);
+}
+
+.prepared-tailored .field {
+  justify-self: stretch;
+}
+
+/* "Changed": a word in a fine outline, the same black as the text. */
+.prepared-mark {
+  padding: 0 var(--space-8);
+  border: var(--pixel) solid var(--color-separator-strong);
+  border-radius: var(--radius-pill);
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
+}
+
+.prepared-original {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
+  color: var(--color-secondary-text);
+}
+
+.prepared-label {
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
+}
+
+.prepared-missing {
+  color: var(--color-destructive-text);
+}
+
+.prepared-line:not(.prepared-changed) .prepared-original {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .prepared-line {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--space-24);
+    align-items: start;
+  }
+
+  .prepared-line:not(.prepared-changed) .prepared-original {
+    display: grid;
+  }
+}
+
+.prepared-approve {
+  display: grid;
+  gap: var(--space-12);
+  justify-items: start;
+  padding-top: var(--space-24);
+  border-top: var(--pixel) solid var(--color-separator-strong);
+}
+
+.prepared-approved {
+  font: var(--font-headline);
+  letter-spacing: var(--tracking-headline);
+}
+
+.prepared-waiting {
+  font: var(--font-body-large);
+  letter-spacing: var(--tracking-body-large);
+  color: var(--color-secondary-text);
+}
+
+.prepared-failed {
+  display: grid;
+  gap: var(--space-16);
+  justify-items: start;
+}

@@ -36,18 +36,20 @@ function source(match: Match): string | undefined {
 /**
  * Matches as a list: title, where and pay, then the reason. Never a score (spec 3.4). With
  * `onMark`, each role can be kept or turned down; with `onApplied`, the person can say they
- * applied; without either the list only shows.
+ * applied; with `prepare`, a CV can be written for it; without any the list only shows.
  */
 export function MatchList({
   matches,
   label,
   onMark,
   onApplied,
+  prepare = false,
 }: {
   matches: Match[];
   label: string;
   onMark?: (id: string, mark: Mark) => void;
   onApplied?: (id: string) => void;
+  prepare?: boolean;
 }) {
   return (
     <ul className="matches" aria-label={label}>
@@ -66,6 +68,15 @@ export function MatchList({
             >
               View the posting
             </a>
+            {prepare && (
+              <Link
+                className="button button-plain"
+                to={`/matches/${encodeURIComponent(match.id)}/cv`}
+                aria-label={`A CV for this role: ${match.title}`}
+              >
+                A CV for this role
+              </Link>
+            )}
             {onMark && (
               <>
                 {/* Each button names its role: a list has one of each per match. */}

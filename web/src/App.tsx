@@ -36,6 +36,11 @@ const Applications = lazy(() =>
     default: module.Applications,
   })),
 );
+const Prepared = lazy(() =>
+  import("./screens/Prepared").then((module) => ({
+    default: module.Prepared,
+  })),
+);
 const Employer = lazy(() =>
   import("./screens/Employer").then((module) => ({ default: module.Employer })),
 );
@@ -235,6 +240,15 @@ function SignedIn({
         ) : (
           <Employer features={features} />
         )}
+      </Suspense>
+    );
+  }
+  // A CV written for one match (behind the feature `tailoring`).
+  const prepared = /^\/matches\/([\w-]+)\/cv$/.exec(path);
+  if (prepared && features.includes("tailoring")) {
+    return (
+      <Suspense fallback={<main aria-busy="true" />}>
+        <Prepared key={path} job={prepared[1] as string} features={features} />
       </Suspense>
     );
   }

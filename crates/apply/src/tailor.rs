@@ -215,6 +215,50 @@ pub fn selected(evidence: &Evidence, answer: &Selection) -> Vec<(String, String)
         .collect()
 }
 
+/// What is wrong with a line written from the evidence at `sources`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LineProblem {
+    /// Empty, or longer than a line may be.
+    Length,
+    /// Markup or a link.
+    Markup,
+    /// A number its sources do not have.
+    NewNumber(String),
+    /// A name its sources do not have.
+    NewName(String),
+    /// It rests on no line of the evidence.
+    NoSource,
+}
+
+/// The first thing wrong with `text` as a line written from `sources`, or `None`. Used for the
+/// model's rewrites and for a person's own edits alike.
+pub fn line_problem(evidence: &Evidence, sources: &[String], text: &str) -> Option<LineProblem> {
+    let text = text.trim();
+    if text.is_empty() || text.chars().count() > MAX_LINE {
+        return Some(LineProblem::Length);
+    }
+    if text.contains(['<', '>']) || text.contains("://") || text.to_lowercase().contains("www.") {
+        return Some(LineProblem::Markup);
+    }
+    let alone = TailoredCv {
+        sections: vec![Section {
+            heading: String::new(),
+            claims: vec![Claim {
+                text: text.to_owned(),
+                sources: sources.to_vec(),
+            }],
+        }],
+    };
+    validate(evidence, &alone)
+        .into_iter()
+        .next()
+        .map(|problem| match problem.kind {
+            Kind::NewNumber(number) => LineProblem::NewNumber(short(&number)),
+            Kind::NewName(name) => LineProblem::NewName(short(&name)),
+            Kind::Unsourced | Kind::UnknownSource(_) => LineProblem::NoSource,
+        })
+}
+
 /// Every chosen bullet rewritten once, and each says nothing its own line does not.
 pub fn check_rewrite(
     evidence: &Evidence,
@@ -235,38 +279,21 @@ pub fn check_rewrite(
         if !seen.insert(source) {
             return Err(format!("{source} is rewritten twice"));
         }
-        let text = line.text.trim();
-        if text.is_empty() || text.chars().count() > MAX_LINE {
-            return Err(format!(
-                "the line for {source} must be 1 to {MAX_LINE} characters"
-            ));
-        }
-        if text.contains(['<', '>']) || text.contains("://") || text.to_lowercase().contains("www.")
+        if let Some(problem) =
+            line_problem(evidence, std::slice::from_ref(&line.source), &line.text)
         {
-            return Err(format!("the line for {source} has markup or a link"));
-        }
-        let alone = TailoredCv {
-            sections: vec![Section {
-                heading: String::new(),
-                claims: vec![Claim {
-                    text: text.to_owned(),
-                    sources: vec![line.source.clone()],
-                }],
-            }],
-        };
-        if let Some(problem) = validate(evidence, &alone).into_iter().next() {
-            return Err(match problem.kind {
-                Kind::NewNumber(number) => format!(
-                    "the line for {source} has \"{}\", a number the line it came from does not have",
-                    short(&number)
-                ),
-                Kind::NewName(name) => format!(
-                    "the line for {source} has \"{}\", a name the line it came from does not have",
-                    short(&name)
-                ),
-                Kind::Unsourced | Kind::UnknownSource(_) => {
-                    format!("the line for {source} has no source")
+            return Err(match problem {
+                LineProblem::Length => {
+                    format!("the line for {source} must be 1 to {MAX_LINE} characters")
                 }
+                LineProblem::Markup => format!("the line for {source} has markup or a link"),
+                LineProblem::NewNumber(number) => format!(
+                    "the line for {source} has \"{number}\", a number the line it came from does not have"
+                ),
+                LineProblem::NewName(name) => format!(
+                    "the line for {source} has \"{name}\", a name the line it came from does not have"
+                ),
+                LineProblem::NoSource => format!("the line for {source} has no source"),
             });
         }
     }

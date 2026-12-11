@@ -437,6 +437,51 @@ export const STAGES = [
 export type Stage = (typeof STAGES)[number][0];
 
 /** One application: the role, where it stands, and when each change was made. */
+/** One line of a CV written for a role, beside the lines of the person's own CV it rests on. */
+export type PreparedLine = {
+  heading: string;
+  text: string;
+  /** Worded differently from the person's own CV. */
+  changed: boolean;
+  /** The lines of the person's CV it rests on; none means it may not be approved. */
+  from: string[];
+};
+
+/** A CV written for one of the person's matches (behind the feature `tailoring`). */
+export type Prepared = {
+  id: string;
+  status: "queued" | "writing" | "ready" | "failed";
+  problem: string | null;
+  /** False once the person's answers or CV changed after it was asked for. */
+  current: boolean;
+  approved: boolean;
+  role: { title: string; employer: string };
+  lines: PreparedLine[] | null;
+};
+
+const preparedPath = (job: string) =>
+  `/api/v1/matches/${encodeURIComponent(job)}/prepared`;
+
+export const prepared = {
+  /** Asks for a CV for this match: the one there is, or a new one in the queue. */
+  ask: (job: string) =>
+    api<{ prepared: Prepared }>(
+      `/api/v1/matches/${encodeURIComponent(job)}/prepare`,
+      { method: "POST" },
+    ),
+  get: (job: string) => api<{ prepared: Prepared }>(preparedPath(job)),
+  /** The person's own words for line `n`; refused unless their CV says it. */
+  editLine: (job: string, n: number, text: string) =>
+    api<{ prepared: Prepared }>(`${preparedPath(job)}/lines/${n}`, {
+      method: "PUT",
+      body: { text },
+    }),
+  approve: (job: string) =>
+    api<{ prepared: Prepared }>(`${preparedPath(job)}/approve`, {
+      method: "POST",
+    }),
+};
+
 export type Application = {
   /** The role's id, as in the matches. */
   id: string;
