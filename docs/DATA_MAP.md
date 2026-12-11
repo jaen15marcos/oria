@@ -42,4 +42,6 @@ Logs are structured lines with a request ID, the path, the status and the time t
 | A company's own website | When the owner adds a company by name | A request for its careers page, to find its board. Nothing about any person |
 | An email provider | Not yet: no email is sent until one is set up (D-19) | Then: the person's address and the email's text |
 
+Network addresses are not stored: each server keeps, in memory and for one hour, the times an address signed up or added a CV, to apply the limit on both (LOG #119).
+
 Nothing is sent to an analytics service, an advertising network or a font host: the page loads nothing from another origin.

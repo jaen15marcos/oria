@@ -77,7 +77,7 @@ Every decision that waits for the owner, in one place, as of 2026-12-11 (42 rows
 
 | ID | Decide | In place until you do | Where | Blocks |
 |---|---|---|---|---|
-| D-18 | How many sign-ups and uploads one network address may make, and which balancer's header to trust for the address | No limit in the product; the model ceilings cap the cost of a flood | `docs/OWNER_ACTIONS.md` 7 | 43 |
+| D-18 | How many sign-ups and uploads one network address may make, and which balancer's header to trust for the address | 10 sign-ups and 30 uploads an hour per address (`APP_SIGN_UPS_PER_ADDRESS_HOUR`, `APP_UPLOADS_PER_ADDRESS_HOUR`). The balancer is believed only when named in `APP_TRUSTED_PROXIES`; behind one that is not named nothing is limited and a warning is logged (LOG #119) | `docs/OWNER_ACTIONS.md` 7 | |
 | D-19 | The email provider and a sending domain with SPF, DKIM and DMARC | Emails wait in the `emails` table as "held"; none is sent | #73 | 44 |
 | D-29 | Hosting: two instances behind a balancer, and a database user that is neither a superuser nor able to bypass row-level security | Runs locally only | spec 6.4, #56 | Launch |
 | D-39 | Each web instance's database connections (`APP_DATABASE_MAX_CONNECTIONS`, 20) and how long a request waits for one (`APP_DATABASE_WAIT_SECONDS`, 5 s), against the database's own limit | 20 and 5 s: two instances, the worker and an operator stay near half of PostgreSQL's default 100 | `docs/LOAD.md` | |

@@ -18,6 +18,7 @@ pub mod flags;
 pub mod headers;
 pub mod health;
 pub mod jobs_index;
+pub mod limits;
 pub mod logging;
 pub mod matching;
 pub mod origin;
@@ -38,7 +39,7 @@ use axum::Router;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post, put};
-use axum::serve::Listener;
+use axum::serve::{Listener, ListenerExt};
 use tokio::signal::unix::{SignalKind, signal};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::services::{ServeDir, ServeFile};
@@ -58,6 +59,8 @@ pub struct AppState {
     pub extractor: Option<std::path::PathBuf>,
     /// One matching run at a time for each person in this process (`matching::run_for`).
     pub runs: std::sync::Arc<PerPerson>,
+    /// Sign-ups and CV uploads from one network address in the last hour (`limits`).
+    pub limits: std::sync::Arc<limits::Limits>,
 }
 
 /// A lock for each person, so that one kind of work runs once at a time for them in this
@@ -104,6 +107,7 @@ impl AppState {
             ai: std::sync::Arc::new(gateway),
             extractor: None,
             runs: std::sync::Arc::default(),
+            limits: std::sync::Arc::default(),
         }
     }
 }
@@ -130,7 +134,13 @@ fn routes(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
-        .route("/api/v1/auth/sign-up", post(accounts::sign_up))
+        .route(
+            "/api/v1/auth/sign-up",
+            post(accounts::sign_up).layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                limits::sign_ups,
+            )),
+        )
         .route("/api/v1/auth/sign-in", post(accounts::sign_in))
         .route("/api/v1/auth/sign-out", post(accounts::sign_out))
         .route(
@@ -147,10 +157,19 @@ fn routes(state: AppState) -> Router {
         .route(
             "/api/v1/profile/cv",
             get(cv::show)
-                .put(cv::upload)
+                .put(axum::handler::Handler::layer(
+                    cv::upload,
+                    axum::middleware::from_fn_with_state(state.clone(), limits::uploads),
+                ))
                 .layer(axum::extract::DefaultBodyLimit::max(cv::BODY_LIMIT)),
         )
-        .route("/api/v1/profile/cv/text", post(cv::paste))
+        .route(
+            "/api/v1/profile/cv/text",
+            post(cv::paste).layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                limits::uploads,
+            )),
+        )
         .route("/api/v1/profile/preview", get(matching::preview))
         .route("/api/v1/matches", get(matching::show))
         .route("/api/v1/matches/refresh", post(matching::refresh))
@@ -262,6 +281,11 @@ async fn serve(config: &Config) -> Result<(), String> {
     let pool = db::sized_pool(&config.database_url, config.pool_size())?;
     let mut state = AppState::with_gateway(pool.clone(), worker::gateway(pool, &config.models));
     state.extractor = std::env::current_exe().ok();
+    state.limits = std::sync::Arc::new(limits::Limits::new(
+        config.sign_ups_per_address_hour,
+        config.uploads_per_address_hour,
+        limits::trusted(&config.trusted_proxies)?,
+    ));
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await
         .map_err(|error| format!("cannot listen on {}: {error}", config.bind))?;
@@ -299,16 +323,21 @@ async fn serve_until<L>(
 ) -> Result<(), String>
 where
     L: Listener,
-    L::Addr: std::fmt::Debug,
+    L::Addr: std::fmt::Debug + Clone + Send + Sync + 'static,
 {
     let stop = async move {
         stop.await;
         tracing::info!("stopping: open requests finish, no new ones are taken");
     };
-    axum::serve(listener, app)
-        .with_graceful_shutdown(stop)
-        .await
-        .map_err(|error| error.to_string())?;
+    // Each request knows the address of the connection it came on (`limits`).
+    // `tap_io` lets any listener hand its peer's address to the request.
+    axum::serve(
+        listener.tap_io(|_| {}),
+        app.into_make_service_with_connect_info::<L::Addr>(),
+    )
+    .with_graceful_shutdown(stop)
+    .await
+    .map_err(|error| error.to_string())?;
     tracing::info!("stopped");
     Ok(())
 }
@@ -448,6 +477,9 @@ mod tests {
             flags_refresh_seconds: std::num::NonZeroU64::MIN,
             database_max_connections: std::num::NonZeroU32::new(20).unwrap(),
             database_wait_seconds: std::num::NonZeroU64::new(5).unwrap(),
+            sign_ups_per_address_hour: 10,
+            uploads_per_address_hour: 30,
+            trusted_proxies: String::new(),
             models: crate::config::Models {
                 anthropic_api_key: Some("sk-test".to_owned().into()),
                 anthropic_base_url: "https://api.anthropic.com".into(),

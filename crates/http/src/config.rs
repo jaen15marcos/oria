@@ -32,12 +32,33 @@ pub struct Config {
     /// (`APP_DATABASE_WAIT_SECONDS`).
     #[serde(default = "default_database_wait_seconds")]
     pub database_wait_seconds: NonZeroU64,
+    /// Sign-ups one network address may make in an hour (`APP_SIGN_UPS_PER_ADDRESS_HOUR`,
+    /// 10; 0 is no limit). See `limits` for how the address is told.
+    #[serde(default = "default_sign_ups_per_address_hour")]
+    pub sign_ups_per_address_hour: usize,
+    /// CV uploads, files or pasted text, one address may make in an hour
+    /// (`APP_UPLOADS_PER_ADDRESS_HOUR`, 30; 0 is no limit).
+    #[serde(default = "default_uploads_per_address_hour")]
+    pub uploads_per_address_hour: usize,
+    /// The balancers whose `X-Forwarded-For` is believed (`APP_TRUSTED_PROXIES`): addresses
+    /// or networks separated by commas. Empty: none, and behind an unnamed balancer nothing is
+    /// limited by address.
+    #[serde(default)]
+    pub trusted_proxies: String,
     #[serde(flatten)]
     pub models: Models,
 }
 
 fn default_database_max_connections() -> NonZeroU32 {
     NonZeroU32::new(crate::db::PoolSize::default().connections).expect("the default is not zero")
+}
+
+fn default_sign_ups_per_address_hour() -> usize {
+    10
+}
+
+fn default_uploads_per_address_hour() -> usize {
+    30
 }
 
 fn default_database_wait_seconds() -> NonZeroU64 {
