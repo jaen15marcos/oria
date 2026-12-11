@@ -85,6 +85,8 @@ The runs above were on an almost empty job index. Measured again from `c8e7324` 
 
 No error, timeout or answer with someone else's data in any run. Other requests were 3 to 6 statements and about 2 ms each before and after: there is no query per row anywhere. `GET /today`, asked on every home visit, went from 6 statements to 3 (its four questions are one statement now).
 
+**Three minutes without a pause** on the final build (400 people, 100 at once, 8 signing up): 268,153 requests, 1,465 a second, p50 65, p95 104, p99 138 ms, slowest 1,353 ms; no error, none turned away, none timed out, no answer with someone else's data, nothing logged as an error. The server's memory was 71 MB after the start and 84 MB at the end, with 223 files open at most on 3 threads: nothing grows with the work done.
+
 **Kept, each found by a profile and measured alone:**
 
 1. **A person's matches stand for five minutes** (`APP_MATCHES_FRESH_SECONDS`; LOG #121, settles D-40). One query, the candidates for a person, was 16 of the 18 ms of the refresh the home screen makes on every visit. New answers or a new CV are worked out at once; a closed role and what the person keeps or turns down are read fresh every time; a role published in those minutes shows on the next visit after them. 302 to 1,350 requests a second, p50 134 to 32 ms.
