@@ -1,0 +1,39 @@
+# What is kept, and what leaves
+
+The facts, read from the code on 2026-12-11 (migrations 0001 to 0019), for whoever writes the privacy policy and for anyone who asks "what do you hold about me?". It is not the policy itself: that is the owner's to write (`docs/OPEN_DECISIONS.md`, D-05). When a migration adds personal data, add it here in the same change. The idea of this page comes from dossier's privacy page (`docs/decisions/LOG.md` #93).
+
+## What is kept
+
+| What | Where | Kept until |
+|---|---|---|
+| The account: email address, a hash of the password (never the password), when the account was made and last used, the "I am 16 or older" confirmation | `users` | The account is deleted |
+| Sessions: a hash of each sign-in token and when it ends | `sessions` | 30 days, sign-out, or the account is deleted |
+| Failed sign-ins: the email address tried and when | `sign_in_failures` | A successful sign-in to that address, the next failed attempt once 15 minutes have passed, or the account is deleted |
+| The ten answers: stage of the search, work status in Canada, roles, experience, city or remote, kind of employer and up to five named companies, pay aimed for, how the agent should work, applications a week; whether emails are wanted; a waitlist note | `profiles` | Changed by the person, or the account is deleted |
+| Each CV: the file as uploaded, its name and size, the text read from it, and the structured reading (experience, education, skills, projects) | `documents` | The account is deleted. An older CV is kept when a new one is added (D-07) |
+| Evidence lines taken from the newest CV | `evidence_items` | Replaced by the next CV; the account is deleted |
+| Matches: which roles were offered, the reason given, when; whether the person kept a role or turned it down | `matches`, `match_runs` | The account is deleted. A role turned down is kept so it is not offered again |
+| Emails to the person: kind, subject, text, whether held or sent | `emails` | The account is deleted |
+| Each model call made for the person: which task, which model, token counts, cost, time taken, whether it worked. Never the prompt or the answer | `model_calls` | Kept after the account is deleted, with the link to the person removed (cost records) |
+| Feature flags switched on for one person | `feature_flag_users` | The account is deleted |
+| Job postings, job boards and companies: public information about employers, nothing about a person | `jobs`, `job_boards`, `companies` | A posting is marked closed when its board stops listing it; rows are not removed (D-08) |
+
+Logs are structured lines with a request ID, the path, the status and the time taken. They never hold a body, a CV, an email address, a password or a key; a test checks the last three.
+
+## What deleting removes
+
+- **Delete account** (Settings, by typing the email address) removes the account and, with it, the sessions, the answers, every CV with its file and text, the evidence, the matches, the emails and the flags, at once. The model-call records stay without the person's ID. Failed sign-ins for the address are cleared.
+- **Download my data** gives one file with all of the above.
+- Database backups, once the owner sets them up, will hold deleted data until they expire (D-09).
+
+## What leaves the server
+
+| Who receives it | When | What |
+|---|---|---|
+| The model provider (Anthropic) | When a CV is read; when matches are ranked and their reasons written | The CV's text (the PDF itself only when its text cannot be read here); for ranking: the roles asked for, the level, the city or "remote", lines of experience and skills from the CV, and the start of each candidate posting. Never the email address, the password, or the name of the file |
+| The job boards (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee) | Every few hours | A request for an employer's public postings. Nothing about any person |
+| Adzuna | Once a day, only when its keys are set | A search by role name in Canada. Nothing about any person |
+| A company's own website | When the owner adds a company by name | A request for its careers page, to find its board. Nothing about any person |
+| An email provider | Not yet: no email is sent until one is set up (D-19) | Then: the person's address and the email's text |
+
+Nothing is sent to an analytics service, an advertising network or a font host: the page loads nothing from another origin.

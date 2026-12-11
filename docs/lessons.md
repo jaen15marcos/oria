@@ -19,3 +19,4 @@ Rules learned the hard way. Read at the start of every session; add one line whe
 15. Text from outside that goes into a prompt goes through `ai::as_data`; what a model writes for a person to read is checked for markup and links before it is stored.
 16. A CSS feature the build rewrites for older browsers (`light-dark()`) is checked in the built files, not only in the source: the fallback resolved colours on the element that declared them, so a dark part of a light page stayed light while every test passed.
 17. A layout is looked at at every width the owner named (390, 768, 1024, 1440), not two: a pair of cards was clipped at 768 and ran off the page at 1024 while 390 and 1440 were fine.
+18. A page is also looked at with the reader's text at twice its size: a label that may not wrap, or a column that may grow, is cut off where `overflow` hides it, and no width test shows it.

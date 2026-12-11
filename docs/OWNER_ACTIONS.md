@@ -1,6 +1,6 @@
 # Owner actions
 
-Only what needs a human: accounts, passwords, payments, legal text, design taste. Agents add a line here when they need one, and do everything else themselves. Numbers are rows of `docs/decisions/LOG.md`. None of these blocks M1.
+**Every decision that is still open is in `docs/OPEN_DECISIONS.md`, one row each, with what is in place until you decide.** This file keeps the short list of things only a person can do. Only what needs a human: accounts, passwords, payments, legal text, design taste. Agents add a line here when they need one, and do everything else themselves. Numbers are rows of `docs/decisions/LOG.md`. None of these blocks M1.
 
 ## Decisions taken for you (confirm or change)
 
