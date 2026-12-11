@@ -131,3 +131,43 @@ it("opens a screen of this app from a row without loading the page again", () =>
   expect(window.location.pathname).toBe("/settings/answers/7");
   window.history.replaceState(null, "", "/");
 });
+
+it("puts an answer in words under its title, whole, with the chevron beside both", () => {
+  render(
+    <GroupedList header="Your answers">
+      <GroupedListRow
+        title="Work status"
+        detail="Citizen or permanent resident"
+        href="/settings/answers/2"
+        stacked
+      />
+      <GroupedListRow title="Email" detail="ada@example.ca" />
+    </GroupedList>,
+  );
+  const link = screen.getByRole("link", {
+    name: "Work status Citizen or permanent resident",
+  });
+  expect(link.className).toBe("grouped-row grouped-row-stacked");
+  // A fact that is not a link keeps the one-line row.
+  expect(screen.getByText("Email").closest("li")?.className).toBe(
+    "grouped-row",
+  );
+  const rule = (selector: string) => {
+    const start = css.indexOf(`${selector} {\n`);
+    expect(start).toBeGreaterThan(-1);
+    return css.slice(start, css.indexOf("}", start));
+  };
+  // Never cut short: the detail wraps, in its own column under the title.
+  expect(rule(".grouped-row-stacked .grouped-detail")).toContain(
+    "white-space: normal;",
+  );
+  expect(rule(".grouped-row-stacked .grouped-detail")).toContain(
+    "grid-column: 1;",
+  );
+  expect(rule(".grouped-row-stacked")).toContain(
+    "grid-template-columns: minmax(0, 1fr) auto;",
+  );
+  expect(rule(".grouped-row-stacked .grouped-chevron")).toContain(
+    "grid-row: 1 / span 2;",
+  );
+});

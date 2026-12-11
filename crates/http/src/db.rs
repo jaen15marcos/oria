@@ -395,8 +395,9 @@ pub(crate) mod tests {
             .await
             .unwrap();
         sqlx::query(
+            // Only the flag made here: migrations add flags of their own.
             "INSERT INTO feature_flag_users (flag_id, user_id, enabled)
-             SELECT id, $1, true FROM feature_flags",
+             SELECT id, $1, true FROM feature_flags WHERE key = 'beta'",
         )
         .bind(ada)
         .execute(&db.admin)

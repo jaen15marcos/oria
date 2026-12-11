@@ -41,6 +41,11 @@ export type GroupedListRowProps = {
   detail?: string;
   /** A row that navigates: the whole row is a link and shows a chevron. */
   href?: string;
+  /**
+   * With `href`: the detail is a sentence of the person's own (an answer in words), so it
+   * sits under the title, whole, and is never cut short.
+   */
+  stacked?: boolean;
   /** With `href`: the link saves a file instead of opening a screen, and shows no chevron. */
   download?: boolean;
   /** A row that acts in place: the whole row is a button. */
@@ -54,6 +59,7 @@ export function GroupedListRow({
   title,
   detail,
   href,
+  stacked = false,
   download = false,
   onClick,
   destructive = false,
@@ -76,7 +82,12 @@ export function GroupedListRow({
           </a>
         ) : (
           // A screen of this app: reached without loading the page again.
-          <Link className="grouped-row" to={href}>
+          <Link
+            className={
+              stacked ? "grouped-row grouped-row-stacked" : "grouped-row"
+            }
+            to={href}
+          >
             {content}
             <ChevronRight className="grouped-chevron" aria-hidden="true" />
           </Link>

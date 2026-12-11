@@ -105,6 +105,7 @@ export function Settings({
               title={title}
               detail={value(profile)}
               href={`/settings/answers/${step}`}
+              stacked
             />
           ))}
         </GroupedList>
