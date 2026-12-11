@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod ai_ledger;
+pub mod applications;
 pub mod cache;
 pub mod companies;
 pub mod config;
@@ -127,6 +128,8 @@ fn routes(state: AppState) -> Router {
         .route("/api/v1/matches", get(matching::show))
         .route("/api/v1/matches/refresh", post(matching::refresh))
         .route("/api/v1/matches/{id}/mark", put(matching::mark))
+        .route("/api/v1/applications", get(applications::list))
+        .route("/api/v1/applications/{id}", put(applications::set_stage))
         .route("/api/v1/matches/{id}/prepare", post(tailoring::prepare))
         .route("/api/v1/matches/{id}/prepared", get(tailoring::prepared))
         .route("/api/v1/me/email", put(reminders::choice))

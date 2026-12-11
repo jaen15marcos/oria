@@ -11,7 +11,7 @@ Read this, `docs/lessons.md` and the top of `docs/budget.md` at the start of eve
   1. **Design review** (the `apple-design-reviewer`, once, against the new notes): the first page, sign-in, sign-up, the ten questions (390, 768, 1024 and 1440 wide, light and dark), the CV stages, completion with matches, home, settings. Fix what it finds.
   2. **Quality gate** over M1 as a whole (one review): the diff from `9defd45` to `main`.
   3. **User simulator** (spec 9.4) with its own eyes, all candidate personas, against `docs/sim/M1.md`; turn any high or medium finding into a failing test first.
-  4. Then **M2** (spec 14): **`docs/ROADMAP.md` numbers the next fifteen steps (31 to 45)** with what makes each done. Built so far: 31, 33, 34, 42, and 41 as a document. Next: 35 (the three model steps that write a tailored CV; turn the flag `tailoring` on only when 35 and 36 are done). Every decision that waits for the owner is in `docs/OPEN_DECISIONS.md`: read the row a step waits on before starting it.
+  4. Then **M2** (spec 14): **`docs/ROADMAP.md` numbers the next fifteen steps (31 to 45)** with what makes each done. Built so far: 31, 33, 34, 42, the record of 39, and 41 as a document. Next: 35 (the three model steps that write a tailored CV; turn the flag `tailoring` on only when 35 and 36 are done). Every decision that waits for the owner is in `docs/OPEN_DECISIONS.md`: read the row a step waits on before starting it.
 
 ## Objectives 11 to 30 (outside review, 2026-12-10; LOG #72 to #82)
 
@@ -25,7 +25,7 @@ Read this, `docs/lessons.md` and the top of `docs/budget.md` at the start of eve
 - [x] 28 A summary every two weeks, the owner's answer (LOG #83)
 - [x] 30 Export (`GET /api/v1/me/export`, "Download my data"); deletion needs the email address typed
 - [x] Audit and design pass (LOG #85 to #88): read these rows before touching `crates/jobs`, `jobs_index.rs`, a prompt or any screen.
-- [x] 31 Keep a role or say "not for me" (LOG #92) · [x] 33 Change an answer from the settings · [x] 34 `tailored_cvs` and its two routes, behind the flag `tailoring`, off (LOG #95) · [x] 42 `SECURITY.md` · [~] 41 `docs/DATA_MAP.md` (the public page waits on the owner's policy): when a migration adds personal data, add it to the data map in the same change.
+- [x] 31 Keep a role or say "not for me" (LOG #92) · [x] 33 Change an answer from the settings · [x] 34 `tailored_cvs` and its two routes, behind the flag `tailoring`, off (LOG #95) · [~] 39 `applications` and its two routes, behind the flag `applications`, off (LOG #96; the screen is not built) · [x] 42 `SECURITY.md` · [~] 41 `docs/DATA_MAP.md` (the public page waits on the owner's policy): when a migration adds personal data, add it to the data map in the same change.
 - [x] **The look changed on the owner's word (LOG #89 to #91):** the reference is lumalabs.ai, not apple.com. New tokens, every screen restyled, and a first page at `/` (`web/src/site/`). Read `docs/OWNER_DESIGN_NOTES.md` before any front-end work; do not bring back the blue, the grey page or the cards.
 
 ## M1 tasks

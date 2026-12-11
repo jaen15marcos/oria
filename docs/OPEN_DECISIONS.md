@@ -48,7 +48,7 @@ Every decision that waits for the owner, in one place, as of 2026-12-11. Each ro
 | ID | Decide | In place until you do | Where | Blocks |
 |---|---|---|---|---|
 | D-16 | For "prepare each one and I approve": should the kit include a short note to send with the CV, and in which tone? | Not built | spec 3.5 | 38 |
-| D-17 | The stages of an application (suggested: prepared, sent, replied, interview, offer, closed) | Not built | spec 3.9 | 39 |
+| D-17 | The stages of an application (suggested: prepared, sent, replied, interview, offer, closed) | The record is built with the suggested six, behind the flag `applications`, off (LOG #96). A different list is one migration | spec 3.9 | 39 |
 
 ## Sources of postings
 

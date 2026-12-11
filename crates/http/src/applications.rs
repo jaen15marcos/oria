@@ -1,0 +1,345 @@
+//! Applications by stage, part 1 (spec 3.9; step 39 of `docs/ROADMAP.md`): the record.
+//! `PUT /api/v1/applications/{id}` with `{"stage": …}` says where the person's application
+//! for one of their matches stands; `GET /api/v1/applications` lists them, each with the
+//! date of every change. The id is the role's, as in the matches.
+//!
+//! The stage is the person's own word. The product sends nothing, so nothing here says
+//! that it did: "sent" means the person told us they sent it.
+//!
+//! The screen that shows them is not built yet, and the owner has not settled the list of
+//! stages (D-17 in `docs/OPEN_DECISIONS.md`). Until then the feature is behind the flag
+//! `applications`, which is off: both routes answer 404, as if they did not exist.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use serde_json::{Value, json};
+use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::accounts::{CurrentUser, database};
+use crate::db;
+use crate::error::ApiError;
+
+/// The feature flag everything here is behind.
+pub const FLAG: &str = "applications";
+
+/// The stages, in the order an application usually goes through them. The same list is in
+/// the checks of migration 0021.
+pub const STAGES: [&str; 6] = [
+    "prepared",
+    "sent",
+    "replied",
+    "interview",
+    "offer",
+    "closed",
+];
+
+fn switched_on(state: &AppState, user: Uuid) -> Result<(), ApiError> {
+    if state.flags.current().is_enabled(FLAG, Some(user)) {
+        Ok(())
+    } else {
+        Err(ApiError::not_found())
+    }
+}
+
+/// The person's applications, the one changed last first, each with its history in order.
+async fn listed(
+    transaction: &mut Transaction<'static, Postgres>,
+    user: Uuid,
+) -> Result<Value, sqlx::Error> {
+    let applications: Value = sqlx::query_scalar(
+        "SELECT coalesce(jsonb_agg(jsonb_build_object(
+                    'id', a.job_id, 'title', j.title, 'employer', j.employer,
+                    'stage', a.stage,
+                    -- The posting has closed since: the application is still the person's.
+                    'posting_open', j.closed_at IS NULL,
+                    'history', (SELECT jsonb_agg(jsonb_build_object('stage', e.stage, 'at',
+                                    to_char(e.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'))
+                                    ORDER BY e.at, e.id)
+                                FROM application_events e WHERE e.application_id = a.id)
+                ) ORDER BY a.updated_at DESC, a.id), '[]'::jsonb)
+         FROM applications a JOIN jobs j ON j.id = a.job_id
+         WHERE a.user_id = $1",
+    )
+    .bind(user)
+    .fetch_one(&mut **transaction)
+    .await?;
+    Ok(json!({ "applications": applications }))
+}
+
+/// `GET /api/v1/applications`: the person's applications and where each stands.
+pub async fn list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<Value>, ApiError> {
+    switched_on(&state, user.id)?;
+    let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
+    let body = listed(&mut transaction, user.id).await.map_err(database)?;
+    transaction.commit().await.map_err(database)?;
+    Ok(Json(body))
+}
+
+/// `PUT /api/v1/applications/{id}` with `{"stage": "prepared" | "sent" | "replied" |
+/// "interview" | "offer" | "closed"}`: says where the application for this role stands, and
+/// answers the list. The first time, the role has to be one of the person's matches that
+/// they did not turn down; after that it can be moved even when the posting has closed.
+/// A change of stage is kept as a row of its own; saying the same stage twice adds nothing.
+pub async fn set_stage(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(job): Path<Uuid>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    switched_on(&state, user.id)?;
+    let stage = body["stage"]
+        .as_str()
+        .filter(|stage| STAGES.contains(stage))
+        .ok_or_else(|| {
+            ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "unknown_stage",
+                "Choose one of: prepared, sent, replied, interview, offer, closed.",
+            )
+        })?;
+    let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
+    let allowed: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM applications WHERE user_id = $1 AND job_id = $2)
+             OR EXISTS (SELECT 1 FROM matches WHERE user_id = $1 AND job_id = $2
+                        AND reason IS NOT NULL AND dismissed_at IS NULL)",
+    )
+    .bind(user.id)
+    .bind(job)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(database)?;
+    if !allowed {
+        return Err(ApiError::not_found());
+    }
+    // The row as it was, locked, so two changes at once cannot both think they are first.
+    let before: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, stage FROM applications WHERE user_id = $1 AND job_id = $2 FOR UPDATE",
+    )
+    .bind(user.id)
+    .bind(job)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(database)?;
+    let changed = match before {
+        Some((_, ref was)) if was == stage => None,
+        Some((id, _)) => {
+            sqlx::query("UPDATE applications SET stage = $2 WHERE id = $1")
+                .bind(id)
+                .bind(stage)
+                .execute(&mut *transaction)
+                .await
+                .map_err(database)?;
+            Some(id)
+        }
+        None => Some(
+            sqlx::query_scalar(
+                "INSERT INTO applications (user_id, job_id, stage) VALUES ($1, $2, $3)
+                 RETURNING id",
+            )
+            .bind(user.id)
+            .bind(job)
+            .bind(stage)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(database)?,
+        ),
+    };
+    if let Some(application) = changed {
+        sqlx::query(
+            "INSERT INTO application_events (application_id, user_id, stage) VALUES ($1, $2, $3)",
+        )
+        .bind(application)
+        .bind(user.id)
+        .bind(stage)
+        .execute(&mut *transaction)
+        .await
+        .map_err(database)?;
+    }
+    let body = listed(&mut transaction, user.id).await.map_err(database)?;
+    transaction.commit().await.map_err(database)?;
+    Ok(Json(body))
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+
+    use super::*;
+    use crate::db::tests::TestDb;
+    use crate::matching::tests::{posting, signed_up};
+    use crate::test_support::{body_json, send};
+
+    async fn call(
+        state: &AppState,
+        cookie: &str,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> (u16, Value) {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::COOKIE, cookie)
+            .header(header::ORIGIN, "http://localhost")
+            .header(header::HOST, "localhost")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
+            .unwrap();
+        let app = crate::with_middleware(crate::routes(state.clone()));
+        let response = send(app, request).await;
+        (response.status().as_u16(), body_json(response).await)
+    }
+
+    async fn matched(db: &TestDb, user: Uuid, job: Uuid) {
+        sqlx::query(
+            "INSERT INTO matches (user_id, job_id, profile_version, rank, reason) VALUES ($1, $2, 1, 0, 'Fits.')",
+        )
+        .bind(user)
+        .bind(job)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_application_moves_through_fixed_stages_and_every_change_is_kept() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (cookie, ada) = signed_up(&state, "ada@example.ca").await;
+        let job = posting(&db, "Data Scientist", "Wealthsimple", json!({})).await;
+        let one = format!("/api/v1/applications/{job}");
+        let all = "/api/v1/applications";
+        let sent = Some(json!({ "stage": "sent" }));
+
+        // Behind its flag, which the migration leaves off: the routes are not there.
+        assert_eq!(call(&state, &cookie, "GET", all, None).await.0, 404);
+        assert_eq!(
+            call(&state, &cookie, "PUT", &one, sent.clone()).await.0,
+            404
+        );
+        sqlx::query(
+            "UPDATE feature_flags SET enabled = true, rollout_percent = 100 WHERE key = $1",
+        )
+        .bind(FLAG)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        assert!(state.flags.refresh(&db.admin).await);
+
+        // Nothing yet; and a role that is not a match of theirs cannot be started.
+        let (status, none) = call(&state, &cookie, "GET", all, None).await;
+        assert_eq!((status, &none), (200, &json!({ "applications": [] })));
+        assert_eq!(
+            call(&state, &cookie, "PUT", &one, sent.clone()).await.0,
+            404
+        );
+        sqlx::query(
+            "INSERT INTO profiles (user_id, role_ids, completed_at) VALUES ($1, '{data-scientist}', now())",
+        )
+        .bind(ada)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        matched(&db, ada, job).await;
+
+        // A stage outside the list is refused, and says which there are.
+        let (status, refused) = call(
+            &state,
+            &cookie,
+            "PUT",
+            &one,
+            Some(json!({ "stage": "hired" })),
+        )
+        .await;
+        assert_eq!(
+            (status, refused["error"]["code"].as_str()),
+            (422, Some("unknown_stage"))
+        );
+        assert_eq!(
+            call(&state, &cookie, "PUT", &one, Some(json!({}))).await.0,
+            422
+        );
+
+        // Sent; saying so again adds nothing; an interview is a second row of history.
+        let (status, first) = call(&state, &cookie, "PUT", &one, sent.clone()).await;
+        assert_eq!(status, 200, "{first}");
+        let application = &first["applications"][0];
+        assert_eq!(application["id"], json!(job));
+        assert_eq!(application["title"], "Data Scientist");
+        assert_eq!(application["employer"], "Wealthsimple");
+        assert_eq!(application["stage"], "sent");
+        assert_eq!(application["posting_open"], true);
+        assert_eq!(application["history"].as_array().map(Vec::len), Some(1));
+        let (_, again) = call(&state, &cookie, "PUT", &one, sent.clone()).await;
+        assert_eq!(again, first);
+        let interview = Some(json!({ "stage": "interview" }));
+        let (_, moved) = call(&state, &cookie, "PUT", &one, interview).await;
+        let stages: Vec<&str> = moved["applications"][0]["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|event| event["stage"].as_str())
+            .collect();
+        assert_eq!(stages, ["sent", "interview"]);
+        assert_eq!(moved["applications"][0]["stage"], "interview");
+        assert_eq!(call(&state, &cookie, "GET", all, None).await.1, moved);
+
+        // The posting closes and the match is turned down: the application is still theirs
+        // and can still be moved.
+        sqlx::query("UPDATE jobs SET closed_at = now() WHERE id = $1")
+            .bind(job)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE matches SET dismissed_at = now() WHERE user_id = $1")
+            .bind(ada)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        let offer = Some(json!({ "stage": "offer" }));
+        let (status, last) = call(&state, &cookie, "PUT", &one, offer).await;
+        assert_eq!(status, 200);
+        assert_eq!(last["applications"][0]["stage"], "offer");
+        assert_eq!(last["applications"][0]["posting_open"], false);
+
+        // Another person sees none of it, and cannot start one for a role that is not
+        // their match.
+        let (theirs, _) = signed_up(&state, "bob@example.ca").await;
+        assert_eq!(
+            call(&state, &theirs, "GET", all, None).await.1,
+            json!({ "applications": [] })
+        );
+        assert_eq!(call(&state, &theirs, "PUT", &one, sent).await.0, 404);
+
+        // The export holds them, and deleting the account takes them with it.
+        let (status, export) = call(&state, &cookie, "GET", "/api/v1/me/export", None).await;
+        assert_eq!(status, 200);
+        assert_eq!(export["applications"][0]["stage"], "offer");
+        assert_eq!(
+            export["applications"][0]["history"]
+                .as_array()
+                .map(Vec::len),
+            Some(3)
+        );
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(ada)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        let rows: (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM applications), (SELECT count(*) FROM application_events)",
+        )
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(rows, (0, 0));
+        db.drop_schema().await;
+    }
+}
