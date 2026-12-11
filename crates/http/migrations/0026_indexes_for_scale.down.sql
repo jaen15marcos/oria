@@ -1,0 +1,9 @@
+DROP INDEX tailored_cvs_by_job;
+DROP INDEX matches_by_job;
+DROP INDEX feature_flag_users_by_user;
+DROP INDEX evidence_items_by_document;
+DROP INDEX employer_postings_by_job;
+DROP INDEX employer_postings_by_author;
+DROP INDEX emails_by_user;
+DROP INDEX applications_by_job;
+DROP INDEX application_events_by_user;

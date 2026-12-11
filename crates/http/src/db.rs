@@ -573,6 +573,31 @@ pub(crate) mod tests {
         db.drop_schema().await;
     }
 
+    /// A foreign key with no index on its columns makes every delete of the row it points at
+    /// read the whole child table (deleting an account reads every email ever sent), and a
+    /// lookup by that column does the same. Each must have an index that starts with it.
+    #[tokio::test]
+    async fn every_foreign_key_has_an_index_that_starts_with_its_columns() {
+        let db = TestDb::migrated().await;
+        let missing: Vec<String> = sqlx::query_scalar(
+            "SELECT c.conrelid::regclass::text || ' (' ||
+                    (SELECT string_agg(a.attname, ', ' ORDER BY k.n) FROM unnest(c.conkey) WITH ORDINALITY k(attnum, n)
+                     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum) || ')'
+             FROM pg_constraint c
+             WHERE c.contype = 'f' AND c.connamespace = current_schema()::regnamespace
+               AND NOT EXISTS (
+                 SELECT 1 FROM pg_index i
+                 WHERE i.indrelid = c.conrelid
+                   AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] = c.conkey)
+             ORDER BY 1",
+        )
+        .fetch_all(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(missing, Vec::<String>::new());
+        db.drop_schema().await;
+    }
+
     #[tokio::test]
     async fn the_test_databases_own_work_never_reaches_a_captured_log() {
         // What a queue of other tests' migrations does on a slow machine: sqlx lets one
