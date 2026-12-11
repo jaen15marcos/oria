@@ -5,6 +5,8 @@ pub mod ai_ledger;
 pub mod applications;
 pub mod cache;
 pub mod companies;
+#[cfg(test)]
+mod concurrency_tests;
 pub mod config;
 pub mod cv;
 pub mod data_rights;

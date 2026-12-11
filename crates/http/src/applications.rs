@@ -121,38 +121,42 @@ pub async fn set_stage(
     if !allowed {
         return Err(ApiError::not_found());
     }
-    // The row as it was, locked, so two changes at once cannot both think they are first.
-    let before: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, stage FROM applications WHERE user_id = $1 AND job_id = $2 FOR UPDATE",
+    // The first time, the row is made. Several tabs at once: one insert makes it, the others
+    // wait for that one and then do nothing, so there is one application whatever happens.
+    let made: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO applications (user_id, job_id, stage) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, job_id) DO NOTHING RETURNING id",
     )
     .bind(user.id)
     .bind(job)
+    .bind(stage)
     .fetch_optional(&mut *transaction)
     .await
     .map_err(database)?;
-    let changed = match before {
-        Some((_, ref was)) if was == stage => None,
-        Some((id, _)) => {
-            sqlx::query("UPDATE applications SET stage = $2 WHERE id = $1")
-                .bind(id)
-                .bind(stage)
-                .execute(&mut *transaction)
-                .await
-                .map_err(database)?;
-            Some(id)
-        }
-        None => Some(
-            sqlx::query_scalar(
-                "INSERT INTO applications (user_id, job_id, stage) VALUES ($1, $2, $3)
-                 RETURNING id",
+    let changed = match made {
+        Some(id) => Some(id),
+        None => {
+            // It was there: locked, so two changes at once are kept one after the other.
+            let (id, was): (Uuid, String) = sqlx::query_as(
+                "SELECT id, stage FROM applications WHERE user_id = $1 AND job_id = $2 FOR UPDATE",
             )
             .bind(user.id)
             .bind(job)
-            .bind(stage)
             .fetch_one(&mut *transaction)
             .await
-            .map_err(database)?,
-        ),
+            .map_err(database)?;
+            if was == stage {
+                None
+            } else {
+                sqlx::query("UPDATE applications SET stage = $2 WHERE id = $1")
+                    .bind(id)
+                    .bind(stage)
+                    .execute(&mut *transaction)
+                    .await
+                    .map_err(database)?;
+                Some(id)
+            }
+        }
     };
     if let Some(application) = changed {
         let so_far: i64 =
@@ -170,7 +174,11 @@ pub async fn set_stage(
             ));
         }
         sqlx::query(
-            "INSERT INTO application_events (application_id, user_id, stage) VALUES ($1, $2, $3)",
+            // The moment the change is made, after any wait for the lock: `now()` would be
+            // when the request began, and a tab that waited would sort before the change it
+            // followed.
+            "INSERT INTO application_events (application_id, user_id, stage, at)
+             VALUES ($1, $2, $3, clock_timestamp())",
         )
         .bind(application)
         .bind(user.id)

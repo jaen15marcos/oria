@@ -158,6 +158,10 @@ pub async fn create_company(
         ));
     }
     let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
+    // Counted under the person's own lock, so ten requests at once cannot all pass.
+    db::one_at_a_time(&mut transaction, db::OneAtATime::Companies, user.id)
+        .await
+        .map_err(database)?;
     let held: i64 = sqlx::query_scalar("SELECT count(*) FROM company_members WHERE user_id = $1")
         .bind(user.id)
         .fetch_one(&mut *transaction)
@@ -170,25 +174,27 @@ pub async fn create_company(
             "You already act for three companies. Write to us if you need more.",
         ));
     }
-    // A company oria already knows keeps its row and what is known about it: claimed, not copied.
-    let known: Option<Uuid> = sqlx::query_scalar("SELECT id FROM companies WHERE slug = $1")
-        .bind(&slug)
-        .fetch_optional(&mut *transaction)
-        .await
-        .map_err(database)?;
-    let company = match known {
+    // A company oria already knows keeps its row and what is known about it: claimed, not
+    // copied. Two people naming a new one at once both end up with the one row: the second
+    // insert waits for the first and then does nothing.
+    let created: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO companies (name, slug, website, description) VALUES ($1, $2, nullif($3, ''), nullif($4, ''))
+         ON CONFLICT (slug) DO NOTHING RETURNING id",
+    )
+    .bind(name)
+    .bind(&slug)
+    .bind(website)
+    .bind(description)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(database)?;
+    let company = match created {
         Some(id) => id,
-        None => sqlx::query_scalar(
-            "INSERT INTO companies (name, slug, website, description) VALUES ($1, $2, nullif($3, ''), nullif($4, ''))
-             RETURNING id",
-        )
-        .bind(name)
-        .bind(&slug)
-        .bind(website)
-        .bind(description)
-        .fetch_one(&mut *transaction)
-        .await
-        .map_err(database)?,
+        None => sqlx::query_scalar("SELECT id FROM companies WHERE slug = $1")
+            .bind(&slug)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(database)?,
     };
     sqlx::query(
         "INSERT INTO company_members (company_id, user_id) VALUES ($1, $2)
@@ -334,6 +340,10 @@ pub async fn create_posting(
     let posting = read(body)?;
     let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
     member(&mut transaction, company, user.id).await?;
+    // Counted under the company's lock: its members writing at once cannot pass the limit.
+    db::one_at_a_time(&mut transaction, db::OneAtATime::Postings, company)
+        .await
+        .map_err(database)?;
     let held: i64 =
         sqlx::query_scalar("SELECT count(*) FROM employer_postings WHERE company_id = $1")
             .bind(company)

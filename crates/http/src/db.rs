@@ -30,18 +30,24 @@ pub enum OneAtATime {
     Matches = 1,
     /// Replacing the person's evidence lines.
     Evidence = 2,
+    /// Asking to act for a company: the person's limit is counted under it.
+    Companies = 3,
+    /// Adding a posting to a company (keyed by the company): its limit is counted under it.
+    Postings = 4,
 }
 
-/// Waits until no other transaction is doing `work` for `user`, then holds that place until
-/// this transaction ends (an advisory lock: it locks no row, only this pair of keys).
+/// Waits until no other transaction is doing `work` for `owner` (a person, or a company for
+/// [`OneAtATime::Postings`]), then holds that place until this transaction ends (an advisory
+/// lock: it locks no row, only this pair of keys). A limit counted under it holds however
+/// many requests arrive at once.
 pub async fn one_at_a_time(
     transaction: &mut sqlx::Transaction<'static, sqlx::Postgres>,
     work: OneAtATime,
-    user: uuid::Uuid,
+    owner: uuid::Uuid,
 ) -> Result<(), sqlx::Error> {
     sqlx::query("SELECT pg_advisory_xact_lock($1, hashtext($2::text))")
         .bind(work as i32)
-        .bind(user)
+        .bind(owner)
         .execute(&mut **transaction)
         .await?;
     Ok(())
