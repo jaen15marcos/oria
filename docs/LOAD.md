@@ -83,7 +83,7 @@ The runs above were on an almost empty job index. Measured again from `c8e7324` 
 | First render: first page, signed out | 1,733 ms | 1,349 ms |
 | A visit while the model takes 20 s a call | 20 to 40 s | 10 s once, then at once |
 
-No error, timeout or answer with someone else's data in any run. Other requests were 3 to 6 statements and about 2 ms each before and after: there is no query per row anywhere.
+No error, timeout or answer with someone else's data in any run. Other requests were 3 to 6 statements and about 2 ms each before and after: there is no query per row anywhere. `GET /today`, asked on every home visit, went from 6 statements to 3 (its four questions are one statement now).
 
 **Kept, each found by a profile and measured alone:**
 

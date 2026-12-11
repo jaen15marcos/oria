@@ -6,7 +6,6 @@
 use axum::Json;
 use axum::extract::State;
 use serde_json::{Value, json};
-use uuid::Uuid;
 
 use crate::AppState;
 use crate::accounts::{CurrentUser, database};
@@ -23,17 +22,39 @@ pub async fn today(
 ) -> Result<Json<Value>, ApiError> {
     let flags = state.flags.current();
     let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
-    let mut items = Vec::new();
-
+    // One statement for the four things looked at: the home screen asks on every visit.
     // A CV added and waiting to be read is not a missing CV: only none at all, or one that
     // could not be read, asks for another.
-    let has_cv: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM documents WHERE user_id = $1 AND kind = 'cv' AND status <> 'failed')",
+    let (has_cv, written, quiet, to_look_at): (bool, Value, Value, i64) = sqlx::query_as(
+        "SELECT
+           EXISTS (SELECT 1 FROM documents WHERE user_id = $1 AND kind = 'cv' AND status <> 'failed'),
+           CASE WHEN $2 THEN coalesce((SELECT jsonb_agg(jsonb_build_array(w.job_id, w.title, w.employer)) FROM (
+             SELECT t.job_id, j.title, j.employer FROM tailored_cvs t
+             JOIN jobs j ON j.id = t.job_id JOIN profiles p ON p.user_id = t.user_id
+             WHERE t.user_id = $1 AND t.status = 'ready' AND t.approved_at IS NULL
+               AND t.profile_version = p.version AND j.closed_at IS NULL
+             ORDER BY t.updated_at DESC LIMIT 5) w), '[]') ELSE '[]' END,
+           CASE WHEN $3 THEN coalesce((SELECT jsonb_agg(jsonb_build_array(q.title, q.employer)) FROM (
+             SELECT j.title, j.employer FROM applications a JOIN jobs j ON j.id = a.job_id
+             WHERE a.user_id = $1 AND a.stage = 'sent'
+               AND a.updated_at <= now() - make_interval(days => $4)
+               AND a.updated_at > now() - make_interval(days => $5)
+             ORDER BY a.updated_at LIMIT 5) q), '[]') ELSE '[]' END,
+           (SELECT count(*) FROM matches m JOIN jobs j ON j.id = m.job_id
+            WHERE m.user_id = $1 AND m.current AND m.reason IS NOT NULL
+              AND m.saved_at IS NULL AND m.dismissed_at IS NULL AND j.closed_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.user_id = m.user_id AND a.job_id = m.job_id))",
     )
     .bind(user.id)
+    .bind(flags.is_enabled(crate::tailoring::FLAG, Some(user.id)))
+    .bind(flags.is_enabled("applications", Some(user.id)))
+    .bind(QUIET_DAYS.0)
+    .bind(QUIET_DAYS.1)
     .fetch_one(&mut *transaction)
     .await
     .map_err(database)?;
+    let text = |row: &Value, at: usize| row[at].as_str().unwrap_or_default().to_owned();
+    let mut items = Vec::new();
     if !has_cv {
         items.push(json!({
             "kind": "cv_needed",
@@ -41,61 +62,20 @@ pub async fn today(
             "href": "/cv",
         }));
     }
-
-    if flags.is_enabled(crate::tailoring::FLAG, Some(user.id)) {
-        let written: Vec<(Uuid, String, String)> = sqlx::query_as(
-            "SELECT t.job_id, j.title, j.employer FROM tailored_cvs t
-             JOIN jobs j ON j.id = t.job_id JOIN profiles p ON p.user_id = t.user_id
-             WHERE t.user_id = $1 AND t.status = 'ready' AND t.approved_at IS NULL
-               AND t.profile_version = p.version AND j.closed_at IS NULL
-             ORDER BY t.updated_at DESC LIMIT 5",
-        )
-        .bind(user.id)
-        .fetch_all(&mut *transaction)
-        .await
-        .map_err(database)?;
-        items.extend(written.into_iter().map(|(job, title, employer)| {
-            json!({
-                "kind": "approve",
-                "text": format!("Your CV for {title} at {employer} is written. Check it and approve it."),
-                "href": format!("/matches/{job}/cv"),
-            })
+    for row in written.as_array().into_iter().flatten() {
+        items.push(json!({
+            "kind": "approve",
+            "text": format!("Your CV for {} at {} is written. Check it and approve it.", text(row, 1), text(row, 2)),
+            "href": format!("/matches/{}/cv", text(row, 0)),
         }));
     }
-
-    if flags.is_enabled("applications", Some(user.id)) {
-        let quiet: Vec<(String, String)> = sqlx::query_as(
-            "SELECT j.title, j.employer FROM applications a JOIN jobs j ON j.id = a.job_id
-             WHERE a.user_id = $1 AND a.stage = 'sent'
-               AND a.updated_at <= now() - make_interval(days => $2)
-               AND a.updated_at > now() - make_interval(days => $3)
-             ORDER BY a.updated_at LIMIT 5",
-        )
-        .bind(user.id)
-        .bind(QUIET_DAYS.0)
-        .bind(QUIET_DAYS.1)
-        .fetch_all(&mut *transaction)
-        .await
-        .map_err(database)?;
-        items.extend(quiet.into_iter().map(|(title, employer)| {
-            json!({
-                "kind": "follow_up",
-                "text": format!("No word on {title} at {employer} for two weeks. Has anything changed?"),
-                "href": "/applications",
-            })
+    for row in quiet.as_array().into_iter().flatten() {
+        items.push(json!({
+            "kind": "follow_up",
+            "text": format!("No word on {} at {} for two weeks. Has anything changed?", text(row, 0), text(row, 1)),
+            "href": "/applications",
         }));
     }
-
-    let to_look_at: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM matches m JOIN jobs j ON j.id = m.job_id
-         WHERE m.user_id = $1 AND m.current AND m.reason IS NOT NULL
-           AND m.saved_at IS NULL AND m.dismissed_at IS NULL AND j.closed_at IS NULL
-           AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.user_id = m.user_id AND a.job_id = m.job_id)",
-    )
-    .bind(user.id)
-    .fetch_one(&mut *transaction)
-    .await
-    .map_err(database)?;
     if to_look_at > 0 {
         items.push(json!({
             "kind": "look",
