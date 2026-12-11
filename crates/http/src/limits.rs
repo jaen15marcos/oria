@@ -10,9 +10,9 @@
 //!
 //! Counts are kept in memory, per server: with two servers an address gets the limit at each.
 //! An IPv6 address is counted by its /64, the block one connection is usually given. At most
-//! 100,000 addresses are remembered; when that many are in the hour (a flood), the ones whose
-//! hour is over are dropped at most once a minute, and a new address is refused until there is
-//! room: a doubt is a no.
+//! 100,000 addresses are remembered; when that many are in the hour (a flood from very many
+//! networks), the ones whose hour is over are dropped at most once a minute, and a new address
+//! is let through uncounted with an alert, so that such a flood cannot shut every newcomer out.
 
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
@@ -199,7 +199,8 @@ impl Limits {
         let key = (action, address);
         if seen.len() >= self.room && !seen.contains_key(&key) {
             // Full: drop the addresses whose hour is over, but look through at most once a minute.
-            if swept.is_none_or(|last| now.duration_since(last) >= SWEEP) {
+            let sweep = swept.is_none_or(|last| now.duration_since(last) >= SWEEP);
+            if sweep {
                 seen.retain(|_, times| {
                     times
                         .back()
@@ -208,7 +209,15 @@ impl Limits {
                 *swept = Some(now);
             }
             if seen.len() >= self.room {
-                return Err(SWEEP);
+                // Still full: let the newcomer through uncounted rather than refuse everyone
+                // new; say so at most once a minute.
+                if sweep {
+                    tracing::warn!(
+                        alert = true,
+                        "the per-address limit is full of addresses from the last hour: new ones pass uncounted"
+                    );
+                }
+                return Ok(());
             }
         }
         let times = seen.entry(key).or_default();
@@ -367,18 +376,22 @@ mod tests {
     }
 
     #[test]
-    fn a_full_list_refuses_new_addresses_until_an_hour_frees_room() {
+    fn a_full_list_lets_newcomers_through_uncounted_until_an_hour_frees_room() {
         let limits = Limits::new(10, 10, Vec::new()).with_room(3);
         let start = Instant::now();
         for n in 1..=3 {
             let address = ip(&format!("203.0.113.{n}"));
             assert_eq!(limits.attempt(Action::SignUp, address, start), Ok(()));
         }
-        // Full of addresses still in their hour: a new one is refused, a known one counted.
-        assert_eq!(
-            limits.attempt(Action::SignUp, ip("203.0.113.4"), start),
-            Err(SWEEP)
-        );
+        // Full of addresses still in their hour: a new one passes, uncounted (a flood from many
+        // networks must not shut every newcomer out); a known one is still counted.
+        for _ in 0..20 {
+            assert_eq!(
+                limits.attempt(Action::SignUp, ip("203.0.113.4"), start),
+                Ok(())
+            );
+        }
+        assert_eq!(limits.seen.lock().unwrap().0.len(), 3);
         assert_eq!(
             limits.attempt(Action::SignUp, ip("203.0.113.1"), start),
             Ok(())
