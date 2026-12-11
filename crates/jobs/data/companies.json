@@ -122,6 +122,19 @@
    ]
   },
   {
+   "name": "BMO",
+   "slug": "bmo",
+   "website": "bmo.com",
+   "hq_country": "CA",
+   "size": "5001+",
+   "industry": "banking",
+   "stage": "enterprise",
+   "boards": [],
+   "careers_url": "https://jobs.bmo.com/ca/en",
+   "careers_verified_on": "2026-12-11",
+   "hq_city": "Toronto"
+  },
+  {
    "name": "Borealis AI",
    "slug": "borealis-ai",
    "website": "borealisai.com",
@@ -165,6 +178,20 @@
      "board": "cerebras"
     }
    ]
+  },
+  {
+   "name": "CIBC",
+   "slug": "cibc",
+   "website": "cibc.com",
+   "hq_country": "CA",
+   "size": "5001+",
+   "industry": "banking",
+   "stage": "enterprise",
+   "boards": [],
+   "careers_url": "https://www.cibc.com/en/about-cibc/careers.html",
+   "careers_system": "workday",
+   "careers_verified_on": "2026-12-11",
+   "hq_city": "Toronto"
   },
   {
    "name": "Clearco",
@@ -647,6 +674,19 @@
    ]
   },
   {
+   "name": "Manulife",
+   "slug": "manulife",
+   "website": "manulife.com",
+   "hq_country": "CA",
+   "size": "5001+",
+   "industry": "insurance",
+   "stage": "enterprise",
+   "boards": [],
+   "careers_url": "https://careers.manulife.com",
+   "careers_verified_on": "2026-12-11",
+   "hq_city": "Toronto"
+  },
+  {
    "name": "Mercury",
    "slug": "mercury",
    "website": "mercury.com",
@@ -857,6 +897,20 @@
    ]
   },
   {
+   "name": "RBC",
+   "slug": "rbc",
+   "website": "rbc.com",
+   "hq_country": "CA",
+   "size": "5001+",
+   "industry": "banking",
+   "stage": "enterprise",
+   "boards": [],
+   "careers_url": "https://jobs.rbc.com/",
+   "careers_system": "phenom",
+   "careers_verified_on": "2026-12-11",
+   "hq_city": "Toronto"
+  },
+  {
    "name": "Reddit",
    "slug": "reddit",
    "website": "reddit.com",
@@ -932,6 +986,19 @@
    ]
   },
   {
+   "name": "Scotiabank",
+   "slug": "scotiabank",
+   "website": "scotiabank.com",
+   "hq_country": "CA",
+   "size": "5001+",
+   "industry": "banking",
+   "stage": "enterprise",
+   "boards": [],
+   "careers_url": "https://jobs.scotiabank.com",
+   "careers_verified_on": "2026-12-11",
+   "hq_city": "Toronto"
+  },
+  {
    "name": "Sentry",
    "slug": "sentry",
    "website": "sentry.io",
@@ -990,6 +1057,19 @@
      "board": "stripe"
     }
    ]
+  },
+  {
+   "name": "TD",
+   "slug": "td",
+   "website": "td.com",
+   "hq_country": "CA",
+   "size": "5001+",
+   "industry": "banking",
+   "stage": "enterprise",
+   "boards": [],
+   "careers_url": "https://careers.td.com",
+   "careers_verified_on": "2026-12-11",
+   "hq_city": "Toronto"
   },
   {
    "name": "Temporal",

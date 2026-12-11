@@ -15,12 +15,17 @@ pub async fn seed(pool: &sqlx::PgPool, companies: &[jobs::Company]) -> Result<()
     let mut transaction = db::as_system(pool).await?;
     for company in companies {
         let id: Uuid = sqlx::query_scalar(
-            "INSERT INTO companies (name, slug, website, hq_country, size, industry, stage, labelled_by)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'curated')
+            "INSERT INTO companies (name, slug, website, hq_country, size, industry, stage, labelled_by,
+                                    careers_url, careers_system, careers_verified_on, hq_city)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'curated', $8, $9, $10::date, $11)
              ON CONFLICT (slug) DO UPDATE SET name = $1, website = coalesce($3, companies.website),
                hq_country = coalesce($4, companies.hq_country), size = coalesce($5, companies.size),
                industry = coalesce($6, companies.industry), stage = coalesce($7, companies.stage),
-               labelled_by = CASE WHEN $4::text IS NULL THEN companies.labelled_by ELSE 'curated' END
+               labelled_by = CASE WHEN $4::text IS NULL THEN companies.labelled_by ELSE 'curated' END,
+               careers_url = coalesce($8, companies.careers_url),
+               careers_system = coalesce($9, companies.careers_system),
+               careers_verified_on = coalesce($10::date, companies.careers_verified_on),
+               hq_city = coalesce($11, companies.hq_city)
              RETURNING id",
         )
         .bind(&company.name)
@@ -30,6 +35,16 @@ pub async fn seed(pool: &sqlx::PgPool, companies: &[jobs::Company]) -> Result<()
         .bind(&company.size)
         .bind(&company.industry)
         .bind(&company.stage)
+        .bind(&company.careers_url)
+        // A company with a board oria reads runs on that board's system.
+        .bind(
+            company
+                .careers_system
+                .as_deref()
+                .or_else(|| company.boards.first().map(|board| board.source.as_str())),
+        )
+        .bind(&company.careers_verified_on)
+        .bind(&company.hq_city)
         .fetch_one(&mut *transaction)
         .await?;
         for board in &company.boards {
@@ -580,6 +595,10 @@ mod tests {
                 source,
                 board: name.into(),
             }],
+            careers_url: None,
+            careers_system: None,
+            careers_verified_on: None,
+            hq_city: None,
         }
     }
 
@@ -922,6 +941,70 @@ mod tests {
                 .unwrap(),
             (1, 0)
         );
+        db.drop_schema().await;
+    }
+
+    /// Slug, careers page, its system, the day checked, head-office city, status, boards.
+    type CareersRow = (
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        String,
+        i64,
+    );
+
+    #[tokio::test]
+    async fn a_company_is_known_by_its_careers_page_even_when_no_board_is_read() {
+        let db = TestDb::migrated().await;
+        let read = board(Source::Greenhouse, "faire", "Faire");
+        let known = jobs::Company {
+            name: "CIBC".into(),
+            slug: "cibc".into(),
+            boards: vec![],
+            careers_url: Some("https://www.cibc.com/en/about-cibc/careers.html".into()),
+            careers_system: Some("workday".into()),
+            careers_verified_on: Some("2026-12-11".into()),
+            hq_city: Some("Toronto".into()),
+            ..board(Source::Greenhouse, "unused", "CIBC")
+        };
+        seed(&db.pool, &[read, known.clone()]).await.unwrap();
+        // Seeded again, as on every round of the worker: nothing doubles or is lost.
+        seed(&db.pool, &[known]).await.unwrap();
+        let rows: Vec<CareersRow> = sqlx::query_as(
+            "SELECT c.slug, c.careers_url, c.careers_system, to_char(c.careers_verified_on, 'YYYY-MM-DD'), c.hq_city,
+                    c.status, (SELECT count(*) FROM job_boards b WHERE b.company_id = c.id)
+             FROM companies c ORDER BY c.slug",
+        )
+        .fetch_all(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 2);
+        // Known by its careers page, with the day it was checked, and no board to read.
+        assert_eq!(
+            rows[0],
+            (
+                "cibc".to_owned(),
+                Some("https://www.cibc.com/en/about-cibc/careers.html".to_owned()),
+                Some("workday".to_owned()),
+                Some("2026-12-11".to_owned()),
+                Some("Toronto".to_owned()),
+                "active".to_owned(),
+                0
+            )
+        );
+        // A company with a board oria reads runs on that board's system.
+        assert_eq!(
+            (rows[1].0.as_str(), rows[1].2.as_deref(), rows[1].6),
+            ("faire", Some("greenhouse"), 1)
+        );
+        // A careers page cannot be recorded without the day it was checked.
+        let unchecked =
+            sqlx::query("UPDATE companies SET careers_verified_on = NULL WHERE slug = 'cibc'")
+                .execute(&db.admin)
+                .await;
+        assert!(unchecked.is_err());
         db.drop_schema().await;
     }
 

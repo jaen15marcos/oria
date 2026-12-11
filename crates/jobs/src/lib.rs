@@ -12,8 +12,10 @@ pub mod discover;
 #[cfg(test)]
 mod hostile;
 mod html;
+pub mod jsonld;
 pub mod pay;
 pub mod reader;
+pub mod robots;
 
 use std::sync::OnceLock;
 
@@ -93,8 +95,39 @@ pub struct Company {
     pub industry: Option<String>,
     /// One of [`STAGES`].
     pub stage: Option<String>,
+    /// The boards oria reads for this company; empty when its careers site has none it can.
+    #[serde(default)]
     pub boards: Vec<CompanyBoard>,
+    /// The company's own careers page, as checked on `careers_verified_on`.
+    #[serde(default)]
+    pub careers_url: Option<String>,
+    /// The system the careers page runs on, one of [`CAREERS_SYSTEMS`], when it is known
+    /// from the company's own pages. Not guessed.
+    #[serde(default)]
+    pub careers_system: Option<String>,
+    /// YYYY-MM-DD: the day someone last looked at the careers page.
+    #[serde(default)]
+    pub careers_verified_on: Option<String>,
+    #[serde(default)]
+    pub hq_city: Option<String>,
 }
+
+/// The systems a careers page can run on. oria reads the first six through their public
+/// boards; the others are recorded so the company is known, and are not read.
+pub const CAREERS_SYSTEMS: [&str; 12] = [
+    "greenhouse",
+    "lever",
+    "ashby",
+    "smartrecruiters",
+    "workable",
+    "recruitee",
+    "workday",
+    "icims",
+    "successfactors",
+    "taleo",
+    "phenom",
+    "custom",
+];
 
 pub const SIZES: [&str; 5] = ["1-50", "51-200", "201-1000", "1001-5000", "5001+"];
 pub const STAGES: [&str; 3] = ["startup", "growth", "enterprise"];
@@ -773,7 +806,35 @@ mod tests {
                     .bytes()
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
             );
-            assert!(!company.boards.is_empty(), "{}", company.name);
+            // Every company leads to its roles: a board oria reads, or its careers page.
+            assert!(
+                !company.boards.is_empty() || company.careers_url.is_some(),
+                "{}",
+                company.name
+            );
+            // A careers page is recorded with the day it was checked, over https.
+            assert_eq!(
+                company.careers_url.is_some(),
+                company.careers_verified_on.is_some(),
+                "{}",
+                company.name
+            );
+            assert!(
+                company
+                    .careers_url
+                    .as_deref()
+                    .is_none_or(|url| url.starts_with("https://")),
+                "{}",
+                company.name
+            );
+            assert!(
+                company
+                    .careers_system
+                    .as_deref()
+                    .is_none_or(|system| CAREERS_SYSTEMS.contains(&system)),
+                "{}",
+                company.name
+            );
             for board in &company.boards {
                 assert!(
                     boards_seen.insert((board.source, board.board.clone())),
