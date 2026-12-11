@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, UNREACHABLE, account, api } from "./api";
+import { ApiError, BUSY_RETRY_MS, UNREACHABLE, account, api } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -15,6 +15,45 @@ function answer(status: number, body?: unknown, raw?: string) {
 }
 
 describe("api", () => {
+  const busy = () =>
+    new Response(
+      JSON.stringify({ error: { code: "busy", message: "Very busy." } }),
+      { status: 503 },
+    );
+
+  it("asks again once, a moment later, when a read is answered busy", async () => {
+    vi.useFakeTimers();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: 1 })));
+    vi.stubGlobal("fetch", fetch);
+    const answered = api<{ ok: number }>("/api/v1/matches");
+    await vi.advanceTimersByTimeAsync(BUSY_RETRY_MS * 2);
+    await expect(answered).resolves.toEqual({ ok: 1 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it("says busy if the second ask is busy too, and never sends a POST twice", async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(async () => busy());
+    vi.stubGlobal("fetch", fetch);
+    const put = api("/api/v1/cv", { method: "PUT", body: {} }).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(BUSY_RETRY_MS * 2);
+    const error = await put;
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 503, code: "busy" });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    fetch.mockClear();
+    const post = await api("/api/v1/matches/refresh", { method: "POST" }).catch(
+      (e) => e,
+    );
+    expect(post).toMatchObject({ status: 503, code: "busy" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it("sends JSON with the session cookie and returns the body", async () => {
     const fetch = answer(200, {
       user: { id: "1", email: "a@b.ca", role: "candidate" },

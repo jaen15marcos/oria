@@ -433,11 +433,44 @@ pub(crate) fn database(error: sqlx::Error) -> ApiError {
         );
         return ApiError::busy();
     }
+    if passing(&error) {
+        // The database restarted, failed over or ran out of connections while this request
+        // was using it: the same request a few seconds later works. Logged by its code only.
+        tracing::warn!(
+            kind = database_error_kind(&error),
+            code = sqlstate(&error),
+            "the database was out of reach for a moment: answered busy"
+        );
+        return ApiError::busy();
+    }
     tracing::error!(
         kind = database_error_kind(&error),
         "a database query failed"
     );
     ApiError::from_status(StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+/// A fault in reaching the database rather than in the query: a broken connection (class
+/// 08), the server shutting down or starting up (57P01 to 57P03), or no connection slot
+/// left (53300). Anything else (a constraint, a bad query) stays a fault.
+fn passing(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::PoolClosed | sqlx::Error::Io(_) => true,
+        sqlx::Error::Database(_) => sqlstate(error).is_some_and(|code| {
+            code.starts_with("08") || ["57P01", "57P02", "57P03", "53300"].contains(&code)
+        }),
+        _ => false,
+    }
+}
+
+fn sqlstate(error: &sqlx::Error) -> Option<&str> {
+    match error {
+        sqlx::Error::Database(error) => error.code().map(|code| match code {
+            std::borrow::Cow::Borrowed(code) => code,
+            std::borrow::Cow::Owned(_) => "other",
+        }),
+        _ => None,
+    }
 }
 
 fn database_error_kind(error: &sqlx::Error) -> &'static str {
@@ -698,6 +731,43 @@ mod tests {
         .await;
         assert_eq!(response.status(), 200);
         small.close().await;
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn a_query_cut_off_by_a_database_restart_is_answered_busy_and_a_bad_query_is_not() {
+        let db = TestDb::migrated().await;
+        // What a restart does to a connection in use: the server ends it.
+        let mut cut = db.pool.acquire().await.unwrap();
+        let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *cut)
+            .await
+            .unwrap();
+        sqlx::query("SELECT pg_terminate_backend($1)")
+            .bind(pid)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        let error = sqlx::query("SELECT 1")
+            .execute(&mut *cut)
+            .await
+            .unwrap_err();
+        assert!(passing(&error), "{error:?}");
+        let (log, _guard) = capture();
+        let answer = database(error).into_response();
+        assert_eq!(answer.status(), 503);
+        assert_eq!(answer.headers()[header::RETRY_AFTER], "5");
+        assert!(log.text().contains("answered busy"), "{}", log.text());
+        assert!(!log.text().contains("a database query failed"));
+        drop(cut);
+        // A fault in the query itself is still a fault.
+        let error = sqlx::query("SELECT 1 / 0")
+            .execute(&db.pool)
+            .await
+            .unwrap_err();
+        assert!(!passing(&error));
+        assert_eq!(database(error).into_response().status(), 500);
+        assert!(log.text().contains("a database query failed"));
         db.drop_schema().await;
     }
 

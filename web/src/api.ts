@@ -14,11 +14,25 @@ export class ApiError extends Error {
 export const UNREACHABLE =
   "Can't reach oria right now. Check your connection and try again.";
 
-/** Sends a request on this origin with the session cookie and reads the answer. */
+/** How long to wait before asking again after a 503 "busy": about a second, spread out. */
+export const BUSY_RETRY_MS = 800;
+
+/**
+ * Sends a request on this origin with the session cookie and reads the answer. A 503 means
+ * the server did nothing (it was overloaded, or its database restarted for a moment), so a
+ * read or a change that is the same however often it is made (GET, PUT, DELETE) is asked
+ * again once, a moment later. A POST is never sent twice.
+ */
 async function send<T>(path: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, { ...init, credentials: "same-origin" });
+    if (response.status === 503 && init.method !== "POST") {
+      await new Promise((done) =>
+        setTimeout(done, BUSY_RETRY_MS + Math.random() * BUSY_RETRY_MS),
+      );
+      response = await fetch(path, { ...init, credentials: "same-origin" });
+    }
   } catch {
     throw new ApiError(0, "unreachable", UNREACHABLE);
   }

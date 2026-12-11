@@ -1,6 +1,6 @@
 # Many people at once: how it was tested, what it found, what it holds
 
-Written 2026-12-11 (LOG #105 to #113). Two kinds of test: race tests in the server's own suite, which fire requests at the same moment and check what was stored; and a load run against a release build, which drives many simulated people through their real flows and checks that nobody ever sees someone else's data.
+Written 2026-12-11 (LOG #105 to #114). Two kinds of test: race tests in the server's own suite, which fire requests at the same moment and check what was stored; and a load run against a release build, which drives many simulated people through their real flows and checks that nobody ever sees someone else's data.
 
 ## How to run it
 
@@ -34,6 +34,7 @@ Each simulated person signs up, answers the ten questions, adds a CV as text, an
 | Nine foreign keys with no index | Deleting an account read every email ever written; an employer's dashboard read every application | An index each, and a test that every foreign key has one (#110) |
 | Six tabs refreshing one person's matches | The model asked six times about the same roles | One run at a time for a person in a server: one call (#111) |
 | Five round trips per request to check the session | | One function call (#106). The gain was small: see below |
+| The database restarting under load | 12 of 43,911 requests answered 500, an alert each | A broken connection, a database shutting down or starting, or no connection slot left answers 503 busy; the app asks a read or a PUT or DELETE again once, about a second later, and never sends a POST twice (#114) |
 | A worker asked to stop finished its whole pass first | 33 s after the stop signal, and minutes on a long pass | It stops between boards, CVs, people and emails; what was started finishes (#113) |
 
 ## Results on this machine
@@ -53,6 +54,8 @@ The 50 and 200 rows were measured at the end. The 25 and 100 rows were measured 
 **Squeezed on purpose.** With 3 database connections and 300 people at once: 848 requests a second, no error, slowest 1.6 s. With 1 connection and 500 at once: 418 a second, 198 requests answered 503 busy, no 500, no timeout, no mix-up, and normal answers again as soon as the load dropped.
 
 **More than one of each.** Two servers behind random balancing, 300 people at 100 at once: 1,045 requests a second, p99 236 ms, no error, no mix-up; a session made on one server works on the other. Two workers: the first leads and the second logs that it stands by; when the leader was stopped, the standby took the lead at its next check, within a minute.
+
+**The database restarted under load.** PostgreSQL restarted (fast mode) 10 s into a run of 200 people at 50 at once; it was back in 0.35 to 0.51 s. Before: 12 answers of 500. After: no 500, 19 answers of 503 busy, which the app asks again, no mix-up, and the server carried on without being restarted; a run straight after had no error.
 
 **Stopping a worker.** Asked to stop while reading job boards: out in 0.2 s. Asked to stop 3 s into matching 6,211 people: 2,283 done when the signal came, 2,295 when it exited 0.11 s later (the runs already going finished), no error and no CV left half read. The next pass does the rest.
 

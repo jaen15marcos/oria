@@ -328,9 +328,11 @@ describe("signed in", () => {
       },
     });
     show();
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Down for a moment.",
-    );
+    // A 503 is asked again once, about a second later, before it is shown.
+    expect(
+      (await screen.findByRole("alert", undefined, { timeout: 3000 }))
+        .textContent,
+    ).toBe("Down for a moment.");
     reply = {
       status: 200,
       body: {
