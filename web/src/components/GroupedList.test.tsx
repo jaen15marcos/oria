@@ -101,8 +101,17 @@ it("takes the heading level of the place it stands in", () => {
   expect(screen.getByRole("heading", { level: 3 })).toBeTruthy();
 });
 
-it("shows a row that acts in the signal colour, so it is not mistaken for a fact", () => {
+it("sets a row that acts in the heavier weight, so it is not mistaken for a fact", () => {
   expect(css).toContain(
-    "button.grouped-row .grouped-title {\n  color: var(--color-tint-text);\n}",
+    "button.grouped-row .grouped-title,\na.grouped-row[download] .grouped-title {\n  font-weight: var(--weight-emphasis);\n}",
+  );
+});
+
+it("turns the switch into the inverse of the page when it is on", () => {
+  expect(css).toContain(
+    ".grouped-switch:checked {\n  background: var(--color-tint-fill);\n}",
+  );
+  expect(css).toMatch(
+    /\.grouped-switch:checked::after \{[^}]*background: var\(--color-on-tint\);/,
   );
 });

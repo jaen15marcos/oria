@@ -1,3 +1,7 @@
+/*
+ * The bar of an app screen: 64 tall like the site's, clear over the large title and solid,
+ * with a hairline, once the title has scrolled under it.
+ */
 .navbar {
   position: sticky;
   top: 0;
@@ -16,16 +20,8 @@
 }
 
 .navbar[data-collapsed="true"] {
-  background: var(--color-bar);
-  -webkit-backdrop-filter: var(--blur-bar);
-  backdrop-filter: var(--blur-bar);
-  box-shadow: 0 var(--hairline) 0 var(--color-separator);
-}
-
-@supports not ((backdrop-filter: none) or (-webkit-backdrop-filter: none)) {
-  .navbar[data-collapsed="true"] {
-    background: var(--color-bar-solid);
-  }
+  background: var(--color-background);
+  box-shadow: 0 var(--pixel) 0 var(--color-separator);
 }
 
 .navbar-title {
@@ -50,7 +46,7 @@
   justify-self: end;
 }
 
-/* A link or icon in the bar: the signal colour, a full touch target, no underline. */
+/* A link or icon in the bar: the colour of the text, a full touch target, no underline. */
 .navbar-leading a,
 .navbar-action a {
   display: inline-flex;
@@ -58,27 +54,37 @@
   gap: var(--space-4);
   min-width: var(--target);
   min-height: var(--target);
-  color: var(--color-tint-text);
+  color: var(--color-label);
+  font-weight: var(--weight-emphasis);
   text-decoration: none;
+  transition: opacity var(--duration-quick) var(--ease);
 }
 
 .navbar-action a {
   justify-content: end;
 }
 
+@media (hover: hover) {
+  .navbar-leading a:hover,
+  .navbar-action a:hover {
+    opacity: var(--dim-hover);
+  }
+}
+
 .navbar-large-title {
   /* On the content column, like everything under it. */
   max-width: var(--content);
   margin-inline: auto;
-  padding: 0 var(--gutter) var(--space-8);
+  padding: var(--space-16) var(--gutter) var(--space-24);
   font: var(--font-large-title);
   letter-spacing: var(--tracking-large-title);
-  font-weight: var(--weight-emphasis);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .navbar,
-  .navbar-title {
+  .navbar-title,
+  .navbar-leading a,
+  .navbar-action a {
     transition: none;
   }
 }

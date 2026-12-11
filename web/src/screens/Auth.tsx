@@ -115,9 +115,13 @@ export function Auth({
 
   return (
     <main className="auth">
+      <div className="auth-bar">
+        <Link className="auth-brand" to="/" aria-label={`${BRAND}, first page`}>
+          {BRAND}
+        </Link>
+      </div>
       <form className="auth-form" onSubmit={submit} noValidate>
         <header className="auth-header">
-          <p className="auth-brand">{BRAND}</p>
           <h1 className="auth-title">{text.title}</h1>
           <p className="auth-lead">{text.lead}</p>
         </header>

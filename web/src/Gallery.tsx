@@ -1,7 +1,7 @@
 import { Briefcase, Inbox, LayoutGrid, Sparkles, User } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "./components/AppShell";
-import { Button } from "./components/Button";
+import { Button, ButtonLink } from "./components/Button";
 import { EmptyState } from "./components/EmptyState";
 import {
   GroupedList,
@@ -132,6 +132,13 @@ export function Gallery() {
               Save
             </Button>
             <Button variant="secondary">Edit answers</Button>
+            {/* A link drawn as a button, in the size of a hero and the size of a bar. */}
+            <ButtonLink variant="secondary" size="large" to="/gallery">
+              Large, for a hero
+            </ButtonLink>
+            <ButtonLink variant="secondary" size="small" to="/gallery">
+              Small, for a bar
+            </ButtonLink>
             <Button variant="plain">Skip for now</Button>
             <Button variant="secondary" disabled>
               Not available

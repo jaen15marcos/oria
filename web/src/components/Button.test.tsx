@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { Button } from "./Button";
+import { Button, ButtonLink } from "./Button";
 import css from "./Button.css?raw";
 
 const rule = (selector: string) => {
@@ -13,22 +13,25 @@ const rule = (selector: string) => {
     .filter(Boolean);
 };
 
-it("is a pill of the measured size, with the button type style", () => {
+it("is a pill a full target tall, with the button type style", () => {
   const base = rule(".button");
   expect(base).toContain("min-height: var(--target);");
-  expect(base).toContain("padding: var(--button-pad-y) var(--button-pad-x);");
+  expect(base).toContain("padding: 0 var(--button-pad-x);");
   expect(base).toContain("border-radius: var(--radius-pill);");
-  expect(base).toContain("border: var(--pixel) solid transparent;");
+  expect(base).toContain("border: 0;");
   expect(base).toContain("font: var(--font-button);");
-  expect(base).toContain("color: var(--color-tint-text);");
+  expect(base).toContain("color: var(--color-label);");
 });
 
-it("fills the primary and outlines the secondary in its own text colour", () => {
+it("makes the primary the inverse of the page and the secondary a raised grey", () => {
   expect(rule(".button-primary")).toEqual([
     "background: var(--color-tint-fill);",
     "color: var(--color-on-tint);",
   ]);
-  expect(rule(".button-secondary")).toEqual(["border-color: currentColor;"]);
+  // A sheet, which is that grey in the dark, hands the button its own surface.
+  expect(rule(".button-secondary")).toEqual([
+    "background: var(--button-surface, var(--color-surface));",
+  ]);
   expect(rule(".button-destructive")).toEqual([
     "color: var(--color-destructive-text);",
   ]);
@@ -54,8 +57,48 @@ it("changes colour under a pointer only where the device hovers", () => {
     ".button-primary:hover:not(:disabled) {\n    background: var(--color-tint-fill-hover);",
   );
   expect(hover).toContain(
-    ".button-secondary:not(.button-destructive):hover:not(:disabled) {\n    border-color: var(--color-tint-fill-hover);\n    background: var(--color-tint-fill-hover);\n    color: var(--color-on-tint);",
+    ".button-secondary:hover:not(:disabled),\n  .button-plain:hover:not(:disabled) {\n    opacity: var(--dim-hover);",
   );
+});
+
+it("has a larger pill for a hero and a small one for a bar that is still a full target", () => {
+  expect(rule(".button-large")).toContain("min-height: var(--button-large);");
+  expect(rule(".button-small")).toContain("min-height: var(--button-small);");
+  // The small pill is 32 to the eye; its ::after reaches a full target under a finger.
+  expect(rule(".button-small::after")).toContain(
+    "inset: calc((var(--button-small) - var(--target)) / 2) 0;",
+  );
+  render(
+    <Button variant="primary" size="large">
+      Create your account
+    </Button>,
+  );
+  expect(screen.getByRole("button").className).toBe(
+    "button button-primary button-large",
+  );
+});
+
+it("gives a press and a hover no movement for people who ask for less", () => {
+  const start = css.indexOf("@media (prefers-reduced-motion: reduce) {");
+  expect(start).toBeGreaterThan(0);
+  const reduced = css.slice(start);
+  expect(reduced).toContain(".button {\n    transition: none;");
+  expect(reduced).toContain("scale: none;");
+});
+
+it("draws a link to a screen as a button, and goes there without a reload", () => {
+  window.history.replaceState(null, "", "/");
+  render(
+    <ButtonLink variant="primary" size="small" to="/sign-in">
+      Sign in
+    </ButtonLink>,
+  );
+  const link = screen.getByRole("link", { name: "Sign in" });
+  expect(link.className).toBe("button button-primary button-small");
+  expect(link.getAttribute("href")).toBe("/sign-in");
+  fireEvent.click(link);
+  expect(window.location.pathname).toBe("/sign-in");
+  window.history.replaceState(null, "", "/");
 });
 
 it.each(["primary", "secondary", "plain"] as const)(

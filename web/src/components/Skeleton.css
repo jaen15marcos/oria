@@ -1,6 +1,6 @@
 .skeleton {
   border-radius: var(--radius-card);
-  background: var(--color-secondary-grouped-background);
+  background: var(--color-surface);
 }
 
 .skeleton-row {

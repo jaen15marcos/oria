@@ -1,4 +1,4 @@
-/* At the top on phone widths; in the bottom corner from 834 wide. */
+/* At the top on phone widths; in the bottom corner from tablet width. */
 .toast-region {
   position: fixed;
   inset: 0 0 auto;
@@ -41,7 +41,7 @@
   }
 }
 
-@media (min-width: 834px) {
+@media (min-width: 768px) {
   .toast-region {
     inset: auto 0 0 auto;
     padding: 0 var(--gutter) var(--space-24);

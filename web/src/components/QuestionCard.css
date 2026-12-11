@@ -1,14 +1,13 @@
+/*
+ * One question: its progress, its words, its answers, its one action. It stands on the page
+ * itself, set from the left like a section of the site: no panel around it.
+ */
 .question {
   display: grid;
-  gap: var(--space-24);
-  padding: var(--space-16);
-  border-radius: var(--radius-card);
-  background: var(--color-secondary-grouped-background);
-  /* Fields inside the card stand out from it. */
-  --field-surface: var(--color-grouped-background);
+  gap: var(--space-32);
 }
 
-/* Thin, at the top of the card: a rounded track inside its padding. */
+/* A fine line across the column: how far along. */
 .question-bar {
   height: var(--progress-bar);
   border-radius: var(--radius-pill);
@@ -24,40 +23,45 @@
 
 .question-heading {
   display: grid;
-  gap: var(--space-8);
-  text-align: center;
+  gap: var(--space-12);
 }
 
 .question-step {
-  font: var(--font-caption);
-  letter-spacing: var(--tracking-caption);
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
   color: var(--color-secondary-text);
 }
 
 .question-text {
   font: var(--font-question);
   letter-spacing: var(--tracking-question);
+  text-wrap: balance;
 }
 
 .question-options {
   display: grid;
-  gap: var(--space-12);
+  gap: var(--space-8);
 }
 
 .question-option {
   display: flex;
   align-items: center;
   gap: var(--space-12);
-  min-height: calc(var(--target) + var(--space-12));
-  padding: var(--space-8) var(--space-16);
+  min-height: var(--row);
+  padding: var(--space-12) var(--space-20);
   border-radius: var(--radius-control);
-  background: var(--color-grouped-background);
+  background: var(--color-surface);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-quick) var(--ease),
+    color var(--duration-quick) var(--ease);
 }
 
+/* The chosen answer is the inverse of the page, like the action under it. */
 .question-option:has(:checked) {
-  background: var(--color-tint-wash);
+  background: var(--color-tint-fill);
+  color: var(--color-on-tint);
 }
 
 .question-option:has(:focus-visible) {
@@ -75,13 +79,24 @@
   outline: none;
 }
 
-/* The one primary action: full width on a phone, a pill on the card's axis above. */
+.question-option:has(:checked) input {
+  accent-color: var(--color-on-tint);
+}
+
+/* The one primary action: full width on a phone, a pill at the start of the column above. */
 .question > .button-primary {
   justify-self: var(--action-justify);
 }
 
 .question-lead {
-  margin-top: calc(-1 * var(--space-12));
-  text-align: center;
+  margin-top: calc(-1 * var(--space-16));
+  font: var(--font-body-large);
+  letter-spacing: var(--tracking-body-large);
   color: var(--color-secondary-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .question-option {
+    transition: none;
+  }
 }

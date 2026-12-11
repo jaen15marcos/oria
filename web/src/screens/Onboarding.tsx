@@ -713,24 +713,31 @@ function Reading({ onSettled }: { onSettled: (state: CvState) => void }) {
       >
         <span className="question-text">Reading your CV</span>
       </h1>
-      <ol className="onboarding-stages" aria-live="polite">
-        {STAGES.map((stage, n) => (
-          <li
-            key={stage.status}
-            className="onboarding-stage"
-            data-state={n < at ? "done" : n === at ? "now" : "later"}
-            aria-current={n === at ? "step" : undefined}
-          >
-            {n < at ? (
-              <Check aria-hidden="true" />
-            ) : (
-              <span className="onboarding-dot" aria-hidden="true" />
-            )}
-            {stage.label}
-          </li>
-        ))}
-      </ol>
+      <CvStages at={at} />
     </section>
+  );
+}
+
+/** The stages of reading a CV, with the one in progress marked. The site shows them too. */
+export function CvStages({ at }: { at: number }) {
+  return (
+    <ol className="onboarding-stages" aria-live="polite">
+      {STAGES.map((stage, n) => (
+        <li
+          key={stage.status}
+          className="onboarding-stage"
+          data-state={n < at ? "done" : n === at ? "now" : "later"}
+          aria-current={n === at ? "step" : undefined}
+        >
+          {n < at ? (
+            <Check aria-hidden="true" />
+          ) : (
+            <span className="onboarding-dot" aria-hidden="true" />
+          )}
+          {stage.label}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -800,11 +807,11 @@ function Done({
   );
 }
 
+// Paper in the page's own black, white and greys.
 const COLOURS = [
   "var(--color-tint)",
-  "var(--color-success)",
-  "var(--color-warning)",
-  "var(--color-destructive)",
+  "var(--color-secondary-text)",
+  "var(--color-tertiary-label)",
 ];
 
 /** A short burst over the completion card; nothing at all with reduced motion (spec 3.3). */

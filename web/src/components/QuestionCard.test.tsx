@@ -4,26 +4,29 @@ import { expect, it, vi } from "vitest";
 import { QuestionCard, questionProgress } from "./QuestionCard";
 import css from "./QuestionCard.css?raw";
 
-it("sets the question in its own style, centred, over roomy options", () => {
+it("sets the question in its own style, from the left, over roomy options", () => {
+  // On the page itself: no panel around it, and nothing centred.
   expect(css).toContain(
-    ".question-heading {\n  display: grid;\n  gap: var(--space-8);\n  text-align: center;\n}",
+    ".question {\n  display: grid;\n  gap: var(--space-32);\n}",
   );
-  expect(css).toContain(
-    ".question-text {\n  font: var(--font-question);\n  letter-spacing: var(--tracking-question);\n}",
-  );
-  expect(css).toContain(
-    ".question-options {\n  display: grid;\n  gap: var(--space-12);\n}",
-  );
+  expect(css).not.toContain("text-align: center");
   expect(css).toMatch(
-    /\.question-option \{[^}]*min-height: calc\(var\(--target\) \+ var\(--space-12\)\);/,
+    /\.question-text \{\n  font: var\(--font-question\);\n  letter-spacing: var\(--tracking-question\);/,
   );
-  // The one primary action: full width on a phone, a centred pill above (the token).
+  expect(css).toMatch(/\.question-option \{[^}]*min-height: var\(--row\);/);
+  expect(css).toMatch(
+    /\.question-option \{[^}]*background: var\(--color-surface\);/,
+  );
+  // The chosen answer is the inverse of the page, and its mark follows.
+  expect(css).toContain(
+    ".question-option:has(:checked) {\n  background: var(--color-tint-fill);\n  color: var(--color-on-tint);\n}",
+  );
+  expect(css).toContain(
+    ".question-option:has(:checked) input {\n  accent-color: var(--color-on-tint);\n}",
+  );
+  // The one primary action: full width on a phone, a pill at the start above (the token).
   expect(css).toContain(
     ".question > .button-primary {\n  justify-self: var(--action-justify);\n}",
-  );
-  // Fields inside the white card are grey, so they can be seen.
-  expect(css).toMatch(
-    /\.question \{[^}]*--field-surface: var\(--color-grouped-background\);/,
   );
   // A radio is never squeezed by a label of two lines.
   expect(css).toMatch(/\.question-option input \{[^}]*flex: none;/);

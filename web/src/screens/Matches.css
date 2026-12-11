@@ -1,7 +1,9 @@
-/* The matches: one card per role, the reason first after the title. */
+/*
+ * The matches: a list set like an index, one role after the other with a fine line between.
+ * The reason is the largest text after the title: it is what the product has to say.
+ */
 .matches {
   display: grid;
-  gap: var(--space-12);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -10,19 +12,19 @@
 .match {
   display: grid;
   gap: var(--space-8);
-  padding: var(--space-16);
-  border-radius: var(--radius-card);
-  background: var(--color-secondary-grouped-background);
+  padding: var(--space-32) 0;
+  border-top: var(--pixel) solid var(--color-separator);
 }
 
-/* Inside a card (the completion screen), set off from it. */
-.question .match {
-  background: var(--color-grouped-background);
+.match:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .match-title {
-  font: var(--font-headline);
-  letter-spacing: var(--tracking-headline);
+  font: var(--font-title);
+  letter-spacing: var(--tracking-title);
+  text-wrap: balance;
 }
 
 .match-where {
@@ -32,40 +34,37 @@
 }
 
 .match-reason {
-  color: var(--color-label);
+  margin-top: var(--space-8);
+  font: var(--font-body-large);
+  letter-spacing: var(--tracking-body-large);
 }
 
 .match-via {
   font: var(--font-caption);
   letter-spacing: var(--tracking-caption);
-  color: var(--color-secondary-label);
+  color: var(--color-secondary-text);
 }
 
-/* A text link as on the owner's reference: the signal colour, a chevron, no underline. */
-.match-link {
+/* The way out to the employer's own page: the second button, at the start of the row. */
+.match .button {
   justify-self: start;
-  min-height: var(--target);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  color: var(--color-tint-text);
-  text-decoration: none;
-}
-
-@media (hover: hover) {
-  .match-link:hover {
-    text-decoration: underline;
-  }
+  margin-top: var(--space-12);
 }
 
 .home {
   min-height: var(--viewport-height);
-  padding-bottom: var(--space-48);
+  padding-bottom: var(--space-96);
+}
+
+/* The product's name in the bar, where the site and the sign-in screen have it. */
+.home-brand {
+  font: var(--font-title);
+  letter-spacing: var(--tracking-title);
 }
 
 .home-column {
   display: grid;
-  gap: var(--space-24);
+  gap: var(--space-32);
   max-width: var(--content);
   margin-inline: auto;
   padding: var(--space-16) var(--gutter) 0;
@@ -77,8 +76,9 @@
 
 /* One quiet line under the list. */
 .home-note {
-  text-align: center;
-  font: var(--font-caption);
-  letter-spacing: var(--tracking-caption);
+  padding-top: var(--space-24);
+  border-top: var(--pixel) solid var(--color-separator);
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
   color: var(--color-secondary-text);
 }

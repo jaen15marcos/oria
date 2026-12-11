@@ -1,20 +1,30 @@
-/* A pill, 44 tall with its border (docs/OWNER_DESIGN_NOTES.md, section 4). */
+/*
+ * A pill (docs/OWNER_DESIGN_NOTES.md, section 4). The one action of a screen is the inverse of
+ * the page: black on white, white on black. The second is a raised grey; the rest are words.
+ */
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-8);
   min-width: var(--target);
   min-height: var(--target);
-  padding: var(--button-pad-y) var(--button-pad-x);
-  border: var(--pixel) solid transparent;
+  padding: 0 var(--button-pad-x);
+  border: 0;
   border-radius: var(--radius-pill);
   background: none;
-  color: var(--color-tint-text);
+  color: var(--color-label);
   font: var(--font-button);
   letter-spacing: var(--tracking-button);
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-quick) var(--ease),
+    opacity var(--duration-quick) var(--ease),
+    scale var(--duration-quick) var(--ease);
 }
 
 .button-primary {
@@ -22,8 +32,9 @@
   color: var(--color-on-tint);
 }
 
+/* A sheet is the colour of a raised panel in the dark, and sets its own. */
 .button-secondary {
-  border-color: currentColor;
+  background: var(--button-surface, var(--color-surface));
 }
 
 .button-plain {
@@ -35,15 +46,38 @@
   color: var(--color-destructive-text);
 }
 
+/* The action of a hero. */
+.button-large {
+  min-height: var(--button-large);
+  padding-inline: var(--button-large-pad-x);
+  font: var(--font-button-large);
+  letter-spacing: var(--tracking-button-large);
+}
+
+/* In a bar. Small to the eye; under a finger it is still a full target (the ::after). */
+.button-small {
+  min-width: 0;
+  min-height: var(--button-small);
+  padding-inline: var(--button-small-pad-x);
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
+  font-weight: var(--weight-emphasis);
+}
+
+.button-small::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--button-small) - var(--target)) / 2) 0;
+}
+
 @media (hover: hover) {
   .button-primary:hover:not(:disabled) {
     background: var(--color-tint-fill-hover);
   }
 
-  .button-secondary:not(.button-destructive):hover:not(:disabled) {
-    border-color: var(--color-tint-fill-hover);
-    background: var(--color-tint-fill-hover);
-    color: var(--color-on-tint);
+  .button-secondary:hover:not(:disabled),
+  .button-plain:hover:not(:disabled) {
+    opacity: var(--dim-hover);
   }
 }
 
@@ -56,7 +90,21 @@
   opacity: var(--dim-pressed);
 }
 
+.button:active:not(:disabled) {
+  scale: var(--scale-press);
+}
+
 .button:disabled {
   opacity: var(--dim-disabled);
   cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+
+  .button:active:not(:disabled) {
+    scale: none;
+  }
 }

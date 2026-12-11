@@ -1,9 +1,9 @@
-/* The question flow: one card, centred, phone first. */
+/* The question flow: one column in the middle of the page, set from the left, phone first. */
 .onboarding {
   display: grid;
   justify-items: center;
   min-height: var(--viewport-height);
-  padding: var(--stage-top) var(--gutter) var(--space-48);
+  padding: var(--stage-top) var(--gutter) var(--space-96);
 }
 
 .onboarding-column {
@@ -22,21 +22,18 @@
 }
 
 .onboarding-problem {
-  text-align: center;
   color: var(--color-destructive-text);
 }
 
-/* Notes stand on the card's axis, like its heading. */
+/* Notes are set like the question's own second line. */
 .onboarding-note {
-  text-align: center;
   color: var(--color-secondary-text);
 }
 
 /* Under the card: how many roles fit so far. Its room is kept, so nothing moves. */
 .onboarding-fitting {
   min-height: var(--target);
-  padding-top: var(--space-8);
-  text-align: center;
+  padding-top: var(--space-24);
   font: var(--font-subheadline);
   letter-spacing: var(--tracking-subheadline);
   color: var(--color-secondary-text);
@@ -44,20 +41,18 @@
 
 /* Small print under the primary action. */
 .onboarding-caption {
-  margin-top: calc(-1 * var(--space-12));
-  text-align: center;
-  font: var(--font-caption);
-  letter-spacing: var(--tracking-caption);
+  margin-top: calc(-1 * var(--space-16));
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
   color: var(--color-secondary-text);
 }
 
-/* The quieter ways on: plain buttons side by side, on the card's axis. */
+/* The quieter ways on: plain buttons side by side, under the action. */
 .onboarding-alternatives {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 0 var(--space-32);
-  margin-top: calc(-1 * var(--space-12));
+  margin-top: calc(-1 * var(--space-16));
 }
 
 .onboarding-chips {
@@ -74,10 +69,10 @@
   align-items: center;
   gap: var(--space-4);
   min-height: var(--target);
-  padding: 0 var(--space-4) 0 var(--space-12);
+  padding: 0 var(--space-4) 0 var(--space-16);
   border-radius: var(--radius-pill);
-  background: var(--color-tint-wash);
-  color: var(--color-tint-text);
+  background: var(--color-surface);
+  font-weight: var(--weight-emphasis);
 }
 
 .onboarding-chip button {
@@ -145,10 +140,6 @@
   font-weight: var(--weight-emphasis);
 }
 
-.onboarding-stage[data-state="done"] svg {
-  color: var(--color-success);
-}
-
 .onboarding-dot {
   display: inline-block;
   width: var(--space-8);
@@ -158,11 +149,10 @@
   background: currentColor;
 }
 
-/* Profile strength: a quiet note on the card's axis, its tips as plain lines. */
+/* Profile strength: a quiet note under the matches, its tips as plain lines. */
 .onboarding-strength {
   display: grid;
   gap: var(--space-4);
-  text-align: center;
   font: var(--font-subheadline);
   letter-spacing: var(--tracking-subheadline);
   color: var(--color-secondary-text);

@@ -11,9 +11,9 @@ function declarations(css: string): Map<string, string> {
   return found;
 }
 
-// The first rule holds every token; what follows it only switches the theme or changes a
-// token at a width. A colour is written once there, as light-dark(<light>, <dark>).
-const rootEnd = tokensCss.indexOf("\n}\n");
+// The first rules hold every token; what follows them only switches the theme, loads the
+// font or changes a token at a width. A colour is written once, as light-dark(<light>, <dark>).
+const rootEnd = tokensCss.indexOf('\n:root[data-theme="light"]');
 const root = declarations(tokensCss.slice(0, rootEnd));
 const afterRoot = tokensCss.slice(rootEnd);
 const part = "((?:[^(),]|\\([^()]*\\))+)";
@@ -83,22 +83,21 @@ function contrast(
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-describe("tokens.css holds the values of spec 10.2 as the owner's notes changed them", () => {
+describe("tokens.css holds the values of the owner's notes", () => {
   const table: [string, string, string][] = [
-    // docs/OWNER_DESIGN_NOTES.md, sections 1 and 6.
-    ["tint", "#0071E3", "#0071E3"],
-    ["tint-fill", "#0071E3", "#0071E3"],
-    ["tint-fill-hover", "#0076DF", "#0076DF"],
-    ["tint-fill-pressed", "#006EDB", "#006EDB"],
-    ["tint-text", "#0066CC", "#2997FF"],
-    ["label", "#1D1D1F", "#F5F5F7"],
-    ["secondary-label", "rgba(60,60,67,0.60)", "rgba(235,235,245,0.60)"],
-    ["tertiary-label", "rgba(60,60,67,0.30)", "rgba(235,235,245,0.30)"],
+    // docs/OWNER_DESIGN_NOTES.md, section 1: black, white and greys; the signal is the inverse.
+    ["tint", "#000000", "#FFFFFF"],
+    ["tint-fill", "#000000", "#FFFFFF"],
+    ["tint-fill-hover", "#333333", "#D9D9D9"],
+    ["tint-fill-pressed", "#4D4D4D", "#BFBFBF"],
+    ["on-tint", "#FFFFFF", "#000000"],
+    ["label", "#000000", "#FFFFFF"],
     ["background", "#FFFFFF", "#000000"],
-    ["grouped-background", "#F5F5F7", "#000000"],
-    ["secondary-grouped-background", "#FFFFFF", "#1D1D1F"],
-    // Spec 10.2, untouched by the notes.
-    ["separator", "rgba(60,60,67,0.29)", "rgba(84,84,88,0.60)"],
+    ["surface", "#EDEDED", "#191919"],
+    ["secondary-text", "#666666", "#8C8C8C"],
+    ["separator", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.16)"],
+    ["separator-strong", "rgba(0,0,0,0.30)", "rgba(255,255,255,0.30)"],
+    // Spec 10.2, untouched by the notes: status, always with a word or an icon.
     ["success", "#34C759", "#30D158"],
     ["warning", "#FF9500", "#FF9F0A"],
     ["destructive", "#FF3B30", "#FF453A"],
@@ -113,34 +112,45 @@ describe("tokens.css holds the values of spec 10.2 as the owner's notes changed 
     expect(parseColour(token(dark, `color-${name}`))).toEqual(spec(darkValue));
   });
 
-  it("font stack", () => {
-    expect(token(light, "font-stack")).toBe(
-      '-apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif',
+  it("one family, served from this origin, with the system's as the fallback", () => {
+    expect(token(light, "font-stack").replace(/\s+/g, " ")).toBe(
+      '"Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
     );
+    expect(afterRoot).toContain('font-family: "Schibsted Grotesk";');
+    expect(afterRoot).toContain(
+      'src: url("./fonts/schibsted-grotesk-latin.woff2") format("woff2");',
+    );
+    expect(afterRoot).toContain("font-display: swap;");
+    expect(tokensCss).not.toMatch(/https?:/);
   });
 
-  // Size / line height in px, as the spec and the notes give them; the file must say them
-  // in rem. The notes' small sizes (14 and 12) replace the spec's 15 and 13. Tracking is
-  // the notes' for 17, 14 and 12 and the font's own for the rest.
+  // Size / line height in px on a phone, as the notes give them; the file must say them in
+  // rem. Headings are weight 500 and set tight; text is 400.
   const type: [string, number, number, number, string][] = [
-    ["large-title", 34, 41, 600, "normal"],
-    ["question", 32, 36, 600, "normal"],
-    ["title-1", 28, 34, 400, "normal"],
-    ["title-2", 22, 28, 400, "normal"],
-    ["title-3", 20, 25, 400, "normal"],
-    ["headline", 17, 25, 600, "-0.022em"],
-    ["body", 17, 25, 400, "-0.022em"],
-    ["button", 17, 20, 400, "-0.022em"],
-    ["callout", 16, 21, 400, "normal"],
-    ["subheadline", 14, 20, 400, "-0.016em"],
-    ["caption", 12, 16, 400, "-0.01em"],
+    ["display", 40, 44, 500, "-0.045em"],
+    ["statement", 32, 38.4, 500, "-0.04em"],
+    ["section", 28, 33.6, 500, "-0.04em"],
+    ["large-title", 32, 38.4, 500, "-0.04em"],
+    ["question", 28, 33.6, 500, "-0.04em"],
+    ["feature", 22, 26.4, 500, "-0.04em"],
+    ["title", 22, 28.6, 500, "-0.03em"],
+    ["lead", 18, 23.4, 500, "-0.04em"],
+    ["headline", 18, 25.2, 500, "-0.03em"],
+    ["body-large", 18, 25.2, 400, "-0.03em"],
+    ["body", 16, 24, 400, "-0.025em"],
+    ["button", 16, 24, 500, "-0.025em"],
+    ["button-large", 18, 24, 500, "-0.022em"],
+    ["subheadline", 14, 20, 400, "-0.028em"],
+    ["nav", 14, 16, 500, "normal"],
+    ["menu", 20, 28, 500, "normal"],
+    ["caption", 13, 18, 400, "-0.02em"],
   ];
+  const font = (size: number, line: number, weight: number) =>
+    `${weight} ${size / 16}rem/${line / 16}rem var(--font-stack)`;
   it.each(type)(
     "type style %s is %d/%d at %d, tracking %s",
     (name, size, line, weight, tracking) => {
-      expect(token(light, `font-${name}`)).toBe(
-        `${weight} ${size / 16}rem/${line / 16}rem var(--font-stack)`,
-      );
+      expect(token(light, `font-${name}`)).toBe(font(size, line, weight));
       expect(token(light, `tracking-${name}`)).toBe(tracking);
     },
   );
@@ -156,19 +166,44 @@ describe("tokens.css holds the values of spec 10.2 as the owner's notes changed 
     expect(named("tracking-")).toEqual(styles);
   });
 
-  it("the question is 40/44 above 1068 wide", () => {
-    expect(afterRoot).toContain(
-      "@media (min-width: 1069px) {\n  :root {\n    --font-question: 600 2.5rem/2.75rem var(--font-stack);\n  }\n}",
+  // The headings grow at the two breakpoints: the reference's sizes from 1024 wide.
+  const atWidth = (width: number) => {
+    const start = afterRoot.indexOf(`@media (min-width: ${width}px) {`);
+    expect(start).toBeGreaterThan(-1);
+    return declarations(
+      afterRoot.slice(start, afterRoot.indexOf("\n}\n", start)),
     );
+  };
+  it.each([
+    [768, "display", 56, 60],
+    [768, "statement", 44, 52.8],
+    [768, "section", 40, 48],
+    [768, "large-title", 40, 48],
+    [768, "question", 36, 43.2],
+    [768, "feature", 28, 33.6],
+    [768, "lead", 22, 28.6],
+    [1024, "display", 72, 76],
+    [1024, "statement", 52, 62.4],
+    [1024, "section", 48, 57.6],
+    [1024, "large-title", 48, 57.6],
+    [1024, "feature", 32, 38.4],
+  ])("from %d wide, %s is %d/%d", (width, name, size, line) => {
+    expect(atWidth(width).get(`font-${name}`)).toBe(font(size, line, 500));
   });
 
   it.each([
     ["focus-ring", "2px"],
-    ["focus-offset", "1px"],
+    ["focus-offset", "2px"],
     ["radius-pill", "980px"],
-    ["button-pad-y", "11px"],
-    ["button-pad-x", "21px"],
+    ["radius-media", "24px"],
+    ["radius-card", "16px"],
+    ["radius-control", "12px"],
+    ["button-pad-x", "24px"],
+    ["button-large", "48px"],
+    ["button-small", "32px"],
     ["target", "44px"],
+    ["bar", "64px"],
+    ["page", "1280px"],
   ])("shape: %s is %s", (name, value) => {
     expect(token(light, name)).toBe(value);
   });
@@ -177,7 +212,7 @@ describe("tokens.css holds the values of spec 10.2 as the owner's notes changed 
 describe("one set of colours, two themes", () => {
   it("follows the system, and data-theme on the root forces light or dark", () => {
     expect(tokensCss.slice(0, rootEnd)).toContain(
-      ":root {\n  color-scheme: light dark;\n",
+      ":root {\n  color-scheme: light dark;\n}",
     );
     expect(afterRoot).toContain(
       ':root[data-theme="light"] {\n  color-scheme: light;\n}',
@@ -187,14 +222,45 @@ describe("one set of colours, two themes", () => {
     );
   });
 
+  it("declares every colour on the root and on each part that sets its own theme", () => {
+    // So a colour resolves where it stands, with light-dark() or with the build's fallback.
+    const start = tokensCss.indexOf(":root,\n.theme-dark,\n.theme-light {\n");
+    expect(start).toBeGreaterThan(-1);
+    const end = tokensCss.indexOf("\n}\n", start);
+    const themed = declarations(tokensCss.slice(start, end));
+    const coloured = [...root.keys()].filter(
+      (name) => name.startsWith("color-") || name.startsWith("shadow-"),
+    );
+    expect([...themed.keys()].sort()).toEqual(coloured.sort());
+    const elsewhere = (
+      tokensCss.slice(0, start) + tokensCss.slice(end)
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(elsewhere).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|light-dark\(/i);
+  });
+
+  it("a part of a page can be dark or light whatever the system says", () => {
+    expect(afterRoot).toContain(".theme-dark {\n  color-scheme: dark;\n}");
+    expect(afterRoot).toContain(".theme-light {\n  color-scheme: light;\n}");
+  });
+
   it("writes each colour once: nothing after the first rule sets a colour", () => {
     expect(tokensCss).not.toContain("prefers-color-scheme");
     expect([...declarations(afterRoot).keys()].sort()).toEqual([
       "action-justify",
+      "font-display",
+      "font-feature",
+      "font-large-title",
+      "font-lead",
       "font-question",
+      "font-section",
+      "font-statement",
       "gutter",
+      "hero-overlap",
+      "section-gap",
+      "section-pad",
       "sheet-form",
       "stage-top",
+      "wall-row",
     ]);
     expect(afterRoot).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|light-dark\(/i);
   });
@@ -287,7 +353,7 @@ describe("values live in tokens.css and nowhere else", () => {
     /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|color-mix|light-dark)\(|\b\d+(?:\.\d+)?(?!fr\b)[a-z]+\b/i;
   // In a style sheet a number with a decimal point is a value too (a scale, a multiplier).
   const decimal = /\d\.\d/;
-  const breakpoint = /^@media \((?:min|max)-width: 834px\) \{$/;
+  const breakpoint = /^@media \((?:min|max)-width: (?:768|1024)px\) \{$/;
 
   function violations(files: [string, string][]): string[] {
     return files.flatMap(([path, text]) =>
@@ -344,9 +410,11 @@ describe("values live in tokens.css and nowhere else", () => {
     ]);
   });
 
-  it("allows the breakpoint, percentages, unitless numbers and token references", () => {
+  it("allows the two breakpoints, percentages, unitless numbers and token references", () => {
     const fine = [
-      "@media (min-width: 834px) {",
+      "@media (min-width: 768px) {",
+      "@media (min-width: 1024px) {",
+      "@media (max-width: 768px) {",
       "width: 100%;",
       "flex: 1;",
       "grid-template-columns: 1fr auto 1fr;",
@@ -360,39 +428,22 @@ describe("values live in tokens.css and nowhere else", () => {
 describe("text meets WCAG AA (4.5 to 1) in light and dark", () => {
   // [text token, surfaces from the bottom up] for every pairing the components use.
   const pages = [
-    ["sheet"],
     ["background"],
-    ["grouped-background"],
-    ["grouped-background", "secondary-grouped-background"],
+    ["sheet"],
+    ["surface"],
+    ["inset"],
+    ["overlay"],
   ];
   const pairs: [string, string[]][] = [
     ...pages.flatMap((page): [string, string[]][] => [
       ["label", page],
       ["secondary-text", page],
-      ["tint-text", page],
       ["destructive-text", page],
-      ["label", [...page, "fill"]], // segmented control track, skeleton
-      ["label", [...page, "tint-wash"]], // selected question option
-      ["label", [...page, "bar", "tint-wash"]], // current sidebar item
-      ["tint-text", [...page, "bar", "tint-wash"]],
-      ["label", [...page, "bar"]], // navigation and tab bars
-      ["secondary-text", [...page, "bar"]],
-      ["tint-text", [...page, "bar"]],
+      ["label", [...page, "fill"]], // a track, a skeleton, a row under a finger
     ]),
-    // A list row that acts, pressed.
-    [
-      "tint-text",
-      ["grouped-background", "secondary-grouped-background", "tint-wash"],
-    ],
-    ["label", ["overlay"]], // toast, a plane above the bars
-    ["tint-text", ["overlay"]],
-    ["on-tint", ["tint-fill"]], // primary button
-    ["on-tint", ["tint-fill-hover"]], // primary and secondary button under the pointer
+    ["on-tint", ["tint-fill"]], // primary button, a chosen option, the chosen segment
+    ["on-tint", ["tint-fill-hover"]], // primary button under the pointer
     ["on-tint", ["tint-fill-pressed"]], // primary button, pressed
-    ["label", ["thumb"]], // segmented control selection
-    ["label", ["bar-solid"]],
-    ["secondary-text", ["bar-solid"]],
-    ["tint-text", ["bar-solid"]],
   ];
 
   describe.each([
@@ -404,10 +455,18 @@ describe("text meets WCAG AA (4.5 to 1) in light and dark", () => {
     });
   });
 
-  it("the check can fail: the spec's warning as text on white is below AA", () => {
-    expect(contrast(light, "warning", ["background"])).toBeLessThan(4.5);
-    expect(contrast(light, "secondary-label", ["background"])).toBeLessThan(
+  it("the hero's second line reads on black", () => {
+    expect(contrast(dark, "hero-lead", ["background"])).toBeGreaterThanOrEqual(
       4.5,
     );
+  });
+
+  it("the check can fail: a warning as text, or a mark's grey, is below AA on white", () => {
+    expect(contrast(light, "warning", ["background"])).toBeLessThan(4.5);
+    expect(contrast(light, "tertiary-label", ["background"])).toBeLessThan(4.5);
+    // The reference's own grey for secondary text, on a raised panel.
+    const grey = luminance([115, 115, 115, 1]);
+    const panel = luminance(parseColour(token(light, "color-surface")));
+    expect((panel + 0.05) / (grey + 0.05)).toBeLessThan(4.5);
   });
 });

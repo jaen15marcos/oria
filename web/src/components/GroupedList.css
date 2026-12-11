@@ -1,14 +1,13 @@
 .grouped {
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-12);
 }
 
 .grouped-header {
-  padding: 0 var(--space-16);
-  font: var(--font-caption);
-  letter-spacing: var(--tracking-caption);
+  padding: 0 var(--space-4);
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
   color: var(--color-secondary-text);
-  text-transform: uppercase;
 }
 
 .grouped-list {
@@ -16,7 +15,7 @@
   padding: 0;
   list-style: none;
   border-radius: var(--radius-card);
-  background: var(--color-secondary-grouped-background);
+  background: var(--color-surface);
   overflow: hidden;
 }
 
@@ -25,8 +24,8 @@
   align-items: center;
   gap: var(--space-8);
   width: 100%;
-  min-height: var(--target);
-  padding: var(--space-8) var(--space-16);
+  min-height: var(--row);
+  padding: var(--space-8) var(--space-20);
   border: 0;
   background: none;
   font: var(--font-body);
@@ -43,32 +42,25 @@ button.grouped-row {
   outline-offset: calc(-1 * var(--focus-ring));
 }
 
-a.grouped-row:active {
+a.grouped-row:active,
+button.grouped-row:active {
   background: var(--color-fill);
 }
 
-button.grouped-row:active {
-  background: var(--color-tint-wash);
-}
-
-/* Hairline separators, inset to the text. */
+/* Fine separators, inset to the text. */
 .grouped-list > li + li {
   background: linear-gradient(var(--color-separator), var(--color-separator))
-    no-repeat var(--space-16) 0 / 100% var(--hairline);
+    no-repeat var(--space-20) 0 / 100% var(--pixel);
 }
 
 .grouped-title {
   flex: 1 0 auto;
 }
 
-/* A row that acts in place carries the signal colour; a row that states a fact does not. */
-button.grouped-row .grouped-title {
-  color: var(--color-tint-text);
-}
-
-/* A link that saves a file acts in place too. */
+/* A row that acts in place is set in the heavier weight; a row that states a fact is not. */
+button.grouped-row .grouped-title,
 a.grouped-row[download] .grouped-title {
-  color: var(--color-tint-text);
+  font-weight: var(--weight-emphasis);
 }
 
 button.grouped-row[data-destructive] .grouped-title {
@@ -81,9 +73,9 @@ button.grouped-row:disabled {
 }
 
 .grouped-footer {
-  padding: 0 var(--space-16);
-  font: var(--font-caption);
-  letter-spacing: var(--tracking-caption);
+  padding: 0 var(--space-4);
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
   color: var(--color-secondary-text);
 }
 
@@ -91,7 +83,7 @@ label.grouped-row {
   cursor: pointer;
 }
 
-/* The switch: a track with a thumb that slides; green when on, as on a phone. */
+/* The switch: a track with a thumb that slides; the inverse of the page when on. */
 .grouped-switch {
   flex: none;
   appearance: none;
@@ -111,16 +103,19 @@ label.grouped-row {
   inset: var(--switch-inset) auto var(--switch-inset) var(--switch-inset);
   aspect-ratio: 1;
   border-radius: var(--radius-pill);
-  background: var(--color-thumb-on-fill);
+  background: var(--color-thumb);
   box-shadow: var(--shadow-thumb);
-  transition: translate var(--duration);
+  transition:
+    translate var(--duration),
+    background-color var(--duration);
 }
 
 .grouped-switch:checked {
-  background: var(--color-success);
+  background: var(--color-tint-fill);
 }
 
 .grouped-switch:checked::after {
+  background: var(--color-on-tint);
   translate: calc(var(--switch-width) - var(--switch-height)) 0;
 }
 

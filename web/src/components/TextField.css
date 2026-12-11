@@ -4,19 +4,19 @@
 }
 
 .field-label {
-  font: var(--font-caption);
-  letter-spacing: var(--tracking-caption);
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
   color: var(--color-secondary-text);
 }
 
 .field-input {
   width: 100%;
-  min-height: var(--target);
-  padding: var(--space-8) var(--space-12);
+  min-height: var(--field);
+  padding: var(--space-12) var(--space-16);
   border: 0;
   border-radius: var(--radius-control);
-  /* White on the grey page; grey inside a white card, which sets --field-surface. */
-  background: var(--field-surface, var(--color-secondary-grouped-background));
+  /* A raised grey on the page; a sheet, which is that grey in the dark, sets its own. */
+  background: var(--field-surface, var(--color-surface));
   font: var(--font-body);
   letter-spacing: var(--tracking-body);
 }
@@ -33,7 +33,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  font: var(--font-caption);
-  letter-spacing: var(--tracking-caption);
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
   color: var(--color-destructive-text);
 }

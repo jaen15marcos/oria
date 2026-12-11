@@ -17,7 +17,7 @@ export type AppShellProps = {
 
 /**
  * One navigation, laid out by width alone: a translucent tab bar fixed to the bottom on phone
- * widths, a sidebar from 834 wide. Same items, same order.
+ * widths, a sidebar from tablet width. Same items, same order.
  */
 export function AppShell({ label, items, children }: AppShellProps) {
   if (items.length < 3 || items.length > 5) {

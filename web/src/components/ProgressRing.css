@@ -28,7 +28,7 @@
 }
 
 .ring-text {
-  font: var(--font-title-2);
-  letter-spacing: var(--tracking-title-2);
+  font: var(--font-title);
+  letter-spacing: var(--tracking-title);
   font-variant-numeric: tabular-nums;
 }

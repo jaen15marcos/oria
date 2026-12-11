@@ -9,6 +9,7 @@ import {
 import { EmptyState } from "../components/EmptyState";
 import { NavigationBar } from "../components/NavigationBar";
 import { Skeleton } from "../components/Skeleton";
+import { BRAND } from "../brand";
 import { Link } from "../router";
 import { MatchList } from "./MatchList";
 import "./Matches.css";
@@ -47,6 +48,7 @@ export function Home() {
       <title>Your matches</title>
       <NavigationBar
         title="Your matches"
+        leading={<span className="home-brand">{BRAND}</span>}
         action={
           <Link to="/settings" aria-label="Settings">
             <SettingsIcon aria-hidden="true" />

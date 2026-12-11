@@ -1,14 +1,32 @@
 /*
- * Sign-in and sign-up: one centred column on one axis (the owner's notes: a short headline,
- * one line under it, one filled button). Phone first; lower on the screen from tablet width.
+ * Sign-in and sign-up: the product's name in the corner, as on the site, and one column in
+ * the middle: a short headline, one line under it, two fields, one button.
  */
 .auth {
   display: grid;
+  grid-template-rows: auto 1fr;
   justify-items: center;
-  align-content: start;
   min-height: var(--viewport-height);
-  padding: calc(var(--stage-top) + var(--space-32)) var(--gutter)
-    var(--space-32);
+  padding: 0 var(--gutter) var(--space-64);
+}
+
+.auth-bar {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: var(--page);
+  min-height: var(--bar);
+}
+
+/* The way back to the first page. */
+.auth-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  color: var(--color-label);
+  font: var(--font-title);
+  letter-spacing: var(--tracking-title);
+  text-decoration: none;
 }
 
 .auth-form {
@@ -17,19 +35,14 @@
   align-content: start;
   width: 100%;
   max-width: var(--form);
+  padding-top: var(--stage-top);
 }
 
 .auth-header {
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-12);
+  margin-bottom: var(--space-8);
   text-align: center;
-}
-
-/* The product's name, small, above the headline. */
-.auth-brand {
-  margin-bottom: var(--space-16);
-  font: var(--font-headline);
-  letter-spacing: var(--tracking-headline);
 }
 
 .auth-title {
@@ -38,7 +51,10 @@
 }
 
 .auth-lead {
+  font: var(--font-body-large);
+  letter-spacing: var(--tracking-body-large);
   color: var(--color-secondary-text);
+  text-wrap: balance;
 }
 
 .auth-fields {
@@ -55,18 +71,17 @@
   color: var(--color-secondary-text);
 }
 
-/*
- * A link inside a sentence keeps a fine underline: its blue is too close in lightness to the
- * grey beside it to be told apart by colour alone (the "use of colour" rule of WCAG).
- */
+/* A link inside a sentence: the colour of the text, with a fine underline. */
 .auth-switch a {
-  color: var(--color-tint-text);
+  color: var(--color-label);
+  font-weight: var(--weight-emphasis);
   text-decoration-thickness: from-font;
   text-underline-offset: var(--underline-offset);
 }
 
 .auth-form .button {
   width: 100%;
+  min-height: var(--button-large);
 }
 
 .auth-check {
@@ -85,5 +100,6 @@
   flex: none;
   width: var(--icon);
   height: var(--icon);
+  margin: 0;
   accent-color: var(--color-tint);
 }

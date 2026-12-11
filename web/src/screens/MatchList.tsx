@@ -1,4 +1,5 @@
 import type { Match } from "../api";
+import "../components/Button.css";
 import "./Matches.css";
 
 const money = new Intl.NumberFormat("en-CA", {
@@ -22,7 +23,7 @@ function where(match: Match): string {
   return parts.join(" · ");
 }
 
-/** Matches as cards: title, where and pay, then the reason. Never a score (spec 3.4). */
+/** Matches as a list: title, where and pay, then the reason. Never a score (spec 3.4). */
 export function MatchList({
   matches,
   label,
@@ -39,13 +40,12 @@ export function MatchList({
           <p className="match-reason">{match.reason}</p>
           {match.via ? <p className="match-via">Jobs by {match.via}</p> : null}
           <a
-            className="match-link"
+            className="button button-secondary"
             href={match.url}
             target="_blank"
             rel="noopener noreferrer"
           >
             View the posting
-            <span aria-hidden="true">›</span>
           </a>
         </li>
       ))}
