@@ -79,6 +79,15 @@
   --shadow-thumb: 0 1px 4px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.4));
   /* The product preview that stands on the edge of the hero. */
   --shadow-preview: 0 24px 80px rgba(0, 0, 0, 0.18);
+  /*
+   * Paper: a CV is a printed page. It is white with black ink in either theme, because
+   * that is what the person will send.
+   */
+  --color-paper: light-dark(#ffffff, #ffffff);
+  --color-ink: light-dark(#161616, #161616);
+  --color-ink-soft: light-dark(#5a5a5a, #5a5a5a);
+  --color-paper-line: light-dark(#c8c8c8, #c8c8c8);
+  --color-paper-tint: light-dark(#efefef, #efefef);
 }
 
 :root {
@@ -241,6 +250,45 @@
   --scale-enter: 0.96;
   --scale-press: 0.98;
   --scale-hover: 1.02;
+
+  /*
+   * Paper. A CV is set in points on a US Letter page whose text column is 7.3in wide
+   * (0.6in margins at the sides, 0.5in above and below). Each size is written as a share
+   * of that column's width, so a small preview on a phone and the printed sheet are the
+   * same drawing at two scales: --pt-10 is ten points when printed.
+   */
+  --pt-1: 0.19cqw;
+  --pt-2: 0.38cqw;
+  --pt-3: 0.57cqw;
+  --pt-4: 0.76cqw;
+  --pt-6: 1.14cqw;
+  --pt-8: 1.52cqw;
+  --pt-9: 1.71cqw;
+  --pt-10: 1.9cqw;
+  --pt-11: 2.09cqw;
+  --pt-12: 2.28cqw;
+  --pt-14: 2.66cqw;
+  --pt-16: 3.04cqw;
+  --pt-18: 3.42cqw;
+  --pt-20: 3.81cqw;
+  --pt-24: 4.57cqw;
+  --pt-30: 5.71cqw;
+  --pt-36: 6.85cqw;
+  --paper-ratio: 8.5 / 11;
+  /* The page's margins, as shares of the sheet's width. */
+  --paper-pad: 5.9% 7.1%;
+  --paper-rule: 0.14cqw;
+  --paper-sans: var(--font-stack);
+  --paper-serif: Georgia, "Times New Roman", Times, serif;
+  --paper-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --paper-plain: Arial, Helvetica, sans-serif;
+  --paper-leading: 1.4;
+  --paper-leading-tight: 1.12;
+  --paper-track: 0.06em;
+  --paper-track-wide: 0.16em;
+  --paper-track-tight: -0.02em;
+  /* A format's thumbnail in the gallery, and the widest a sheet is shown. */
+  --paper-max: 816px;
 }
 
 :root[data-theme="light"] {
@@ -302,4 +350,10 @@
     --font-large-title: 500 3rem/3.6rem var(--font-stack);
     --font-feature: 500 2rem/2.4rem var(--font-stack);
   }
+}
+
+/* A printed CV: US Letter, with the margins the paper sizes above are worked out from. */
+@page {
+  size: letter;
+  margin: 0.5in 0.6in;
 }

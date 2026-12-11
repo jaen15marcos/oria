@@ -1,0 +1,487 @@
+/*
+ * Paper. A CV is a printed page with its own type: points on a Letter sheet, a serif or a
+ * monospace where a format calls for one. Every size here is a --pt-* token (a share of the
+ * page's width), so the sheet is one drawing at any scale. The app's type styles are not
+ * used on paper, and paper's are not used in the app (tokens.test.ts checks both).
+ */
+.cv-page {
+  aspect-ratio: var(--paper-ratio);
+  padding: var(--paper-pad);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  text-align: start;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.cv {
+  container-type: inline-size;
+}
+
+.cv-body {
+  font-family: var(--paper-sans);
+  font-size: var(--pt-10);
+  font-weight: 400;
+  line-height: var(--paper-leading);
+  letter-spacing: normal;
+  overflow-wrap: break-word;
+}
+
+/* A plain start for the page's own elements, which any rule below can then set. */
+:where(.cv-body) :where(h2, h3, h4, p, ul) {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  list-style: none;
+}
+
+.cv-name {
+  font-size: var(--pt-24);
+  font-weight: 600;
+  line-height: var(--paper-leading-tight);
+}
+
+.cv-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--pt-8);
+  font-size: var(--pt-9);
+  color: var(--color-ink-soft);
+}
+
+.cv-contact span + span::before {
+  content: "·";
+  margin-inline-end: var(--pt-8);
+}
+
+.cv-section {
+  margin-top: var(--pt-14);
+}
+
+.cv-heading {
+  margin-bottom: var(--pt-6);
+  font-size: var(--pt-11);
+  font-weight: 700;
+}
+
+.cv-entry + .cv-entry {
+  margin-top: var(--pt-10);
+}
+
+.cv-entry-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title dates"
+    "org org";
+  column-gap: var(--pt-12);
+  align-items: baseline;
+}
+
+.cv-title {
+  grid-area: title;
+  font-weight: 700;
+}
+
+.cv-org {
+  grid-area: org;
+}
+
+.cv-dates {
+  grid-area: dates;
+  font-size: var(--pt-9);
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+
+.cv-lines {
+  margin-top: var(--pt-4);
+  padding-inline-start: var(--pt-12);
+  list-style: disc;
+}
+
+.cv-lines li + li {
+  margin-top: var(--pt-2);
+}
+
+.cv-skill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--pt-6);
+}
+
+/* A comma after each but the last: a line that wraps never starts with a mark. */
+.cv-skill-list li:not(:last-child)::after {
+  content: ",";
+}
+
+/* Classic: serif, centred, capital headings over a rule. */
+.cv-classic {
+  font-family: var(--paper-serif);
+}
+
+.cv-classic .cv-head {
+  padding-bottom: var(--pt-10);
+  border-bottom: var(--paper-rule) solid var(--color-ink);
+  text-align: center;
+}
+
+.cv-classic .cv-name {
+  font-weight: 400;
+  letter-spacing: var(--paper-track);
+  text-transform: uppercase;
+}
+
+.cv-classic .cv-contact {
+  justify-content: center;
+  margin-top: var(--pt-4);
+}
+
+.cv-classic .cv-heading {
+  padding-bottom: var(--pt-3);
+  border-bottom: var(--paper-rule) solid var(--color-paper-line);
+  font-size: var(--pt-10);
+  letter-spacing: var(--paper-track-wide);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.cv-classic .cv-org {
+  font-style: italic;
+}
+
+/* Modern: a strong name with the contact details beside it, over one firm rule. */
+.cv-modern .cv-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--pt-16);
+  align-items: end;
+  padding-bottom: var(--pt-12);
+  border-bottom: var(--pt-2) solid var(--color-ink);
+}
+
+.cv-modern .cv-name {
+  font-size: var(--pt-30);
+  letter-spacing: var(--paper-track-tight);
+}
+
+.cv-modern .cv-contact {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.cv-modern .cv-contact span + span::before,
+.cv-sidebar .cv-contact span + span::before,
+.cv-sidebar .cv-skill-list li:not(:last-child)::after,
+.cv-technical .cv-skill-list li:not(:last-child)::after {
+  content: none;
+}
+
+.cv-modern .cv-heading {
+  font-size: var(--pt-12);
+  font-weight: 600;
+}
+
+.cv-modern .cv-heading::before {
+  content: "";
+  display: block;
+  width: var(--pt-24);
+  margin-bottom: var(--pt-6);
+  border-top: var(--pt-2) solid var(--color-ink);
+}
+
+.cv-modern .cv-entry-head {
+  grid-template-areas:
+    "title dates"
+    "org dates";
+}
+
+/* Minimal: no rules at all; the dates stand in the margin. */
+.cv-minimal .cv-name {
+  font-size: var(--pt-20);
+  font-weight: 400;
+}
+
+.cv-minimal .cv-contact {
+  margin-top: var(--pt-4);
+}
+
+.cv-minimal .cv-section {
+  margin-top: var(--pt-24);
+}
+
+.cv-minimal .cv-heading {
+  margin-bottom: var(--pt-10);
+  font-size: var(--pt-9);
+  font-weight: 400;
+  color: var(--color-ink-soft);
+}
+
+.cv-minimal .cv-entry {
+  display: grid;
+  grid-template-columns: 22% minmax(0, 1fr);
+  column-gap: var(--pt-12);
+}
+
+.cv-minimal .cv-entry-head {
+  display: contents;
+}
+
+.cv-minimal .cv-dates {
+  grid-area: auto;
+  grid-row: 1 / span 3;
+  grid-column: 1;
+  white-space: normal;
+}
+
+.cv-minimal :is(.cv-title, .cv-org, .cv-lines) {
+  grid-area: auto;
+  grid-column: 2;
+}
+
+.cv-minimal .cv-title {
+  font-weight: 600;
+}
+
+.cv-minimal .cv-lines {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+/* Executive: the name between double rules, a lead paragraph, each employer by name. */
+.cv-executive {
+  font-family: var(--paper-serif);
+}
+
+.cv-executive .cv-head {
+  padding-block: var(--pt-12);
+  border-block: var(--pt-3) double var(--color-ink);
+  text-align: center;
+}
+
+.cv-executive .cv-name {
+  font-size: var(--pt-30);
+  font-weight: 400;
+}
+
+.cv-executive .cv-contact {
+  justify-content: center;
+  margin-top: var(--pt-4);
+}
+
+/* The lead needs no label: it is the first thing under the name. */
+.cv-executive .cv-summary .cv-heading {
+  display: none;
+}
+
+.cv-executive .cv-summary {
+  font-size: var(--pt-12);
+  font-style: italic;
+  text-align: center;
+}
+
+.cv-executive .cv-heading {
+  padding-bottom: var(--pt-3);
+  border-bottom: var(--paper-rule) solid var(--color-ink);
+  font-family: var(--paper-sans);
+  font-size: var(--pt-9);
+  font-weight: 600;
+  letter-spacing: var(--paper-track-wide);
+  text-transform: uppercase;
+}
+
+.cv-executive .cv-entry-head {
+  grid-template-areas:
+    "org dates"
+    "title title";
+}
+
+.cv-executive .cv-org {
+  font-family: var(--paper-sans);
+  font-size: var(--pt-9);
+  font-weight: 600;
+  letter-spacing: var(--paper-track);
+  text-transform: uppercase;
+}
+
+.cv-executive .cv-title {
+  font-size: var(--pt-11);
+  font-style: italic;
+  font-weight: 400;
+}
+
+/* Editorial: a very large name, then each section's label in a column of its own. */
+.cv-editorial .cv-name {
+  font-size: var(--pt-36);
+  letter-spacing: var(--paper-track-tight);
+}
+
+.cv-editorial .cv-contact {
+  margin-top: var(--pt-10);
+  padding-top: var(--pt-6);
+  border-top: var(--paper-rule) solid var(--color-ink);
+}
+
+.cv-editorial .cv-section {
+  display: grid;
+  grid-template-columns: 24% minmax(0, 1fr);
+  column-gap: var(--pt-12);
+  margin-top: var(--pt-16);
+  padding-top: var(--pt-10);
+  border-top: var(--paper-rule) solid var(--color-paper-line);
+}
+
+.cv-editorial .cv-heading {
+  font-size: var(--pt-9);
+  font-weight: 600;
+}
+
+.cv-editorial .cv-summary .cv-section-body {
+  font-size: var(--pt-14);
+  font-weight: 500;
+  line-height: var(--paper-leading-tight);
+}
+
+/* Technical: set tight, the skills in columns, monospace for names and dates. */
+.cv-technical {
+  font-size: var(--pt-9);
+}
+
+.cv-technical
+  :is(.cv-name, .cv-contact, .cv-dates, .cv-heading, .cv-skill-list) {
+  font-family: var(--paper-mono);
+}
+
+.cv-technical .cv-name {
+  font-size: var(--pt-18);
+  font-weight: 700;
+}
+
+.cv-technical .cv-contact,
+.cv-technical .cv-dates,
+.cv-technical .cv-skill-list {
+  font-size: var(--pt-8);
+}
+
+.cv-technical .cv-section {
+  margin-top: var(--pt-10);
+}
+
+.cv-technical .cv-heading {
+  margin-bottom: var(--pt-4);
+  padding-bottom: var(--pt-2);
+  border-bottom: var(--paper-rule) solid var(--color-ink);
+  font-size: var(--pt-9);
+  text-transform: lowercase;
+}
+
+.cv-technical .cv-skill-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--pt-2) var(--pt-8);
+}
+
+.cv-technical .cv-entry-head {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "title org dates";
+  column-gap: var(--pt-6);
+}
+
+.cv-technical .cv-org::before {
+  content: "at ";
+  color: var(--color-ink-soft);
+}
+
+.cv-technical .cv-entry + .cv-entry {
+  margin-top: var(--pt-6);
+}
+
+/* Sidebar: contact, skills and education in a shaded column; the work beside it. */
+.cv-sidebar .cv-columns {
+  display: grid;
+  grid-template-columns: 31% minmax(0, 1fr);
+  column-gap: var(--pt-18);
+  align-items: start;
+}
+
+/* Written after the experience, so a reader that follows the page's order gets the name
+   and the work first; drawn before it. */
+.cv-sidebar .cv-aside {
+  order: -1;
+  padding: var(--pt-14) var(--pt-12);
+  background: var(--color-paper-tint);
+}
+
+.cv-sidebar .cv-aside .cv-section:first-child {
+  margin-top: 0;
+}
+
+.cv-sidebar .cv-contact,
+.cv-sidebar .cv-skill-list {
+  flex-direction: column;
+}
+
+.cv-sidebar .cv-contact {
+  color: var(--color-ink);
+}
+
+.cv-sidebar .cv-heading {
+  font-size: var(--pt-9);
+  letter-spacing: var(--paper-track);
+  text-transform: uppercase;
+}
+
+.cv-sidebar .cv-aside .cv-entry-head {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "title"
+    "org"
+    "dates";
+}
+
+/* Plain: one column of text in a face every machine has, with nothing drawn at all. */
+.cv-plain {
+  font-family: var(--paper-plain);
+}
+
+.cv-plain .cv-name {
+  font-size: var(--pt-16);
+  font-weight: 700;
+}
+
+.cv-plain .cv-contact {
+  font-size: inherit;
+  color: var(--color-ink);
+}
+
+.cv-plain .cv-contact span + span::before {
+  content: "|";
+}
+
+.cv-plain .cv-heading {
+  text-transform: uppercase;
+}
+
+.cv-plain .cv-entry-head {
+  display: block;
+}
+
+.cv-plain :is(.cv-title, .cv-org, .cv-dates) {
+  display: block;
+  font-size: inherit;
+  color: var(--color-ink);
+}
+
+.cv-plain .cv-skill-list {
+  display: block;
+}
+
+.cv-plain .cv-skill-list li {
+  display: inline;
+}
+
+.cv-plain .cv-skill-list li:not(:last-child)::after {
+  content: ", ";
+}

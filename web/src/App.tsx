@@ -28,6 +28,9 @@ const EditAnswer = lazy(() =>
   })),
 );
 // Each of these is opened by some people and not by others: loaded when first opened.
+const Cv = lazy(() =>
+  import("./screens/Cv").then((module) => ({ default: module.Cv })),
+);
 const Applications = lazy(() =>
   import("./screens/Applications").then((module) => ({
     default: module.Applications,
@@ -195,6 +198,13 @@ function SignedIn({
     );
   }
   const features = user.features ?? [];
+  if (path === "/cv") {
+    return (
+      <Suspense fallback={<main aria-busy="true" />}>
+        <Cv features={features} />
+      </Suspense>
+    );
+  }
   if (path === "/applications" && features.includes("applications")) {
     return (
       <Suspense fallback={<main aria-busy="true" />}>

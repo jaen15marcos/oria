@@ -18,6 +18,7 @@ pub mod jobs_index;
 pub mod logging;
 pub mod matching;
 pub mod origin;
+pub mod own_cv;
 pub mod profile;
 pub mod reference;
 pub mod reminders;
@@ -128,6 +129,7 @@ fn routes(state: AppState) -> Router {
         .route("/api/v1/matches", get(matching::show))
         .route("/api/v1/matches/refresh", post(matching::refresh))
         .route("/api/v1/matches/{id}/mark", put(matching::mark))
+        .route("/api/v1/cv", get(own_cv::show).put(own_cv::save))
         .route("/api/v1/applications", get(applications::list))
         .route("/api/v1/applications/{id}", put(applications::set_stage))
         .route("/api/v1/matches/{id}/prepare", post(tailoring::prepare))

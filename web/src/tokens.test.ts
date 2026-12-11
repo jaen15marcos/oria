@@ -306,9 +306,14 @@ describe("tracking goes with the font", () => {
     });
   }
 
+  // A CV is a printed page with its own type (points on a Letter sheet, a serif or a
+  // monospace where a format calls for one). Its one style sheet follows paper's rule
+  // below instead of the app's.
+  const PAPER = "./cv/CvSheet.css";
+
   it("every rule that sets a type style sets its tracking on the next line", () => {
     const files = Object.entries(sources).filter(
-      ([path]) => path !== "./tokens.css",
+      ([path]) => path !== "./tokens.css" && path !== PAPER,
     );
     expect(files.length).toBeGreaterThan(10);
     expect(files.some(([, text]) => text.includes("font: var(--font-"))).toBe(
@@ -325,6 +330,64 @@ describe("tracking goes with the font", () => {
     ".a {\n  font: bold 1em serif;\n}",
   ])("reports a seeded rule: %j", (rule) => {
     expect(untracked([["./seeded.css", rule]])).toHaveLength(1);
+  });
+
+  /** Lines of a paper style sheet that set type from anything but the paper tokens. */
+  function offPaper(text: string): string[] {
+    return text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(
+        (line) =>
+          (/^font-size:/.test(line) &&
+            !/^font-size: (var\(--pt-\d+\)|inherit);$/.test(line)) ||
+          (/^font-family:/.test(line) &&
+            !/^font-family: var\(--paper-(sans|serif|mono|plain)\);$/.test(
+              line,
+            )) ||
+          (/^line-height:/.test(line) &&
+            !/^line-height: var\(--paper-leading(-tight)?\);$/.test(line)) ||
+          (/^letter-spacing:/.test(line) &&
+            !/^letter-spacing: (var\(--paper-track(-wide|-tight)?\)|normal|inherit);$/.test(
+              line,
+            )) ||
+          /^font:/.test(line) ||
+          // Paper has its own five colours: the app's change with the theme.
+          (/var\(--color-/.test(line) &&
+            !/var\(--color-(paper|ink|ink-soft|paper-line|paper-tint)\)/.test(
+              line,
+            )) ||
+          /var\(--(font|tracking|space)-/.test(line),
+      );
+  }
+
+  it("paper sets its type and colours from the paper tokens and nothing else", () => {
+    const paper = sources[PAPER];
+    expect(paper).toContain("font-size: var(--pt-10);");
+    expect(offPaper(paper as string)).toEqual([]);
+    // And the app never borrows paper's: a point size means nothing off the page.
+    const app = Object.entries(sources).filter(
+      ([path]) => path !== "./tokens.css" && path !== PAPER,
+    );
+    expect(
+      app.flatMap(([path, text]) =>
+        /var\(--(pt-\d+|paper-(sans|serif|mono|plain|leading|track))/.test(text)
+          ? [path]
+          : [],
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    "font-size: var(--space-16);",
+    "font-family: Georgia;",
+    "font: var(--font-body);",
+    "line-height: normal;",
+    "letter-spacing: var(--tracking-body);",
+    "color: var(--color-label);",
+    "margin-top: var(--space-8);",
+  ])("paper's rule reports a seeded line: %s", (line) => {
+    expect(offPaper(`.cv-x {\n  ${line}\n}`)).toEqual([line]);
   });
 
   it("accepts a font with its tracking, an inherited font and the emphasis weight", () => {

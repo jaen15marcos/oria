@@ -13,6 +13,7 @@ The facts, read from the code on 2026-12-11 (migrations 0001 to 0021), for whoev
 | Each CV: the file as uploaded, its name and size, the text read from it, and the structured reading (experience, education, skills, projects) | `documents` | The account is deleted. An older CV is kept when a new one is added (D-07) |
 | Evidence lines taken from the newest CV | `evidence_items` | Replaced by the next CV; the account is deleted |
 | Matches: which roles were offered, the reason given, when; whether the person kept a role or turned it down | `matches`, `match_runs` | The account is deleted. A role turned down is kept so it is not offered again |
+| The person's own CV as a document: the format they chose of the eight, the name and contact details that head the page, and the content when they have edited it (otherwise it is the evidence above, as read) | `cvs` | The account is deleted |
 | Tailored CVs asked for: which role, for which version of the answers, how far it is, and (once written) its lines. Behind a flag that is off: none exist yet | `tailored_cvs` | The account is deleted |
 | Applications: which role, the stage the person says it is at, and the date of every change of stage. Behind a flag that is off: none exist yet | `applications`, `application_events` | The account is deleted |
 | Emails to the person: kind, subject, text, whether held or sent | `emails` | The account is deleted |

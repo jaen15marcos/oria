@@ -198,6 +198,55 @@ export const matches = {
   preview: () => api<{ count: number | null }>("/api/v1/profile/preview"),
 };
 
+/** A CV's content: the evidence read off the CV the person added, or their edit of it. */
+export type CvContent = {
+  summary?: string | null;
+  experience: {
+    employer: string;
+    title: string;
+    start?: string | null;
+    end?: string | null;
+    lines: string[];
+  }[];
+  education: {
+    institution: string;
+    credential?: string | null;
+    year?: string | null;
+  }[];
+  skills: string[];
+  projects: { name: string; lines: string[] }[];
+};
+
+/** What heads the page: the person types it, the CV's evidence does not hold it. */
+export type CvContact = {
+  name: string;
+  email: string;
+  phone: string;
+  location: string;
+  link: string;
+};
+
+export type Cv = {
+  format: string;
+  contact: CvContact;
+  content: CvContent;
+  /** The person has changed the content from what was read off their CV. */
+  edited: boolean;
+};
+
+export const ownCv = {
+  get: () => api<{ cv: Cv }>("/api/v1/cv").then((body) => body.cv),
+  /** Keeps any of the three; `content: null` goes back to the CV as it was read. */
+  save: (change: {
+    format?: string;
+    contact?: CvContact;
+    content?: CvContent | null;
+  }) =>
+    api<{ cv: Cv }>("/api/v1/cv", { method: "PUT", body: change }).then(
+      (body) => body.cv,
+    ),
+};
+
 /** The stages an application moves through, in order, each with the word shown for it. */
 export const STAGES = [
   ["prepared", "Prepared"],
