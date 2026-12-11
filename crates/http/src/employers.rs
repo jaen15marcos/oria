@@ -711,20 +711,25 @@ pub async fn public_job(
     }})))
 }
 
-/// Closes published postings whose last day to apply has passed; answers how many. The
-/// worker calls it on every round.
+/// Closes the published postings that cannot stay open: those whose last day to apply has
+/// passed, and those of a company nobody verified acts for any more (the last such person
+/// deleted their account). Answers how many. The worker calls it on every round.
 pub async fn close_expired(pool: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
     let mut transaction = db::as_system(pool).await?;
     sqlx::query(
         "UPDATE jobs SET closed_at = now() WHERE closed_at IS NULL AND id IN (
-           SELECT job_id FROM employer_postings WHERE status = 'published'
-             AND closes_on < (now() AT TIME ZONE 'America/Toronto')::date)",
+           SELECT job_id FROM employer_postings WHERE status = 'published' AND (
+             closes_on < (now() AT TIME ZONE 'America/Toronto')::date
+             OR NOT EXISTS (SELECT 1 FROM company_members m
+                            WHERE m.company_id = employer_postings.company_id AND m.status = 'verified')))",
     )
     .execute(&mut *transaction)
     .await?;
     let closed = sqlx::query(
-        "UPDATE employer_postings SET status = 'closed' WHERE status = 'published'
-           AND closes_on < (now() AT TIME ZONE 'America/Toronto')::date",
+        "UPDATE employer_postings SET status = 'closed' WHERE status = 'published' AND (
+           closes_on < (now() AT TIME ZONE 'America/Toronto')::date
+           OR NOT EXISTS (SELECT 1 FROM company_members m
+                          WHERE m.company_id = employer_postings.company_id AND m.status = 'verified'))",
     )
     .execute(&mut *transaction)
     .await?
@@ -1305,6 +1310,65 @@ mod tests {
         assert_eq!(call(&state, &ada, "GET", &one, None).await.0, 404);
         let (_, left) = call(&state, &ada, "GET", "/api/v1/employer", None).await;
         assert_eq!(left["companies"].as_array().map(Vec::len), Some(2));
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn a_role_comes_off_the_board_when_nobody_verified_acts_for_its_company_any_more() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (ada, ada_id) = signed_up(&state, "ada@northwind.example").await;
+        let (_, made) = call(
+            &state,
+            &ada,
+            "POST",
+            "/api/v1/employer/companies",
+            Some(json!({ "name": "Northwind Traders" })),
+        )
+        .await;
+        let company = made["companies"][0]["id"].as_str().unwrap().to_owned();
+        assert!(
+            decide(&db.pool, "northwind-traders", "ada@northwind.example", true)
+                .await
+                .unwrap()
+        );
+        let (_, draft) = call(
+            &state,
+            &ada,
+            "POST",
+            &format!("/api/v1/employer/companies/{company}/postings"),
+            Some(complete()),
+        )
+        .await;
+        let id = draft["posting"]["id"].as_str().unwrap().to_owned();
+        let (status, out) = call(
+            &state,
+            &ada,
+            "POST",
+            &format!("/api/v1/employer/postings/{id}/status"),
+            Some(json!({ "status": "published" })),
+        )
+        .await;
+        assert_eq!(status, 200, "{out}");
+        // Someone verified acts for it: it stays.
+        assert_eq!(close_expired(&db.pool).await.unwrap(), 0);
+
+        // The only such person deletes their account: the posting is the company's and is
+        // kept, but nobody answers for it, so it leaves the board on the worker's next round.
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(ada_id)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        assert_eq!(close_expired(&db.pool).await.unwrap(), 1);
+        let (status, open): (String, bool) = sqlx::query_as(
+            "SELECT p.status, j.closed_at IS NULL FROM employer_postings p JOIN jobs j ON j.id = p.job_id WHERE p.id = $1::uuid",
+        )
+        .bind(&id)
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!((status.as_str(), open), ("closed", false));
         db.drop_schema().await;
     }
 }

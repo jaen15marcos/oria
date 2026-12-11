@@ -402,3 +402,28 @@ it("lays the gallery two to a row on a phone and four from a tablet", () => {
   );
   expect(css).toMatch(/\.cv-choice-name \{[^}]*min-height: var\(--target\);/);
 });
+
+it("says a CV that was added is waiting to be read, and looks again when asked", async () => {
+  let read = false;
+  server({
+    "GET /api/v1/cv": () =>
+      read
+        ? { status: 200, body: { cv } }
+        : {
+            status: 409,
+            body: {
+              error: {
+                code: "cv_waiting",
+                message: "Your CV is waiting to be read.",
+              },
+            },
+          },
+  });
+  render(<Cv features={[]} />);
+  await screen.findByRole("heading", { name: "Your CV is waiting to be read" });
+  // Not the person's to fix: no "Add your CV" here.
+  expect(screen.queryByRole("button", { name: "Add your CV" })).toBeNull();
+  read = true;
+  fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+  await screen.findByRole("heading", { name: "Choose a format" });
+});

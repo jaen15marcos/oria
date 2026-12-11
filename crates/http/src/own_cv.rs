@@ -137,12 +137,33 @@ async fn current(
     })))
 }
 
-fn cv_needed() -> ApiError {
-    ApiError::new(
-        StatusCode::CONFLICT,
-        "cv_needed",
-        "Add your CV first: every format is made from what it says.",
+/// Why there is nothing to show: no CV yet (`cv_needed`), or one that was added and has not
+/// been read yet (`cv_waiting`), which is not the person's to fix.
+async fn nothing_yet(
+    transaction: &mut Transaction<'static, Postgres>,
+    user: &CurrentUser,
+) -> ApiError {
+    let waiting: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM documents WHERE user_id = $1
+                        AND status IN ('received', 'reading', 'understanding', 'queued'))",
     )
+    .bind(user.id)
+    .fetch_one(&mut **transaction)
+    .await
+    .unwrap_or(false);
+    if waiting {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "cv_waiting",
+            "Your CV is waiting to be read. Its formats appear here as soon as it has been.",
+        )
+    } else {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "cv_needed",
+            "Add your CV first: every format is made from what it says.",
+        )
+    }
 }
 
 /// `GET /api/v1/cv`: the content, the contact details and the chosen format; 409 `cv_needed`
@@ -152,9 +173,11 @@ pub async fn show(
     user: CurrentUser,
 ) -> Result<Json<Value>, ApiError> {
     let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
-    let body = current(&mut transaction, &user).await.map_err(database)?;
+    let Some(body) = current(&mut transaction, &user).await.map_err(database)? else {
+        return Err(nothing_yet(&mut transaction, &user).await);
+    };
     transaction.commit().await.map_err(database)?;
-    body.map(Json).ok_or_else(cv_needed)
+    Ok(Json(body))
 }
 
 /// `PUT /api/v1/cv` with any of `format`, `contact` and `content`: keeps what was sent and
@@ -239,9 +262,12 @@ pub async fn save(
             .await
             .map_err(database)?;
     }
-    let body = current(&mut transaction, &user).await.map_err(database)?;
+    // Nothing to set a format or details on yet: what was sent is not kept either.
+    let Some(body) = current(&mut transaction, &user).await.map_err(database)? else {
+        return Err(nothing_yet(&mut transaction, &user).await);
+    };
     transaction.commit().await.map_err(database)?;
-    body.map(Json).ok_or_else(cv_needed)
+    Ok(Json(body))
 }
 
 #[cfg(test)]
@@ -302,22 +328,38 @@ mod tests {
             (409, Some("cv_needed"))
         );
         assert_eq!(put(json!({ "format": "modern" })).await.0, 409);
+        // A CV added and not read yet: said as waiting, which is not the person's to fix.
         sqlx::query(
-            "INSERT INTO documents (user_id, kind, source, size_bytes, sha256, text, status, evidence)
-             VALUES ($1, 'cv', 'pasted', 1, sha256('x'), 'x', 'done', $2)",
+            "INSERT INTO documents (user_id, kind, source, size_bytes, sha256, text, status)
+             VALUES ($1, 'cv', 'pasted', 1, sha256('x'), 'x', 'queued')",
         )
         .bind(ada)
-        .bind(evidence())
         .execute(&db.admin)
         .await
         .unwrap();
+        let (status, waiting) = call(&state, &cookie, "GET", "/api/v1/cv", None).await;
+        assert_eq!(
+            (status, waiting["error"]["code"].as_str()),
+            (409, Some("cv_waiting"))
+        );
+        let (status, waiting) = put(json!({ "format": "modern" })).await;
+        assert_eq!(
+            (status, waiting["error"]["code"].as_str()),
+            (409, Some("cv_waiting"))
+        );
+        sqlx::query("UPDATE documents SET status = 'done', evidence = $2 WHERE user_id = $1")
+            .bind(ada)
+            .bind(evidence())
+            .execute(&db.admin)
+            .await
+            .unwrap();
 
-        // As read: the evidence itself, the format chosen a moment ago, the account's address.
+        // As read: the evidence itself, the first format, the account's address.
         let (status, read) = call(&state, &cookie, "GET", "/api/v1/cv", None).await;
         assert_eq!(status, 200, "{read}");
         assert_eq!(read["cv"]["content"], evidence());
         assert_eq!(read["cv"]["edited"], false);
-        assert_eq!(read["cv"]["format"], "modern");
+        assert_eq!(read["cv"]["format"], "classic");
         assert_eq!(read["cv"]["contact"]["email"], "ada@example.ca");
         assert_eq!(read["cv"]["contact"]["name"], "");
         assert_eq!(read["formats"].as_array().map(Vec::len), Some(8));

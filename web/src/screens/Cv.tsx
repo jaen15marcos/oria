@@ -34,7 +34,9 @@ type Change = {
  */
 export function Cv({ features }: { features: string[] }) {
   const [cv, setCv] = useState<CvRecord>();
-  const [needed, setNeeded] = useState(false);
+  // Nothing to show yet: no CV ("needed"), or one that has not been read yet ("waiting").
+  const [missing, setMissing] = useState<"needed" | "waiting">();
+  const [attempt, setAttempt] = useState(0);
   const [problem, setProblem] = useState<string>();
   const [editing, setEditing] = useState(false);
   const toast = useToast();
@@ -47,14 +49,16 @@ export function Cv({ features }: { features: string[] }) {
       .catch((error: unknown) => {
         if (!current) return;
         if (error instanceof ApiError && error.code === "cv_needed")
-          setNeeded(true);
+          setMissing("needed");
+        else if (error instanceof ApiError && error.code === "cv_waiting")
+          setMissing("waiting");
         else
           setProblem(error instanceof ApiError ? error.message : UNREACHABLE);
       });
     return () => {
       current = false;
     };
-  }, []);
+  }, [attempt]);
 
   async function keep(change: Change): Promise<boolean> {
     setProblem(undefined);
@@ -75,7 +79,20 @@ export function Cv({ features }: { features: string[] }) {
           {problem}
         </p>
       )}
-      {needed ? (
+      {missing === "waiting" ? (
+        <EmptyState
+          icon={<FileText />}
+          title="Your CV is waiting to be read"
+          help="As soon as it has been read, it appears here in eight formats. There is nothing you need to do."
+          action={{
+            label: "Look again",
+            onClick: () => {
+              setMissing(undefined);
+              setAttempt(attempt + 1);
+            },
+          }}
+        />
+      ) : missing === "needed" ? (
         <EmptyState
           icon={<FileText />}
           title="Add your CV to see it in eight formats"
