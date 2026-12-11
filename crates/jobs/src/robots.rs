@@ -12,13 +12,16 @@ struct Rule<'a> {
     path: &'a str,
 }
 
-/// The rules of the group that names `agent`, or of the group for every reader (`*`).
+/// The rules of the groups that name `agent`, or of the groups for every reader (`*`). A
+/// group names the agent when its `User-agent` value is the agent's product token, letter
+/// for letter, case aside (RFC 9309 2.2.1): `or` does not name `oria`.
 fn rules<'a>(robots: &'a str, agent: &str) -> Vec<Rule<'a>> {
-    let agent = agent.to_ascii_lowercase();
     let (mut named, mut any) = (Vec::new(), Vec::new());
     // Which of the two groups the lines being read belong to: (named, any).
     let (mut in_named, mut in_any, mut in_agents) = (false, false, false);
-    for line in robots.lines() {
+    // A file may start with a byte order mark and end its lines with CR, LF or both.
+    let robots = robots.strip_prefix('\u{feff}').unwrap_or(robots);
+    for line in robots.split(['\r', '\n']) {
         let line = line.split('#').next().unwrap_or("").trim();
         let Some((key, value)) = line.split_once(':') else {
             continue;
@@ -31,9 +34,8 @@ fn rules<'a>(robots: &'a str, agent: &str) -> Vec<Rule<'a>> {
                     (in_named, in_any) = (false, false);
                 }
                 in_agents = true;
-                let name = value.to_ascii_lowercase();
-                in_named |= name != "*" && !name.is_empty() && agent.contains(&name);
-                in_any |= name == "*";
+                in_named |= value.eq_ignore_ascii_case(agent);
+                in_any |= value == "*";
             }
             "allow" | "disallow" => {
                 in_agents = false;
@@ -54,21 +56,46 @@ fn rules<'a>(robots: &'a str, agent: &str) -> Vec<Rule<'a>> {
     if named.is_empty() { any } else { named }
 }
 
-/// Whether `path` (with its query) may be fetched by `agent`. The longest rule that matches
-/// decides, and `Allow` wins a tie. A rule with a wildcard is matched on what stands before
-/// the wildcard: that can only refuse more than the site asked, never less.
+/// Whether `path` matches `pattern`: `*` stands for any run of characters, a `$` at the end
+/// for the end of the path, and otherwise the pattern needs only to begin the path.
+fn matches(pattern: &str, path: &str) -> bool {
+    let (pattern, anchored) = match pattern.strip_suffix('$') {
+        Some(pattern) => (pattern, true),
+        None => (pattern, false),
+    };
+    let (pattern, path) = (pattern.as_bytes(), path.as_bytes());
+    // reach[j]: the pattern read so far can end just before byte j of the path.
+    let mut reach = vec![false; path.len() + 1];
+    reach[0] = true;
+    for &c in pattern {
+        if c == b'*' {
+            for j in 1..=path.len() {
+                reach[j] |= reach[j - 1];
+            }
+        } else {
+            for j in (1..=path.len()).rev() {
+                reach[j] = reach[j - 1] && path[j - 1] == c;
+            }
+            reach[0] = false;
+        }
+    }
+    if anchored {
+        reach[path.len()]
+    } else {
+        reach.contains(&true)
+    }
+}
+
+/// Whether `path` (with its query) may be fetched by `agent` (RFC 9309 2.2.2). The rule with
+/// the longest pattern that matches decides, wildcards included, and `Allow` wins a tie.
 pub fn allows(robots: &str, agent: &str, path: &str) -> bool {
     let mut best: Option<(usize, bool)> = None;
     for rule in rules(robots, agent) {
         // "Disallow:" with nothing after it allows everything.
-        if rule.path.is_empty() {
+        if rule.path.is_empty() || !matches(rule.path, path) {
             continue;
         }
-        let literal = rule.path.split(['*', '$']).next().unwrap_or("");
-        if !path.starts_with(literal) {
-            continue;
-        }
-        let length = literal.len();
+        let length = rule.path.len();
         if best.is_none_or(|(longest, allow)| {
             length > longest || (length == longest && rule.allow && !allow)
         }) {
@@ -110,8 +137,9 @@ Disallow: /
         assert!(!allows(ROBOTS, "someone", "/careers/apply/42"));
         assert!(!allows(ROBOTS, "someone", "/admin/users"));
         assert!(allows(ROBOTS, "someone", "/about"));
-        // A wildcard rule refuses everything that starts the way it starts.
-        assert!(!allows(ROBOTS, "someone", "/search?q=analyst"));
+        // A wildcard rule refuses what its whole pattern matches (RFC 9309), and only that.
+        assert!(!allows(ROBOTS, "someone", "/search?q=analyst&page=2"));
+        assert!(allows(ROBOTS, "someone", "/search?q=analyst"));
         assert!(!allows(ROBOTS, "nobody", "/careers/"));
     }
 
@@ -131,5 +159,36 @@ Disallow: /
             AGENT,
             "/jobs"
         ));
+    }
+
+    #[test]
+    fn rules_are_read_as_rfc_9309_writes_them() {
+        // The whole pattern decides which rule is longer, wildcard and all.
+        let wildcard = "User-agent: *\nDisallow: /*/private\nAllow: /careers/\n";
+        assert!(!allows(wildcard, AGENT, "/careers/private"));
+        assert!(allows(wildcard, AGENT, "/careers/data-analyst"));
+        // "$" ends the pattern: /jobs$ allows /jobs and nothing under it.
+        let ended = "User-agent: *\nDisallow: /\nAllow: /jobs$\n";
+        assert!(allows(ended, AGENT, "/jobs"));
+        assert!(!allows(ended, AGENT, "/jobs/secret"));
+        assert!(!allows(ended, AGENT, "/jobs?page=2"));
+        // "*" in the middle and "$" after it.
+        let pdfs = "User-agent: *\nDisallow: /*.pdf$\n";
+        assert!(!allows(pdfs, AGENT, "/files/cv.pdf"));
+        assert!(allows(pdfs, AGENT, "/files/cv.pdf?download=1"));
+        // Lines ended by CR alone, or by CRLF, and a byte order mark at the start.
+        for file in [
+            "User-agent: *\rDisallow: /\r",
+            "User-agent: *\r\nDisallow: /\r\n",
+            "\u{feff}User-agent: *\nDisallow: /\n",
+        ] {
+            assert!(!allows(file, AGENT, "/careers/"), "{file:?}");
+        }
+        // A group names oria only by oria's own token, any case: "or" is someone else.
+        let other = "User-agent: or\nDisallow: /\n";
+        assert!(allows(other, AGENT, "/careers/"));
+        let ours = "User-agent: ORIA\nDisallow: /careers/\nUser-agent: *\nAllow: /\n";
+        assert!(!allows(ours, AGENT, "/careers/"));
+        assert!(allows(ours, "someone-else", "/careers/"));
     }
 }
