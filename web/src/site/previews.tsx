@@ -30,6 +30,7 @@ export const EXAMPLE_MATCHES: Match[] = [
     pay_min: 88000,
     pay_max: 104000,
     posted_on: null,
+    saved: false,
     reason:
       "Your four years of month\u2011end reporting, and the forecast model you built, are what this team asks for first.",
   },
@@ -43,6 +44,7 @@ export const EXAMPLE_MATCHES: Match[] = [
     pay_min: 78000,
     pay_max: 92000,
     posted_on: null,
+    saved: false,
     reason:
       "Your SQL and Power BI work on delivery times is the day-to-day of this role.",
   },
@@ -56,6 +58,7 @@ export const EXAMPLE_MATCHES: Match[] = [
     pay_min: 68000,
     pay_max: 76000,
     posted_on: null,
+    saved: false,
     reason:
       "You have closed the books for a retailer of this size, in the system they use.",
   },
@@ -93,6 +96,7 @@ export function MatchesPreview({ count = 3 }: { count?: number }) {
       <MatchList
         matches={EXAMPLE_MATCHES.slice(0, count)}
         label="Example roles"
+        onMark={nothing}
       />
     </Preview>
   );

@@ -83,13 +83,21 @@ function type(label: RegExp, value: string) {
 beforeEach(() => window.history.replaceState(null, "", "/"));
 afterEach(() => vi.unstubAllGlobals());
 
+// The app as `main.tsx` mounts it: the screens say what they did in a toast.
+const show = () =>
+  render(
+    <ToastProvider>
+      <App />
+    </ToastProvider>,
+  );
+
 describe("App", () => {
   it("shows a visitor the first page, whose way in leads to sign-in, and signs them in", async () => {
     const calls = server({
       "GET /api/v1/me": signedOut,
       "POST /api/v1/auth/sign-in": { status: 200, body: { user: ada } },
     });
-    render(<App />);
+    show();
     await screen.findByRole("heading", {
       level: 1,
       name: "The world is for the brave.",
@@ -120,7 +128,7 @@ describe("App", () => {
   it("sends a visitor who asks for a screen of the app to sign-in", async () => {
     server({ "GET /api/v1/me": signedOut });
     window.history.replaceState(null, "", "/settings");
-    render(<App />);
+    show();
     await screen.findByRole("heading", { level: 1, name: "Sign in" });
     expect(window.location.pathname).toBe("/sign-in");
   });
@@ -140,7 +148,7 @@ describe("App", () => {
       "POST /api/v1/auth/sign-in": () => reply,
     });
     window.history.replaceState(null, "", "/sign-in");
-    render(<App />);
+    show();
     await screen.findByRole("heading", { name: "Sign in" });
     type(/email/i, "ada@example.ca");
     type(/password/i, "wrong");
@@ -168,7 +176,7 @@ describe("App", () => {
   it("checks the fields before calling the server", async () => {
     const calls = server({ "GET /api/v1/me": signedOut });
     window.history.replaceState(null, "", "/sign-up");
-    render(<App />);
+    show();
     await screen.findByRole("heading", { name: "Create your account" });
     const button = screen.getByRole("button", { name: "Create account" });
 
@@ -214,7 +222,7 @@ describe("App", () => {
       },
     });
     window.history.replaceState(null, "", "/sign-in");
-    render(<App />);
+    show();
     await screen.findByRole("heading", { name: "Sign in" });
     type(/email/i, "ada@example.ca");
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
@@ -245,7 +253,7 @@ describe("App", () => {
       "POST /api/v1/auth/sign-out": () => out,
     });
     window.history.replaceState(null, "", "/sign-up");
-    render(<App />);
+    show();
     await screen.findByRole("heading", { name: "Create your account" });
     type(/email/i, "ada@example.ca");
     type(/password/i, "a long enough password");
@@ -318,7 +326,7 @@ describe("signed in", () => {
         body: { families: [], roles: [] },
       },
     });
-    render(<App />);
+    show();
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Down for a moment.",
     );
@@ -339,7 +347,7 @@ describe("signed in", () => {
       "GET /api/v1/me": { status: 200, body: { user: ada } },
       "GET /api/v1/profile": signedOut,
     });
-    render(<App />);
+    show();
     // Sign-in, not the first page: the person was using the app.
     await screen.findByRole("heading", { name: "Sign in" });
     expect(window.location.pathname).toBe("/sign-in");
@@ -357,7 +365,7 @@ describe("signed in", () => {
     const deletes = () =>
       calls.filter((call) => call.key === "DELETE /api/v1/me");
     window.history.replaceState(null, "", "/settings");
-    render(<App />);
+    show();
     fireEvent.click(
       await screen.findByRole("button", { name: "Delete account" }),
     );

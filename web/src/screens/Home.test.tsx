@@ -1,6 +1,19 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  fireEvent,
+  render as renderBare,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { ToastProvider } from "../components/Toast";
 import { Home } from "./Home";
+import css from "./Matches.css?raw";
+
+// The home screen says what it did in a toast, as the app gives it one.
+const render = (screen: ReactElement) =>
+  renderBare(<ToastProvider>{screen}</ToastProvider>);
 
 const match = {
   id: "j1",
@@ -13,6 +26,7 @@ const match = {
   pay_max: 150000,
   posted_on: "2026-12-09",
   reason: "Your churn models fit their retention work.",
+  saved: false,
 };
 
 function server(
@@ -108,7 +122,9 @@ it("shows the matches and nothing else: the account is behind one link", async (
     screen.getByRole("status", { name: "Looking for roles that fit" }),
   ).toBeTruthy();
   await screen.findByRole("list", { name: "Roles that fit you" });
-  expect(screen.queryByRole("status")).toBeNull();
+  // The loading state has gone, and nothing has been announced.
+  expect(document.querySelector(".skeleton")).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("");
   expect(
     screen.getByRole("link", { name: "Settings" }).getAttribute("href"),
   ).toBe("/settings");
@@ -133,4 +149,98 @@ it("says what went wrong when looking fails, and offers to look again", async ()
   fireEvent.click(screen.getByRole("button", { name: "Look again" }));
   await screen.findByRole("list", { name: "Roles that fit you" });
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps a role, and turns one down for good unless it is undone at once", async () => {
+  const other = { ...match, id: "j2", title: "Machine Learning Engineer" };
+  let list = [match, other];
+  const calls = server({
+    "POST /api/v1/matches/refresh": () => ({
+      status: 200,
+      body: { ran_at: null, matches: list },
+    }),
+    "PUT /api/v1/matches/j1/mark": () => ({
+      status: 200,
+      body: { ran_at: null, matches: list },
+    }),
+    "PUT /api/v1/matches/j2/mark": () => ({
+      status: 200,
+      body: { ran_at: null, matches: list },
+    }),
+  });
+  render(<Home />);
+  // Each button names its role: there is one of each per match.
+  const save = await screen.findByRole("button", {
+    name: "Save: Data Scientist",
+  });
+  expect(save.getAttribute("aria-pressed")).toBe("false");
+  expect(save.textContent).toBe("Save");
+
+  list = [{ ...match, saved: true }, other];
+  fireEvent.click(save);
+  const saved = await screen.findByRole("button", {
+    name: "Saved: Data Scientist",
+  });
+  expect(saved.getAttribute("aria-pressed")).toBe("true");
+  expect(calls.at(-1)).toEqual({
+    key: "PUT /api/v1/matches/j1/mark",
+    body: { mark: "saved" },
+  });
+  // Pressing it again takes the save back.
+  list = [match, other];
+  fireEvent.click(saved);
+  await screen.findByRole("button", { name: "Save: Data Scientist" });
+  expect(calls.at(-1)?.body).toEqual({ mark: "none" });
+
+  // Not for me: the role leaves the list, and a toast offers the way back.
+  list = [match];
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Not for me: Machine Learning Engineer",
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByText("Machine Learning Engineer")).toBeNull(),
+  );
+  expect(calls.at(-1)).toEqual({
+    key: "PUT /api/v1/matches/j2/mark",
+    body: { mark: "dismissed" },
+  });
+  const toast = await screen.findByRole("status");
+  expect(toast.textContent).toContain("Removed. It won't be shown again.");
+  list = [match, other];
+  fireEvent.click(within(toast).getByRole("button", { name: "Undo" }));
+  await screen.findByText("Machine Learning Engineer");
+  expect(calls.at(-1)).toEqual({
+    key: "PUT /api/v1/matches/j2/mark",
+    body: { mark: "none" },
+  });
+});
+
+it("says so when a mark could not be saved, and leaves the list as it was", async () => {
+  server({
+    "POST /api/v1/matches/refresh": () => ({
+      status: 200,
+      body: { ran_at: null, matches: [match] },
+    }),
+    "PUT /api/v1/matches/j1/mark": () => ({
+      status: 500,
+      body: { error: { code: "internal", message: "Not now." } },
+    }),
+  });
+  render(<Home />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Not for me: Data Scientist" }),
+  );
+  expect((await screen.findByRole("alert")).textContent).toBe("Not now.");
+  expect(screen.getByText("Data Scientist")).toBeTruthy();
+  // Nothing was removed, so nothing says it was.
+  expect(screen.getByRole("status").textContent).toBe("");
+});
+
+it("sets what can be done with a role on one row, the kept one with a tick", () => {
+  expect(css).toMatch(
+    /\.match-actions \{\n  display: flex;\n  flex-wrap: wrap;/,
+  );
+  expect(css).toContain('.match-actions [aria-pressed="true"]::before {');
 });

@@ -158,13 +158,24 @@ export type Match = {
   reason: string;
   /** The aggregator the posting came through, named beside it (its terms ask for that). */
   via?: string | null;
+  /** The person kept it: it stays on the list for as long as the posting is open. */
+  saved: boolean;
 };
+
+/** What a person can say about a match; "none" takes a mark back. */
+export type Mark = "saved" | "dismissed" | "none";
 
 export type Matches = { matches: Match[]; ran_at: string | null };
 
 export const matches = {
   get: () => api<Matches>("/api/v1/matches"),
   refresh: () => api<Matches>("/api/v1/matches/refresh", { method: "POST" }),
+  /** Saves a match, turns it down or takes either back; answers the list as it now stands. */
+  mark: (id: string, mark: Mark) =>
+    api<Matches>(`/api/v1/matches/${encodeURIComponent(id)}/mark`, {
+      method: "PUT",
+      body: { mark },
+    }),
   preview: () => api<{ count: number | null }>("/api/v1/profile/preview"),
 };
 

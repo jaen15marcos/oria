@@ -4,7 +4,8 @@
 //! once a day for each active candidate (reminders are `reminders.rs`).
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use matching::rerank::{self, Candidate, Person};
 use profile::cv::Evidence;
 use profile::questions::{Experience, LocationMode};
@@ -168,6 +169,7 @@ type CandidateRow = (Uuid, String, String, String, bool, Option<i32>, String);
 
 async fn candidates(
     transaction: &mut Transaction<'static, Postgres>,
+    user: Uuid,
     inputs: &Inputs,
 ) -> Result<Vec<Candidate>, sqlx::Error> {
     let targets: Vec<String> = inputs
@@ -181,6 +183,9 @@ async fn candidates(
          FROM jobs j JOIN job_boards b ON b.id = j.board_id LEFT JOIN companies c ON c.id = b.company_id
          WHERE ",
         filters!(),
+        // A role the person marked "not for me" is never offered again.
+        " AND NOT EXISTS (SELECT 1 FROM matches d
+                          WHERE d.user_id = $13 AND d.job_id = j.id AND d.dismissed_at IS NOT NULL)",
         // Named companies first, then the kind of employer of question 6 (from the company's
         // labels, objective 15), then the text ranking.
         " ORDER BY (j.employer_key = ANY ($9)) DESC,
@@ -209,6 +214,7 @@ async fn candidates(
     .bind(inputs.search())
     .bind(TOP)
     .bind(&inputs.profile.employer_kind)
+    .bind(user)
     .fetch_all(&mut **transaction)
     .await?;
     Ok(rows
@@ -244,7 +250,7 @@ pub async fn run_for(state: &AppState, user: Uuid) -> Result<Run, sqlx::Error> {
         transaction.commit().await?;
         return Ok(Run::default());
     }
-    let found = candidates(&mut transaction, &inputs).await?;
+    let found = candidates(&mut transaction, user, &inputs).await?;
     let mut ids: Vec<String> = found.iter().map(|c| c.id.to_string()).collect();
     ids.sort();
     let key: String = Sha256::digest(ids.join(",").as_bytes())
@@ -397,16 +403,21 @@ type MatchRow = (
     Option<String>,
     String,
     String,
+    bool,
 );
 
 async fn list(state: &AppState, user: Uuid) -> Result<Value, sqlx::Error> {
     let mut transaction = db::as_user(&state.pool, user).await?;
     let rows: Vec<MatchRow> = sqlx::query_as(
         "SELECT j.id, j.title, j.employer, j.location, j.remote, j.url, j.pay_min, j.pay_max,
-                to_char(j.posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), m.reason, b.source
+                to_char(j.posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), m.reason, b.source,
+                m.saved_at IS NOT NULL
          FROM matches m JOIN jobs j ON j.id = m.job_id JOIN job_boards b ON b.id = j.board_id
-         WHERE m.user_id = $1 AND m.current AND m.reason IS NOT NULL AND j.closed_at IS NULL
-         ORDER BY m.rank",
+         WHERE m.user_id = $1 AND m.reason IS NOT NULL AND j.closed_at IS NULL
+           AND m.dismissed_at IS NULL
+           -- A saved role stays for as long as its posting is open, after today's matches.
+           AND (m.current OR m.saved_at IS NOT NULL)
+         ORDER BY m.current DESC, m.rank, m.saved_at",
     )
     .bind(user)
     .fetch_all(&mut *transaction)
@@ -419,13 +430,13 @@ async fn list(state: &AppState, user: Uuid) -> Result<Value, sqlx::Error> {
     transaction.commit().await?;
     let matches: Vec<Value> = rows
         .into_iter()
-        .map(|(id, title, employer, location, remote, url, pay_min, pay_max, posted_on, reason, source)| {
+        .map(|(id, title, employer, location, remote, url, pay_min, pay_max, posted_on, reason, source, saved)| {
             // An aggregator's terms ask for its name beside its postings (objective 18).
             let via = (source == "adzuna").then_some("Adzuna");
             json!({
                 "id": id, "title": title, "employer": employer, "location": location, "remote": remote,
                 "url": url, "pay_min": pay_min, "pay_max": pay_max, "posted_on": posted_on, "reason": reason,
-                "via": via,
+                "via": via, "saved": saved,
             })
         })
         .collect();
@@ -447,6 +458,51 @@ pub async fn refresh(
     user: CurrentUser,
 ) -> Result<Json<Value>, ApiError> {
     run_for(&state, user.id).await.map_err(database)?;
+    list(&state, user.id).await.map(Json).map_err(database)
+}
+
+/// `PUT /api/v1/matches/{id}/mark` with `{"mark": "saved" | "dismissed" | "none"}`: keeps a
+/// match (it stays on the list for as long as the posting is open), turns it down (it
+/// leaves the list and is never offered again), or takes either back. Answers the list as
+/// it now stands. The id is the one the list gives. 404 for a role that is not among the
+/// person's matches (another person's, or none at all).
+pub async fn mark(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(job): Path<Uuid>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let mark = match body.get("mark").and_then(Value::as_str) {
+        Some(mark @ ("saved" | "dismissed" | "none")) => mark.to_owned(),
+        _ => {
+            return Err(ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "unknown_mark",
+                "A match can be saved, dismissed, or neither.",
+            ));
+        }
+    };
+    let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
+    // Taking back "not for me" puts the role on the list again at once; the next run
+    // decides whether it still fits.
+    let changed = sqlx::query(
+        "UPDATE matches
+         SET current = current OR (dismissed_at IS NOT NULL AND $3 = 'none'),
+             saved_at = CASE WHEN $3 = 'saved' THEN coalesce(saved_at, now()) END,
+             dismissed_at = CASE WHEN $3 = 'dismissed' THEN coalesce(dismissed_at, now()) END
+         WHERE user_id = $1 AND job_id = $2 AND reason IS NOT NULL",
+    )
+    .bind(user.id)
+    .bind(job)
+    .bind(mark)
+    .execute(&mut *transaction)
+    .await
+    .map_err(database)?
+    .rows_affected();
+    transaction.commit().await.map_err(database)?;
+    if changed == 0 {
+        return Err(ApiError::not_found());
+    }
     list(&state, user.id).await.map(Json).map_err(database)
 }
 
@@ -873,6 +929,134 @@ pub(crate) mod tests {
                 .await
                 .unwrap();
         assert_eq!((rows, distinct), (15, 15));
+        db.drop_schema().await;
+    }
+
+    async fn put(state: &AppState, cookie: &str, path: &str, body: Value) -> (u16, Value) {
+        let request = Request::put(path)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ORIGIN, "http://localhost")
+            .header(header::HOST, "localhost")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = send(app(state), request).await;
+        (response.status().as_u16(), body_json(response).await)
+    }
+
+    #[tokio::test]
+    async fn a_role_turned_down_never_comes_back_and_a_saved_one_stays_while_it_is_open() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (cookie, ada) = signed_up(&state, "ada@example.ca").await;
+        ready(&db, ada, "citizen_pr").await;
+        let keep = posting(&db, "Data Scientist, Growth", "Wealthsimple", json!({})).await;
+        let no = posting(&db, "Data Scientist, Risk", "Clio", json!({})).await;
+        let other = posting(&db, "Data Scientist, Search", "Faire", json!({})).await;
+        let titles = |list: &Value| -> Vec<(String, bool)> {
+            list["matches"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| {
+                    (
+                        m["title"].as_str().unwrap().to_owned(),
+                        m["saved"].as_bool().unwrap(),
+                    )
+                })
+                .collect()
+        };
+        let first = post(&state, &cookie, "/api/v1/matches/refresh").await;
+        assert_eq!(titles(&first).len(), 3);
+        assert!(titles(&first).iter().all(|(_, saved)| !saved));
+
+        // Only the three answers exist; anything else changes nothing.
+        let path = |job: Uuid| format!("/api/v1/matches/{job}/mark");
+        for body in [json!({"mark": "liked"}), json!({}), json!({"mark": 1})] {
+            let (status, answer) = put(&state, &cookie, &path(keep), body).await;
+            assert_eq!(status, 422, "{answer}");
+            assert_eq!(answer["error"]["code"], "unknown_mark");
+        }
+        let (status, _) = put(
+            &state,
+            &cookie,
+            &path(Uuid::now_v7()),
+            json!({"mark": "saved"}),
+        )
+        .await;
+        assert_eq!(status, 404);
+
+        // Saved: marked on the list. Turned down: gone from the list at once.
+        let (status, list) = put(&state, &cookie, &path(keep), json!({"mark": "saved"})).await;
+        assert_eq!(status, 200);
+        assert!(titles(&list).contains(&("Data Scientist, Growth".into(), true)));
+        let (_, list) = put(&state, &cookie, &path(no), json!({"mark": "dismissed"})).await;
+        assert_eq!(titles(&list).len(), 2);
+        assert!(
+            titles(&list)
+                .iter()
+                .all(|(title, _)| title != "Data Scientist, Risk")
+        );
+
+        // Another person can neither see nor change these marks.
+        let (theirs, bob) = signed_up(&state, "bob@example.ca").await;
+        ready(&db, bob, "citizen_pr").await;
+        let (status, _) = put(&state, &theirs, &path(keep), json!({"mark": "dismissed"})).await;
+        assert_eq!(status, 404, "no match of theirs yet");
+        let list = post(&state, &theirs, "/api/v1/matches/refresh").await;
+        assert_eq!(
+            titles(&list).len(),
+            3,
+            "Bob still sees the role Ada turned down"
+        );
+        assert!(titles(&list).iter().all(|(_, saved)| !saved));
+
+        // The next runs never offer the role again, and the email about new roles leaves it out.
+        let again = post(&state, &cookie, "/api/v1/matches/refresh").await;
+        assert_eq!(titles(&again).len(), 2);
+        let found: Vec<String> = sqlx::query_scalar(
+            "SELECT j.title FROM matches m JOIN jobs j ON j.id = m.job_id
+             WHERE m.user_id = $1 AND m.current ORDER BY j.title",
+        )
+        .bind(ada)
+        .fetch_all(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(found, ["Data Scientist, Growth", "Data Scientist, Search"]);
+
+        // The saved role falls out of today's matches (its posting grew old) and stays on
+        // the list, after them; once the posting closes it goes.
+        sqlx::query("UPDATE jobs SET posted_at = now() - interval '90 days' WHERE id = $1")
+            .bind(keep)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        let later = post(&state, &cookie, "/api/v1/matches/refresh").await;
+        assert_eq!(
+            titles(&later),
+            [
+                ("Data Scientist, Search".to_owned(), false),
+                ("Data Scientist, Growth".to_owned(), true)
+            ]
+        );
+        sqlx::query("UPDATE jobs SET closed_at = now() WHERE id = $1")
+            .bind(keep)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        assert_eq!(
+            titles(&get(&state, &cookie, "/api/v1/matches").await).len(),
+            1
+        );
+
+        // Taking "not for me" back puts the role on the list again at once.
+        let (_, list) = put(&state, &cookie, &path(no), json!({"mark": "none"})).await;
+        assert!(titles(&list).contains(&("Data Scientist, Risk".into(), false)));
+        // And taking a save back is only that.
+        let (_, list) = put(&state, &cookie, &path(other), json!({"mark": "saved"})).await;
+        assert!(titles(&list).contains(&("Data Scientist, Search".into(), true)));
+        let (_, list) = put(&state, &cookie, &path(other), json!({"mark": "none"})).await;
+        assert!(titles(&list).contains(&("Data Scientist, Search".into(), false)));
         db.drop_schema().await;
     }
 

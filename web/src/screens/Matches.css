@@ -45,10 +45,36 @@
   color: var(--color-secondary-text);
 }
 
-/* The way out to the employer's own page: the second button, at the start of the row. */
-.match .button {
-  justify-self: start;
+/*
+ * What can be done with a role: the way out to the employer's own page, then keeping it or
+ * turning it down, as words. On one row; on a narrow phone the words go under the button.
+ */
+.match-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-16);
   margin-top: var(--space-12);
+}
+
+/*
+ * "Save" keeps the room "Saved" and its tick need, so keeping a role never pushes the
+ * next word onto another line.
+ */
+.match-actions [aria-pressed] {
+  justify-content: flex-start;
+  min-width: var(--save-width);
+}
+
+/* A kept role says so with a tick before its word. */
+.match-actions [aria-pressed="true"]::before {
+  content: "";
+  width: var(--tick-width);
+  height: var(--tick-height);
+  margin-bottom: var(--tick-lift);
+  border: solid currentColor;
+  border-width: 0 var(--tick-line) var(--tick-line) 0;
+  rotate: var(--burger-turn);
 }
 
 .home {

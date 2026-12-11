@@ -22,7 +22,8 @@ const EXPORT: &str = "SELECT json_build_object(
                 'created_at', created_at) ORDER BY created_at) FROM documents WHERE user_id = $1), '[]'),
     'evidence', coalesce((SELECT json_agg(to_jsonb(e) - 'user_id') FROM evidence_items e WHERE e.user_id = $1), '[]'),
     'matches', coalesce((SELECT json_agg(json_build_object('title', j.title, 'employer', j.employer, 'url', j.url,
-                'reason', m.reason, 'created_at', m.created_at) ORDER BY m.created_at)
+                'reason', m.reason, 'created_at', m.created_at, 'saved_at', m.saved_at,
+                'dismissed_at', m.dismissed_at) ORDER BY m.created_at)
                 FROM matches m JOIN jobs j ON j.id = m.job_id WHERE m.user_id = $1), '[]'),
     'emails', coalesce((SELECT json_agg(json_build_object('kind', kind, 'subject', subject, 'body', body,
                 'status', status, 'created_at', created_at) ORDER BY created_at) FROM emails WHERE user_id = $1), '[]'),

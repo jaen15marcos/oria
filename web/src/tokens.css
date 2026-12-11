@@ -216,6 +216,12 @@
   --burger-gap: 6px;
   --burger-line: 1.5px;
   --burger-turn: 45deg;
+  /* The tick before "Saved". */
+  --tick-width: 5px;
+  --tick-height: 10px;
+  --tick-line: 1.5px;
+  --tick-lift: 3px;
+  --save-width: 4.25rem;
   /* The shape of a framed preview, where there is room for it. */
   --ratio-square: 1;
 

@@ -92,6 +92,7 @@ async fn found_since(
         "SELECT j.title, j.employer, m.reason FROM matches m
          JOIN jobs j ON j.id = m.job_id JOIN users u ON u.id = m.user_id
          WHERE m.user_id = $1 AND m.current AND m.reason IS NOT NULL AND j.closed_at IS NULL
+           AND m.dismissed_at IS NULL
            AND m.created_at > CASE WHEN $2 THEN u.last_seen_at
                                    ELSE coalesce(u.summary_sent_at, u.created_at) END
          ORDER BY m.rank",
