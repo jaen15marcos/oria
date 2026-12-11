@@ -138,11 +138,7 @@ pub async fn create_company(
     if !(2..=120).contains(&name.chars().count()) {
         return Err(refused("invalid_company", "Give the company's name."));
     }
-    if !website.is_empty()
-        && (!website.starts_with("https://")
-            || website.len() > 200
-            || website.contains(char::is_whitespace))
-    {
+    if !website.is_empty() && (website.len() > 200 || !employer::posting::is_public_link(website)) {
         return Err(refused(
             "invalid_company",
             "Give the website as a link starting with https://.",
@@ -223,11 +219,7 @@ pub async fn update_company(
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, ApiError> {
     let (website, description) = (text(&body, "website"), text(&body, "description"));
-    if !website.is_empty()
-        && (!website.starts_with("https://")
-            || website.len() > 200
-            || website.contains(char::is_whitespace))
-    {
+    if !website.is_empty() && (website.len() > 200 || !employer::posting::is_public_link(website)) {
         return Err(refused(
             "invalid_company",
             "Give the website as a link starting with https://.",

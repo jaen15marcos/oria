@@ -232,7 +232,7 @@ impl Posting {
         }
         let to = self.apply_to.trim();
         let fine = match self.apply_by {
-            ApplyBy::Link => to.starts_with("https://") && !to.contains(char::is_whitespace),
+            ApplyBy::Link => is_public_link(to),
             ApplyBy::Email => to.split_once('@').is_some_and(|(name, host)| {
                 !name.is_empty() && host.contains('.') && !to.contains(char::is_whitespace)
             }),
@@ -398,6 +398,29 @@ pub fn cautions(posting: &Posting) -> Vec<Caution> {
         })
         .map(|(phrase, why)| Caution { phrase, why })
         .collect()
+}
+
+/// A link that may be shown to people: `https://`, a plain host name with a dot, and nothing
+/// that makes a link read as going somewhere it does not: no name and password before the host
+/// (`https://shopify.com@evil.example`), no spaces, control characters or backslashes.
+pub fn is_public_link(link: &str) -> bool {
+    let Some(rest) = link.strip_prefix("https://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = match authority.rsplit_once(':') {
+        Some((host, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => host,
+        _ => authority,
+    };
+    !link
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+        && host.contains('.')
+        && !host.starts_with(['.', '-'])
+        && !host.ends_with(['.', '-'])
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.'))
 }
 
 #[cfg(test)]
@@ -631,5 +654,34 @@ mod tests {
         assert!(text.contains("\n\nGood to have\n- dbt"));
         assert!(!text.contains("Skills"));
         assert!(text.ends_with("Health and dental from day one."));
+    }
+
+    #[test]
+    fn a_link_shown_to_people_is_https_to_a_plain_host_and_cannot_mislead() {
+        for good in [
+            "https://example.ca",
+            "https://careers.example.ca/jobs/1?ref=oria#apply",
+            "https://example.ca:8443/a",
+        ] {
+            assert!(is_public_link(good), "{good}");
+        }
+        for bad in [
+            "http://example.ca",
+            "javascript:alert(1)",
+            "https://",
+            "https://localhost",
+            "https://shopify.com@evil.example",
+            "https://user:pass@evil.example/",
+            "https://evil.example\\@shopify.com",
+            "https://exa mple.ca",
+            "https://example.ca/a\u{0}b",
+            "https://.example.ca",
+            "https://example.ca.",
+            "https://[::1]/",
+            "https://example.ca:port/",
+            " https://example.ca",
+        ] {
+            assert!(!is_public_link(bad), "{bad}");
+        }
     }
 }
