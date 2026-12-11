@@ -56,6 +56,48 @@ fn rules<'a>(robots: &'a str, agent: &str) -> Vec<Rule<'a>> {
     if named.is_empty() { any } else { named }
 }
 
+/// A path or a rule in the one form RFC 9309 (2.2.2) compares: a character outside ASCII is
+/// percent-encoded from its UTF-8 bytes, a percent-encoded unreserved character (a letter, a
+/// digit, `-`, `.`, `_`, `~`) is decoded, and any other `%xx` is written in capitals. So
+/// `/carrières/`, `/carri%C3%A8res/` and `/carri%c3%a8res/` are one path, and `/%63areers/` is
+/// `/careers/`.
+fn normal(text: &str) -> String {
+    let hex = |byte: u8| char::from_digit(u32::from(byte), 16).map(|c| c.to_ascii_uppercase());
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let byte = bytes[at];
+        let pair = bytes.get(at + 1..at + 3).and_then(|pair| {
+            let digits = std::str::from_utf8(pair).ok()?;
+            u8::from_str_radix(digits, 16).ok()
+        });
+        match (byte, pair) {
+            (b'%', Some(decoded)) => {
+                if decoded.is_ascii_alphanumeric() || matches!(decoded, b'-' | b'.' | b'_' | b'~') {
+                    out.push(char::from(decoded));
+                } else {
+                    out.push('%');
+                    out.extend(hex(decoded >> 4));
+                    out.extend(hex(decoded & 0xf));
+                }
+                at += 3;
+            }
+            (byte, _) if byte.is_ascii() => {
+                out.push(char::from(byte));
+                at += 1;
+            }
+            (byte, _) => {
+                out.push('%');
+                out.extend(hex(byte >> 4));
+                out.extend(hex(byte & 0xf));
+                at += 1;
+            }
+        }
+    }
+    out
+}
+
 /// Whether `path` matches `pattern`: `*` stands for any run of characters, a `$` at the end
 /// for the end of the path, and otherwise the pattern needs only to begin the path.
 fn matches(pattern: &str, path: &str) -> bool {
@@ -89,13 +131,15 @@ fn matches(pattern: &str, path: &str) -> bool {
 /// Whether `path` (with its query) may be fetched by `agent` (RFC 9309 2.2.2). The rule with
 /// the longest pattern that matches decides, wildcards included, and `Allow` wins a tie.
 pub fn allows(robots: &str, agent: &str, path: &str) -> bool {
+    let path = normal(path);
     let mut best: Option<(usize, bool)> = None;
     for rule in rules(robots, agent) {
+        let pattern = normal(rule.path);
         // "Disallow:" with nothing after it allows everything.
-        if rule.path.is_empty() || !matches(rule.path, path) {
+        if pattern.is_empty() || !matches(&pattern, &path) {
             continue;
         }
-        let length = rule.path.len();
+        let length = pattern.len();
         if best.is_none_or(|(longest, allow)| {
             length > longest || (length == longest && rule.allow && !allow)
         }) {
@@ -190,5 +234,22 @@ Disallow: /
         let ours = "User-agent: ORIA\nDisallow: /careers/\nUser-agent: *\nAllow: /\n";
         assert!(!allows(ours, AGENT, "/careers/"));
         assert!(allows(ours, "someone-else", "/careers/"));
+        // Paths are compared percent-encoded as the RFC says (2.2.2, its figure 4).
+        let french = "User-agent: *\nDisallow: /carrières/\n";
+        assert!(!allows(french, AGENT, "/carri%C3%A8res/emplois"));
+        assert!(!allows(french, AGENT, "/carri%c3%a8res/emplois"));
+        let encoded = "User-agent: *\nDisallow: /carri%C3%A8res/\n";
+        assert!(!allows(encoded, AGENT, "/carrières/emplois"));
+        let plain = "User-agent: *\nDisallow: /careers/\n";
+        assert!(!allows(plain, AGENT, "/%63areers/jobs"));
+        assert!(!allows(
+            "User-agent: *\nDisallow: /%62%61%7A\n",
+            AGENT,
+            "/baz"
+        ));
+        // A reserved character stays encoded: %2F is not a slash.
+        assert!(allows("User-agent: *\nDisallow: /a/b\n", AGENT, "/a%2Fb"));
+        assert_eq!(normal("/ツ"), "/%E3%83%84");
+        assert_eq!(normal("/%e3%83%84%7E%2f"), "/%E3%83%84~%2F");
     }
 }
