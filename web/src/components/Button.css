@@ -18,7 +18,9 @@
   font: var(--font-button);
   letter-spacing: var(--tracking-button);
   text-decoration: none;
-  white-space: nowrap;
+  /* A long label, or large text, breaks onto a second line: it never runs off the screen. */
+  max-width: 100%;
+  text-align: center;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:

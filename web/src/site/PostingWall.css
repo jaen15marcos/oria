@@ -8,14 +8,13 @@
   color: var(--color-wall);
   font: var(--font-feature);
   letter-spacing: var(--tracking-feature);
-  /*
-   * Clear behind the headline and under the bar, and gone before the bottom edge. On a
-   * phone the clear part runs the whole width, so no title stands beside the words.
-   */
-  mask-image:
-    radial-gradient(ellipse 100% 30% at 50% 45%, transparent 60%, black 100%),
-    linear-gradient(transparent 6%, black 18%, black 60%, transparent 92%);
-  mask-composite: intersect;
+  /* Gone under the bar and before the bottom edge. The hero clears it behind its words. */
+  mask-image: linear-gradient(
+    transparent 6%,
+    black 18%,
+    black 60%,
+    transparent 92%
+  );
   pointer-events: none;
   user-select: none;
 }
@@ -72,22 +71,6 @@
   84%,
   92% {
     color: var(--color-wall-lit);
-  }
-}
-
-@media (min-width: 768px) {
-  .wall {
-    mask-image:
-      radial-gradient(ellipse 70% 32% at 50% 43%, transparent 60%, black 100%),
-      linear-gradient(transparent 6%, black 18%, black 60%, transparent 92%);
-  }
-}
-
-@media (min-width: 1024px) {
-  .wall {
-    mask-image:
-      radial-gradient(ellipse 48% 36% at 50% 41%, transparent 60%, black 100%),
-      linear-gradient(transparent 6%, black 18%, black 60%, transparent 92%);
   }
 }
 

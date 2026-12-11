@@ -7,6 +7,9 @@
   border-radius: var(--radius-pill);
   background: var(--color-background);
   box-shadow: inset 0 0 0 var(--pixel) var(--color-separator);
+  /* With very large text the labels may not fit side by side: the control then scrolls. */
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .segmented-option {

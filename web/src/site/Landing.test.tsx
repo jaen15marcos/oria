@@ -179,5 +179,8 @@ it("is one column on a phone and two from tablet width", () => {
     ".pair {\n    grid-template-columns: repeat(2, minmax(0, 1fr));",
   );
   // Nothing wider than the window ever scrolls it sideways.
-  expect(css).toContain(".site {\n  overflow-x: clip;\n}");
+  expect(css).toMatch(/\.site \{\n  overflow-x: clip;/);
+  // And with the reader's text set very large, the page's one column stays within it.
+  expect(css).toMatch(/\.part \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
+  expect(css).toMatch(/\.site \{[^}]*overflow-wrap: break-word;/);
 });

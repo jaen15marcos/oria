@@ -21,6 +21,9 @@ it("is a pill a full target tall, with the button type style", () => {
   expect(base).toContain("border: 0;");
   expect(base).toContain("font: var(--font-button);");
   expect(base).toContain("color: var(--color-label);");
+  // A long label, or very large text, wraps inside the pill: it never runs off the screen.
+  expect(base).toContain("max-width: 100%;");
+  expect(css).not.toContain("white-space: nowrap");
 });
 
 it("makes the primary the inverse of the page and the secondary a raised grey", () => {
