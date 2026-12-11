@@ -35,7 +35,7 @@ Logs are structured lines with a request ID, the path, the status and the time t
 
 | Who receives it | When | What |
 |---|---|---|
-| The model provider (Anthropic) | When a CV is read; when matches are ranked and their reasons written | The CV's text (the PDF itself only when its text cannot be read here); for ranking: the roles asked for, the level, the city or "remote", lines of experience and skills from the CV, and the start of each candidate posting. Never the email address, the password, or the name of the file |
+| The model provider (Anthropic) | When a CV is read; when matches are ranked and their reasons written; when a tailored CV is written (behind the flag `tailoring`, off) | The CV's text (the PDF itself only when its text cannot be read here); for ranking: the roles asked for, the level, the city or "remote", lines of experience and skills from the CV, and the start of each candidate posting; for a tailored CV: the lines read off the CV and the role's title, employer and description. Never the email address, the password, or the name of the file |
 | The job boards (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee) | Every few hours | A request for an employer's public postings. Nothing about any person |
 | Adzuna | Once a day, only when its keys are set | A search by role name in Canada. Nothing about any person |
 | A company's own website | When the owner adds a company by name | A request for its careers page, to find its board. Nothing about any person |

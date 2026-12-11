@@ -66,6 +66,8 @@ async fn still_leads(connection: &mut sqlx::PgConnection) -> bool {
 pub struct Tick {
     pub boards_read: bool,
     pub cvs_retried: usize,
+    /// Tailored CVs taken from the queue and worked on (step 35).
+    pub tailored: usize,
     pub runs: usize,
     pub emails: usize,
 }
@@ -116,6 +118,15 @@ pub async fn tick_until(
         }
         cv::read(state, user, document).await;
         done.cvs_retried += 1;
+    }
+    for _ in 0..crate::tailoring::PER_PASS {
+        if stop() {
+            return Ok(done);
+        }
+        if !crate::tailoring::write_next(state).await? {
+            break;
+        }
+        done.tailored += 1;
     }
     // Several people at once, at most MATCHING_AT_ONCE: each run is mostly waiting for the
     // model, and every write it makes is under that person's own lock.
@@ -243,6 +254,7 @@ pub async fn work(config: &WorkerConfig) -> Result<(), String> {
                 }
                 tracing::info!(
                     cvs = done.cvs_retried,
+                    tailored = done.tailored,
                     runs = done.runs,
                     emails = done.emails,
                     "worker tick"
@@ -383,6 +395,7 @@ mod tests {
             Tick {
                 boards_read: true,
                 cvs_retried: 1,
+                tailored: 0,
                 runs: 1,
                 emails: 0
             }

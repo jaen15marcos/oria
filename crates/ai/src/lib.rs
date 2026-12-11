@@ -60,6 +60,9 @@ pub enum Task {
     ParseCv,
     /// Rank and write reasons: Haiku; never steps up, a weak reason is dropped.
     RankAndReason,
+    /// The three steps of a tailored CV (select, rewrite, order): Sonnet, then Opus after
+    /// two answers that fail their checks.
+    TailorCv,
 }
 
 impl Task {
@@ -67,6 +70,7 @@ impl Task {
         match self {
             Task::ParseCv => "parse_cv",
             Task::RankAndReason => "rank_and_reason",
+            Task::TailorCv => "tailor_cv",
         }
     }
 
@@ -74,6 +78,7 @@ impl Task {
         match self {
             Task::ParseCv => &[Model::Sonnet, Model::Opus],
             Task::RankAndReason => &[Model::Haiku],
+            Task::TailorCv => &[Model::Sonnet, Model::Opus],
         }
     }
 
@@ -82,6 +87,7 @@ impl Task {
         match self {
             Task::ParseCv => 8_000,
             Task::RankAndReason => 4_000,
+            Task::TailorCv => 4_000,
         }
     }
 }
