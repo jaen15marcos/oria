@@ -686,3 +686,27 @@ it("says when a role is no longer open, or cannot be loaded, and words pay by wh
     "a year",
   );
 });
+
+it("links a company recorded by its domain alone to its site over https", async () => {
+  server({
+    "GET /api/v1/jobs/j1": () => ({
+      status: 200,
+      body: {
+        job: {
+          status: "published",
+          details,
+          published_on: "2026-12-11",
+          company: {
+            name: "Northwind Traders",
+            description: null,
+            website: "northwind.example",
+            verified: true,
+          },
+        },
+      },
+    }),
+  });
+  render(<JobPage id="j1" features={[]} />);
+  const link = await screen.findByRole("link", { name: "northwind.example" });
+  expect(link.getAttribute("href")).toBe("https://northwind.example");
+});

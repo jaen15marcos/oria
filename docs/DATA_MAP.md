@@ -1,6 +1,6 @@
 # What is kept, and what leaves
 
-The facts, read from the code on 2026-12-11 (migrations 0001 to 0021), for whoever writes the privacy policy and for anyone who asks "what do you hold about me?". It is not the policy itself: that is the owner's to write (`docs/OPEN_DECISIONS.md`, D-05). When a migration adds personal data, add it here in the same change. The idea of this page comes from dossier's privacy page (`docs/decisions/LOG.md` #93).
+The facts, read from the code on 2026-12-11 (migrations 0001 to 0025), for whoever writes the privacy policy and for anyone who asks "what do you hold about me?". It is not the policy itself: that is the owner's to write (`docs/OPEN_DECISIONS.md`, D-05). When a migration adds personal data, add it here in the same change. The idea of this page comes from dossier's privacy page (`docs/decisions/LOG.md` #93).
 
 ## What is kept
 

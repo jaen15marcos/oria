@@ -1,6 +1,6 @@
 # Decisions that are still open
 
-Every decision that waits for the owner, in one place, as of 2026-12-11. Each row says what is in place until you decide, so nothing is blocked that does not have to be. "Blocks" names the steps of `docs/ROADMAP.md` that cannot be finished without the answer. Numbers after # are rows of `docs/decisions/LOG.md`. When you answer one, tell the agent in the session or write the answer in `docs/OWNER_ANSWERS.md`; the agent then removes the row here and records the answer in the log.
+Every decision that waits for the owner, in one place, as of 2026-12-11 (38 rows; D-15 and D-17 were settled that day and say how). Each row says what is in place until you decide, so nothing is blocked that does not have to be. "Blocks" names the steps of `docs/ROADMAP.md` that cannot be finished without the answer. Numbers after # are rows of `docs/decisions/LOG.md`. When you answer one, tell the agent in the session or write the answer in `docs/OWNER_ANSWERS.md`; the agent then removes the row here and records the answer in the log.
 
 ## Product and money
 
@@ -40,7 +40,9 @@ Every decision that waits for the owner, in one place, as of 2026-12-11. Each ro
 |---|---|---|---|---|
 | D-20 | The typeface: keep Schibsted Grotesk (open licence), or license the reference's Graphik | Schibsted Grotesk, one file | #90 | |
 | D-21 | The words of the first page, its headline, whether it may say how many employers are read, and any social links | Written by the review from what the product does today; no numbers, no links out | #90, `web/src/site/Landing.tsx` | |
-| D-15 | How a tailored CV looks: one template to start with | Not built | spec 3.7 | 37 |
+| D-15 | How a CV looks. **Answered 2026-12-11: eight formats** (Classic, Modern, Minimal, Executive, Editorial, Technical, Sidebar, Plain), built (LOG #100). Still yours: which is offered first (Classic), US Letter or A4 (Letter), and whether paper may use a colour (black, white and greys today) | Eight formats, Classic first, Letter | spec 3.7, `web/src/cv/formats.ts` | |
+| D-35 | When a person edits their CV, should the edit also become evidence that a tailored CV is checked against? | No: an edit changes their own CV only; the evidence stays what the CV they added said | `crates/http/src/own_cv.rs` | 35 |
+| D-37 | The PDF: the browser's print ("Save as PDF") or one made on the server as the spec says | The browser's print, checked by reading the PDF's text back. It needs two taps on a phone | spec 3.7 | 37 |
 | D-22 | The list of quotes and the avatar art for the motivation layer | Not built; nothing is generated or scraped | spec 3.11, 15.6 | M4 |
 
 ## Applying
@@ -48,7 +50,17 @@ Every decision that waits for the owner, in one place, as of 2026-12-11. Each ro
 | ID | Decide | In place until you do | Where | Blocks |
 |---|---|---|---|---|
 | D-16 | For "prepare each one and I approve": should the kit include a short note to send with the CV, and in which tone? | Not built | spec 3.5 | 38 |
-| D-17 | The stages of an application (suggested: prepared, sent, replied, interview, offer, closed) | The record is built with the suggested six, behind the flag `applications`, off (LOG #96). A different list is one migration | spec 3.9 | 39 |
+| D-17 | The stages of an application. **Taken as suggested on 2026-12-11** when you asked for the step to be finished: prepared, sent (shown as "Applied"), replied, interview, offer, closed. Say if you want other stages | Built and switched on (migration 0022). A different list is one migration | spec 3.9 | |
+
+## Employers
+
+| ID | Decide | In place until you do | Where | Blocks |
+|---|---|---|---|---|
+| D-31 | Wording in a posting that excludes people on a protected ground ("young", "native speaker", "Canadian experience"): refuse to publish, or point it out? And review the list of phrases with someone who knows Ontario and federal human rights law | Pointed out to the employer before publishing, not refused. Ten phrases | `crates/employer/src/posting.rs` | 47 |
+| D-32 | Who verifies a company, and how | You do, by hand: `app companies verify <slug> <email>` after checking the person belongs to the company. Nothing a company posts is shown before that. Later: an email at the company's own domain (needs D-19) | `crates/http/src/employers.rs` | 47 |
+| D-33 | Can people browse every open role, or do roles reach them only as matches? | Only as matches, as the spec says; an employer's role also has its own page at `/jobs/{id}` | spec 3.4 | |
+| D-36 | Paid plans for employers: featured or sponsored roles, subscriptions | Every posting is free. The `plan` column (free, featured, sponsored) is in place and unused | spec 15 | |
+| D-38 | What an employer may see about candidates | A count of the candidates a posting is aimed at, never below ten and never a name. No search of candidates (spec M5 plans an anonymised one) | `employers::reach` | |
 
 ## Sources of postings
 
@@ -57,6 +69,7 @@ Every decision that waits for the owner, in one place, as of 2026-12-11. Each ro
 | D-25 | An Adzuna developer key and their agreement for commercial use; a yes or no on reading Workday career sites | Adzuna is built and off; Workday is not read; Indeed and LinkedIn cannot be read | #78 | |
 | D-26 | Read Hacker News' monthly "Who is hiring?" thread and YC job posts for start-ups (an idea from dossier)? The posts are free text, so each needs a model call to read | Not read | #93 | |
 | D-27 | Let a person use the product from Claude through a connector (an idea from dossier)? | Not built | #93 | After launch |
+| D-34 | Reading the big banks' and insurers' own careers sites (RBC, TD, Scotiabank, BMO, CIBC, Manulife are recorded). Which source do you allow for each: the unofficial Workday address (see the Workday row above), the JobPosting data in their pages where robots.txt permits, or a partnership? | Recorded with their careers pages; none of their roles are imported | `crates/jobs/data/companies.json`, `jobs::jsonld`, `jobs::robots` | 48 |
 
 ## Running it
 

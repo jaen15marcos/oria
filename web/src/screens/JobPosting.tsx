@@ -123,7 +123,12 @@ export function JobPosting({
           {company.website && (
             <a
               className="posting-site"
-              href={company.website}
+              // A company oria already knew may be recorded by its domain alone.
+              href={
+                company.website.startsWith("https://")
+                  ? company.website
+                  : `https://${company.website}`
+              }
               target="_blank"
               rel="noopener noreferrer"
             >
