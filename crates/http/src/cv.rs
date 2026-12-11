@@ -25,6 +25,9 @@ fn refused(Refused(message): Refused) -> ApiError {
     ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "unreadable_cv", message)
 }
 
+/// CVs kept for one person: the newest, and two before it.
+const KEPT: i64 = 3;
+
 /// The name the browser sent in `X-Filename` (percent-encoded), reduced to a plain file
 /// name: no path, no control characters, at most 255 characters.
 fn filename(headers: &HeaderMap) -> Option<String> {
@@ -138,6 +141,22 @@ async fn accept(
     .bind(content)
     .bind(text)
     .fetch_one(&mut *transaction)
+    .await
+    .map_err(database)?;
+    // The newest few are kept, and the newest one that was read (it is the CV in use until a
+    // newer one is read); older files and their text are deleted, so adding CV after CV does
+    // not fill the disk.
+    sqlx::query(
+        "DELETE FROM documents WHERE user_id = $1 AND kind = 'cv'
+           AND id NOT IN (SELECT id FROM documents WHERE user_id = $1 AND kind = 'cv'
+                          ORDER BY created_at DESC, id DESC LIMIT $2)
+           AND id IS DISTINCT FROM (SELECT id FROM documents
+                                    WHERE user_id = $1 AND kind = 'cv' AND status = 'done'
+                                    ORDER BY created_at DESC, id DESC LIMIT 1)",
+    )
+    .bind(user)
+    .bind(KEPT)
+    .execute(&mut *transaction)
     .await
     .map_err(database)?;
     // Question 10 is answered by a CV when the nine before it are.
@@ -556,6 +575,41 @@ mod tests {
             zip.finish().unwrap();
         }
         bytes
+    }
+
+    #[tokio::test]
+    async fn old_cvs_are_deleted_but_never_the_newest_one_that_was_read() {
+        let db = TestDb::migrated().await;
+        // One good reading, then the model is gone: every later CV waits as queued.
+        let (state, _) = state(&db, vec![Scripted::text(ANSWER)]);
+        let (cookie, ada) = signed_up(&state, "ada@example.ca").await;
+        nine_answers(&db, ada).await;
+        paste_text(&state, &cookie, CV).await;
+        assert_eq!(settled(&state, &cookie).await["document"]["status"], "done");
+        for n in 0..6 {
+            let (status, _) = paste_text(&state, &cookie, &format!("{CV}\nVersion {n}")).await;
+            assert_eq!(status, StatusCode::ACCEPTED);
+            settled(&state, &cookie).await;
+        }
+        let kept: Vec<(String, String)> = sqlx::query_as(
+            "SELECT status, right(text, 9) FROM documents WHERE user_id = $1 ORDER BY created_at, id",
+        )
+        .bind(ada)
+        .fetch_all(&db.admin)
+        .await
+        .unwrap();
+        let statuses: Vec<&str> = kept.iter().map(|(status, _)| status.as_str()).collect();
+        // The one that was read, and the newest three; the three between are gone.
+        assert_eq!(statuses.len(), 4, "{kept:?}");
+        assert_eq!(statuses[0], "done");
+        assert_eq!(
+            kept[1..]
+                .iter()
+                .map(|(_, end)| end.as_str())
+                .collect::<Vec<_>>(),
+            ["Version 3", "Version 4", "Version 5"]
+        );
+        db.drop_schema().await;
     }
 
     #[tokio::test]
