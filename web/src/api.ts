@@ -55,6 +55,11 @@ export function api<T>(
   path: string,
   init: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {},
 ): Promise<T> {
+  const early = init.method === undefined ? ahead.get(path) : undefined;
+  if (early) {
+    ahead.delete(path);
+    return early as Promise<T>;
+  }
   return send<T>(path, {
     method: init.method ?? "GET",
     headers:
@@ -63,6 +68,43 @@ export function api<T>(
         : { Accept: "application/json", "Content-Type": "application/json" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   });
+}
+
+/**
+ * Answers asked for as the page starts, before the screens that need them exist, so that the
+ * first requests of a visit travel together instead of one after the other: on a phone
+ * connection each round trip saved is a fifth of a second (docs/LOAD.md). Each is used by the
+ * next GET of its path, once.
+ */
+const ahead = new Map<string, Promise<unknown>>();
+
+/** Not a secret, only a hint: whether this browser was signed in when last seen. */
+const HINT = "oria.signed-in";
+function remember(signedIn: boolean) {
+  try {
+    if (signedIn) localStorage.setItem(HINT, "1");
+    else localStorage.removeItem(HINT);
+  } catch {
+    // No storage (private mode): nothing is asked ahead next time, and nothing breaks.
+  }
+}
+
+/** Called once as the page starts: who is signed in and, if someone was, their answers. */
+export function askAhead() {
+  const ask = (path: string) => {
+    const answer = send(path, { headers: { Accept: "application/json" } });
+    // Whoever takes it handles its failure; left untaken, it must not be an unhandled one.
+    answer.catch(() => undefined);
+    ahead.set(path, answer);
+  };
+  ask("/api/v1/me");
+  let hinted = false;
+  try {
+    hinted = localStorage.getItem(HINT) === "1";
+  } catch {
+    // As above.
+  }
+  if (hinted) ask("/api/v1/profile");
 }
 
 /** `features`: what is switched on for this person; a feature that is off is not offered. */
@@ -79,22 +121,50 @@ const signedIn = (body: Session): User => ({
   features: body.features ?? [],
 });
 
+/** Someone else is signed in from now on, or nobody: what was asked ahead is not theirs. */
+function changed<T>(signedIn: boolean) {
+  return (answer: T): T => {
+    ahead.clear();
+    remember(signedIn);
+    return answer;
+  };
+}
+
 export const account = {
-  me: () => api<Session>("/api/v1/me").then(signedIn),
+  me: () =>
+    api<Session>("/api/v1/me").then(
+      (body) => {
+        remember(true);
+        return signedIn(body);
+      },
+      (error: unknown) => {
+        changed(false)(undefined);
+        throw error;
+      },
+    ),
   signIn: (email: string, password: string) =>
     api<Session>("/api/v1/auth/sign-in", {
       method: "POST",
       body: { email, password },
-    }).then(signedIn),
+    })
+      .then(changed(true))
+      .then(signedIn),
   signUp: (email: string, password: string, ageConfirmed: boolean) =>
     api<Session>("/api/v1/auth/sign-up", {
       method: "POST",
       body: { email, password, age_confirmed: ageConfirmed },
-    }).then(signedIn),
-  signOut: () => api<undefined>("/api/v1/auth/sign-out", { method: "POST" }),
+    })
+      .then(changed(true))
+      .then(signedIn),
+  signOut: () =>
+    api<undefined>("/api/v1/auth/sign-out", { method: "POST" }).then(
+      changed(false),
+    ),
   /** `email` is the account's address as the person typed it: the server checks it. */
   deleteAccount: (email: string) =>
-    api<undefined>("/api/v1/me", { method: "DELETE", body: { email } }),
+    api<undefined>("/api/v1/me", { method: "DELETE", body: { email } }).then(
+      changed(false),
+    ),
   /** Turns every email from the product on or off. */
   emails: (on: boolean) =>
     api<undefined>("/api/v1/me/email", {

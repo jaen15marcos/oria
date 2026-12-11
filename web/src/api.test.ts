@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, BUSY_RETRY_MS, UNREACHABLE, account, api } from "./api";
+import {
+  ApiError,
+  BUSY_RETRY_MS,
+  UNREACHABLE,
+  account,
+  api,
+  askAhead,
+  profile,
+} from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -120,5 +128,65 @@ describe("api", () => {
       status: 0,
       code: "unreachable",
     });
+  });
+});
+
+describe("asking ahead", () => {
+  const session = { user: { id: "1", email: "a@b.ca", role: "candidate" } };
+  const answers = (replies: Record<string, () => Response>) => {
+    const fetch = vi.fn(async (path: string) => (replies[path] ?? no)());
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  };
+  const no = () =>
+    new Response(
+      JSON.stringify({ error: { code: "unauthorized", message: "No." } }),
+      { status: 401 },
+    );
+  const ok = (body: unknown) => () => new Response(JSON.stringify(body));
+  afterEach(() => localStorage.clear());
+
+  it("asks who is signed in as the page starts, and their answers too if someone was", async () => {
+    const fetch = answers({
+      "/api/v1/me": ok(session),
+      "/api/v1/profile": ok({ profile: { complete: true }, next_step: 10 }),
+    });
+    // Nobody was signed in when this browser was last seen: only the first question.
+    askAhead();
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/v1/me"]);
+    await expect(account.me()).resolves.toMatchObject({ email: "a@b.ca" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // Now someone was: both leave together, and each is used once by the screen that asks.
+    fetch.mockClear();
+    askAhead();
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+      "/api/v1/me",
+      "/api/v1/profile",
+    ]);
+    await account.me();
+    await expect(profile.get()).resolves.toMatchObject({ next_step: 10 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await profile.get();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("never hands one person what was asked ahead for another, or for nobody", async () => {
+    localStorage.setItem("oria.signed-in", "1");
+    const fetch = answers({});
+    // The session had ended: both come back 401, and the hint goes.
+    askAhead();
+    await expect(account.me()).rejects.toMatchObject({ status: 401 });
+    expect(localStorage.getItem("oria.signed-in")).toBeNull();
+    // Signing in on the same page: the answers are asked for afresh, not the old 401.
+    fetch.mockImplementation(async (path: string) =>
+      path === "/api/v1/profile"
+        ? ok({ profile: { complete: false }, next_step: 1 })()
+        : ok(session)(),
+    );
+    await account.signIn("a@b.ca", "secret password");
+    await expect(profile.get()).resolves.toMatchObject({ next_step: 1 });
+    expect(localStorage.getItem("oria.signed-in")).toBe("1");
+    await account.signOut().catch(() => undefined);
+    expect(localStorage.getItem("oria.signed-in")).toBeNull();
   });
 });
