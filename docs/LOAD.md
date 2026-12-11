@@ -1,6 +1,6 @@
 # Many people at once: how it was tested, what it found, what it holds
 
-Written 2026-12-11 (LOG #105 to #112). Two kinds of test: race tests in the server's own suite, which fire requests at the same moment and check what was stored; and a load run against a release build, which drives many simulated people through their real flows and checks that nobody ever sees someone else's data.
+Written 2026-12-11 (LOG #105 to #113). Two kinds of test: race tests in the server's own suite, which fire requests at the same moment and check what was stored; and a load run against a release build, which drives many simulated people through their real flows and checks that nobody ever sees someone else's data.
 
 ## How to run it
 
@@ -11,6 +11,9 @@ cargo test -p http@0.1.0 concurrency_tests
 # The load run: a release server on 127.0.0.1:8080 with a migrated database, and the stand-in
 # model (node docs/sim/stand-in-model.mjs good) on 127.0.0.1:9911. Then:
 node docs/sim/load.mjs --users 400 --seconds 30 --concurrency 100 --signups 8
+
+# Two servers on 8080 and 8081: each request goes to one of them at random.
+node docs/sim/load.mjs --base http://127.0.0.1:8080,http://127.0.0.1:8081 --users 300 --concurrency 100
 ```
 
 Each simulated person signs up, answers the ten questions, adds a CV as text, and then until the time is up looks at their matches, keeps or turns down roles, says they applied and moves the stage, picks a CV format and edits their details, and sometimes acts for a company and writes roles. Every answer is checked against what that person did. At the end each of them asks for other people's postings and companies directly, and requests are sent with no session and with a forged one. The run prints each endpoint's latency and statuses and a `SUMMARY` line, and exits 1 on any 5xx, timeout or answer with someone else's data. A 503 "busy" is the server shedding load on purpose and is counted, not failed.
@@ -31,6 +34,7 @@ Each simulated person signs up, answers the ten questions, adds a CV as text, an
 | Nine foreign keys with no index | Deleting an account read every email ever written; an employer's dashboard read every application | An index each, and a test that every foreign key has one (#110) |
 | Six tabs refreshing one person's matches | The model asked six times about the same roles | One run at a time for a person in a server: one call (#111) |
 | Five round trips per request to check the session | | One function call (#106). The gain was small: see below |
+| A worker asked to stop finished its whole pass first | 33 s after the stop signal, and minutes on a long pass | It stops between boards, CVs, people and emails; what was started finishes (#113) |
 
 ## Results on this machine
 
@@ -47,6 +51,10 @@ A 2-core, 8 GB sandbox, with the server, PostgreSQL 18 and the load generator on
 The 50 and 200 rows were measured at the end. The 25 and 100 rows were measured partway through, before the running totals of model spending and the per-person turn; at that point 200 at once gave 1,015 a second with p99 539 ms. Memory stayed between 76 and 119 MB at every level, and flat (99 to 107 MB) over the three minutes, while the database grew to 5,255 people and 24,564 postings.
 
 **Squeezed on purpose.** With 3 database connections and 300 people at once: 848 requests a second, no error, slowest 1.6 s. With 1 connection and 500 at once: 418 a second, 198 requests answered 503 busy, no 500, no timeout, no mix-up, and normal answers again as soon as the load dropped.
+
+**More than one of each.** Two servers behind random balancing, 300 people at 100 at once: 1,045 requests a second, p99 236 ms, no error, no mix-up; a session made on one server works on the other. Two workers: the first leads and the second logs that it stands by; when the leader was stopped, the standby took the lead at its next check, within a minute.
+
+**Stopping a worker.** Asked to stop while reading job boards: out in 0.2 s. Asked to stop 3 s into matching 6,211 people: 2,283 done when the signal came, 2,295 when it exited 0.11 s later (the runs already going finished), no error and no CV left half read. The next pass does the rest.
 
 **Where the time goes.** Throughput stays near 1,000 a second whatever the number of people: the machine's two cores are full (PostgreSQL about 110%, the server about 37%, the load generator about 34%). Latency then grows with the queue, as it should. The costliest call is `POST /matches/refresh`, which the home screen makes on every visit: about twice a plain read (57 vs 35 ms at 50 at a time), because it works out every candidate role again even when nothing has changed since the last run.
 

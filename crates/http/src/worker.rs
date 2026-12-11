@@ -78,10 +78,31 @@ pub async fn tick(
     public_url: &str,
     aggregator: Option<&jobs::adzuna::Keys>,
 ) -> Result<Tick, sqlx::Error> {
+    // Nothing will ask it to stop.
+    let (_, never) = tokio::sync::watch::channel(false);
+    tick_until(state, reader, boards_due, public_url, aggregator, &never).await
+}
+
+/// A pass that stops early once `stopping` turns true: what was started finishes (a CV
+/// being read, a person's run, an email being written), and nothing new is started. A
+/// worker asked to stop in the middle of a long pass is then gone in seconds, not minutes,
+/// and leaves nothing half done.
+pub async fn tick_until(
+    state: &AppState,
+    reader: &jobs::Reader,
+    boards_due: bool,
+    public_url: &str,
+    aggregator: Option<&jobs::adzuna::Keys>,
+    stopping: &tokio::sync::watch::Receiver<bool>,
+) -> Result<Tick, sqlx::Error> {
+    let stop = || *stopping.borrow();
     let mut done = Tick::default();
     if boards_due {
         jobs_index::seed(&state.pool, jobs::companies()).await?;
-        jobs_index::refresh(&state.pool, reader).await?;
+        jobs_index::refresh_until(&state.pool, reader, stop).await?;
+        if stop() {
+            return Ok(done);
+        }
         if let Some(keys) = aggregator {
             jobs_index::refresh_aggregator(&state.pool, reader, keys).await?;
         }
@@ -90,6 +111,9 @@ pub async fn tick(
     // A role an employer posted comes off the board the day after its last day to apply.
     crate::employers::close_expired(&state.pool).await?;
     for (user, document) in cv::queued(&state.pool, 20).await? {
+        if stop() {
+            return Ok(done);
+        }
         cv::read(state, user, document).await;
         done.cvs_retried += 1;
     }
@@ -98,27 +122,38 @@ pub async fn tick(
     let mut running = tokio::task::JoinSet::new();
     let turns = std::sync::Arc::new(tokio::sync::Semaphore::new(MATCHING_AT_ONCE));
     for user in matching::due(&state.pool).await? {
-        let (state, turns) = (state.clone(), turns.clone());
+        let (state, turns, stopping) = (state.clone(), turns.clone(), stopping.clone());
         running.spawn(async move {
             let _turn = turns.acquire_owned().await;
-            (user, matching::run_for(&state, user).await.is_ok())
+            // Waited for a turn while a stop was asked for: not started.
+            if *stopping.borrow() {
+                return (user, None);
+            }
+            (user, Some(matching::run_for(&state, user).await.is_ok()))
         });
     }
     while let Some(finished) = running.join_next().await {
         match finished {
-            Ok((_, true)) => done.runs += 1,
-            Ok((user, false)) => {
+            Ok((_, Some(true))) => done.runs += 1,
+            Ok((user, Some(false))) => {
                 tracing::error!(alert = true, user = %user, "a matching run failed");
             }
+            Ok((_, None)) => {}
             Err(_) => tracing::error!(alert = true, "a matching run panicked"),
         }
     }
     for (user, which) in reminders::due(&state.pool).await? {
+        if stop() {
+            return Ok(done);
+        }
         if reminders::send(state, user, which, public_url).await? {
             done.emails += 1;
         }
     }
     for user in reminders::summaries_due(&state.pool).await? {
+        if stop() {
+            return Ok(done);
+        }
         if reminders::send_summary(state, user, public_url).await? {
             done.emails += 1;
         }
@@ -131,15 +166,24 @@ pub async fn work(config: &WorkerConfig) -> Result<(), String> {
     let pool = db::pool(&config.database_url)?;
     let state = AppState::with_gateway(pool.clone(), gateway(pool, &config.models));
     let reader = std::sync::Arc::new(jobs::Reader::default());
-    let mut stop = Box::pin(
-        crate::stop_signal().map_err(|error| format!("cannot wait for a stop signal: {error}"))?,
-    );
+    let signal =
+        crate::stop_signal().map_err(|error| format!("cannot wait for a stop signal: {error}"))?;
+    // The signal turns `stopping` true, which a tick in progress checks between units of work.
+    let (stopped, stopping) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
+        signal.await;
+        let _ = stopped.send(true);
+    });
+    let mut stop = stopping.clone();
     crate::logging::init();
     tracing::info!("worker started");
     let every = Duration::from_secs(config.boards_every_hours.get() * 3_600);
     let mut boards_read: Option<Instant> = None;
     let mut lead: Option<sqlx::PgConnection> = None;
     loop {
+        if *stopping.borrow() {
+            break;
+        }
         // Lead, or wait as a standby: only one worker works at a time.
         if let Some(connection) = lead.as_mut()
             && !still_leads(connection).await
@@ -159,24 +203,32 @@ pub async fn work(config: &WorkerConfig) -> Result<(), String> {
         }
         if lead.is_none() {
             tokio::select! {
-                () = &mut stop => break,
+                _ = stop.changed() => break,
                 () = tokio::time::sleep(Duration::from_secs(60)) => continue,
             }
         }
         let due = boards_read.is_none_or(|at| at.elapsed() >= every);
         // A tick runs in its own task: a panic in one (a posting no parser foresaw) is
         // logged, and the worker goes on.
-        let (task_state, task_reader, url, keys) = (
+        let (task_state, task_reader, url, keys, task_stopping) = (
             state.clone(),
             reader.clone(),
             config.public_url.clone(),
             config.adzuna(),
+            stopping.clone(),
         );
-        let outcome =
-            tokio::spawn(
-                async move { tick(&task_state, &task_reader, due, &url, keys.as_ref()).await },
+        let outcome = tokio::spawn(async move {
+            tick_until(
+                &task_state,
+                &task_reader,
+                due,
+                &url,
+                keys.as_ref(),
+                &task_stopping,
             )
-            .await;
+            .await
+        })
+        .await;
         if due && outcome.is_err() {
             // Do not read the boards again at once: wait for the next turn.
             boards_read = Some(Instant::now());
@@ -199,7 +251,7 @@ pub async fn work(config: &WorkerConfig) -> Result<(), String> {
             Err(_) => tracing::error!(alert = true, "a worker tick failed: database"),
         }
         tokio::select! {
-            () = &mut stop => break,
+            _ = stop.changed() => break,
             () = tokio::time::sleep(Duration::from_secs(60)) => {}
         }
     }
@@ -231,6 +283,49 @@ mod tests {
         let second = try_lead(&db.pool).await.unwrap();
         assert!(second.is_some());
         sqlx::Connection::close(second.unwrap()).await.unwrap();
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn a_pass_asked_to_stop_starts_nothing_new_and_the_next_one_does_the_work() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        posting(&db, "Data Scientist", "Wealthsimple", json!({})).await;
+        for n in 0..4 {
+            let (_, id) = signed_up(&state, &format!("person{n}@example.ca")).await;
+            ready(&db, id, "citizen_pr").await;
+        }
+        let nowhere = jobs::reader::Bases::all("http://127.0.0.1:9");
+        let reader = jobs::Reader::new(nowhere, Duration::ZERO);
+        let (_, stopping) = tokio::sync::watch::channel(true);
+        let done = tick_until(
+            &state,
+            &reader,
+            true,
+            "https://app.example",
+            None,
+            &stopping,
+        )
+        .await
+        .unwrap();
+        assert!(!done.boards_read);
+        assert_eq!(done.runs, 0);
+        let boards_tried: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM job_boards WHERE last_read_at IS NOT NULL")
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!(boards_tried, 0);
+        let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM match_runs")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+        assert_eq!(runs, 0);
+        // Nothing was lost: the next worker's pass does it all.
+        let done = tick(&state, &reader, false, "https://app.example", None)
+            .await
+            .unwrap();
+        assert_eq!(done.runs, 4);
         db.drop_schema().await;
     }
 

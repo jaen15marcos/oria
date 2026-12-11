@@ -85,6 +85,16 @@ type BoardRow = (
 
 /// Reads every active board once, one after the other (the reader spaces requests per host).
 pub async fn refresh(pool: &sqlx::PgPool, reader: &Reader) -> Result<Outcome, sqlx::Error> {
+    refresh_until(pool, reader, || false).await
+}
+
+/// Like [`refresh`], but stops before the next board once `stop` says so. A board not read
+/// this time keeps its place and is read on the next pass.
+pub async fn refresh_until(
+    pool: &sqlx::PgPool,
+    reader: &Reader,
+    stop: impl Fn() -> bool,
+) -> Result<Outcome, sqlx::Error> {
     let mut transaction = db::as_system(pool).await?;
     let boards: Vec<BoardRow> = sqlx::query_as(
         "SELECT id, source, board, employer, etag, last_modified, parser_version
@@ -95,6 +105,9 @@ pub async fn refresh(pool: &sqlx::PgPool, reader: &Reader) -> Result<Outcome, sq
     transaction.commit().await?;
     let mut outcome = Outcome::default();
     for (id, source, board, employer, etag, last_modified, parsed_with) in boards {
+        if stop() {
+            break;
+        }
         let Some(source) = Source::parse(&source) else {
             continue;
         };
