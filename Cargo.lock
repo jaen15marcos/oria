@@ -1323,7 +1323,6 @@ dependencies = [
  "ai",
  "profile",
  "serde",
- "serde_json",
  "tokio",
  "uuid",
 ]

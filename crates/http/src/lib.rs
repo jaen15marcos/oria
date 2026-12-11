@@ -380,6 +380,33 @@ mod test_support {
         serde_json::from_str(&body_text(response).await).expect("a JSON body")
     }
 
+    /// One signed-in request as a browser on this origin would send it, through the whole
+    /// router: the status and the JSON body. The helper every route's tests share.
+    pub async fn call(
+        state: &AppState,
+        cookie: &str,
+        method: &str,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> (u16, serde_json::Value) {
+        use axum::http::header;
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::COOKIE, cookie)
+            .header(header::ORIGIN, "http://localhost")
+            .header(header::HOST, "localhost")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
+            .unwrap();
+        let response = send(
+            crate::with_middleware(crate::routes(state.clone())),
+            request,
+        )
+        .await;
+        (response.status().as_u16(), body_json(response).await)
+    }
+
     /// A state whose database is a port nobody listens on. No connection is tried until a
     /// handler asks for one, so it serves every test that is not about the database.
     pub fn no_database() -> AppState {

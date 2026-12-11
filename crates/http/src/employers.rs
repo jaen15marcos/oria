@@ -819,34 +819,11 @@ pub async fn decide(
 
 #[cfg(test)]
 mod tests {
-    use axum::body::Body;
-    use axum::http::{Request, header};
 
     use super::*;
     use crate::db::tests::TestDb;
     use crate::matching::tests::{ready, signed_up};
-    use crate::test_support::{body_json, send};
-
-    async fn call(
-        state: &AppState,
-        cookie: &str,
-        method: &str,
-        path: &str,
-        body: Option<Value>,
-    ) -> (u16, Value) {
-        let request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::COOKIE, cookie)
-            .header(header::ORIGIN, "http://localhost")
-            .header(header::HOST, "localhost")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
-            .unwrap();
-        let app = crate::with_middleware(crate::routes(state.clone()));
-        let response = send(app, request).await;
-        (response.status().as_u16(), body_json(response).await)
-    }
+    use crate::test_support::call;
 
     type JobRow = (
         String,

@@ -533,8 +533,6 @@ async fn write(
 
 #[cfg(test)]
 mod tests {
-    use axum::body::Body;
-    use axum::http::{Request, header};
 
     use std::sync::Arc;
     use std::time::Duration;
@@ -545,7 +543,6 @@ mod tests {
     use super::*;
     use crate::db::tests::TestDb;
     use crate::matching::tests::{posting, signed_up};
-    use crate::test_support::{body_json, send};
 
     /// The CV the tests write from, as the reader would have stored it.
     fn evidence() -> Value {
@@ -857,17 +854,7 @@ mod tests {
     }
 
     async fn call(state: &AppState, cookie: &str, method: &str, path: &str) -> (u16, Value) {
-        let request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::COOKIE, cookie)
-            .header(header::ORIGIN, "http://localhost")
-            .header(header::HOST, "localhost")
-            .body(Body::empty())
-            .unwrap();
-        let app = crate::with_middleware(crate::routes(state.clone()));
-        let response = send(app, request).await;
-        (response.status().as_u16(), body_json(response).await)
+        crate::test_support::call(state, cookie, method, path, None).await
     }
 
     async fn call_with(
@@ -877,18 +864,7 @@ mod tests {
         path: &str,
         body: Value,
     ) -> (u16, Value) {
-        let request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::COOKIE, cookie)
-            .header(header::ORIGIN, "http://localhost")
-            .header(header::HOST, "localhost")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(body.to_string()))
-            .unwrap();
-        let app = crate::with_middleware(crate::routes(state.clone()));
-        let response = send(app, request).await;
-        (response.status().as_u16(), body_json(response).await)
+        crate::test_support::call(state, cookie, method, path, Some(body)).await
     }
 
     async fn switch_on(db: &TestDb, state: &AppState) {
