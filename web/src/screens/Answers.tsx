@@ -4,6 +4,7 @@ import {
   ApiError,
   UNREACHABLE,
   profile as profileApi,
+  type CvState,
   type Profile,
   type ProfileState,
 } from "../api";
@@ -15,6 +16,7 @@ import {
   EMPLOYERS,
   EXPERIENCE_LEVELS,
   QuestionStep,
+  Reading,
   SEARCH_STAGES,
   WEEKLY_APPLICATIONS,
   WORK_STATUSES,
@@ -41,9 +43,12 @@ const PLACES: Record<string, string> = {
   both: "A city, or remote",
 };
 
+/** The CV is question 10: changed from the settings like the others, on a row of its own. */
+export const CV_STEP = 10;
+
 /**
- * The answers a person can change after the questions (the CV, question 10, has its own
- * way in): what the settings call each one, and the answer in a few words.
+ * The answers a person can change after the questions: what the settings call each one,
+ * and the answer in a few words. (The CV has a row of its own: `CV_STEP`.)
  */
 export const ANSWERS: {
   step: number;
@@ -127,7 +132,25 @@ export function EditAnswer({
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // A new CV was accepted and is being read.
+  const [reading, setReading] = useState(false);
   const toast = useToast();
+
+  /** The new CV has been read, is waiting to be, or could not be. */
+  function settled({ document }: CvState) {
+    if (document?.status === "failed") {
+      setProblem(document.problem ?? "This CV could not be read.");
+      setReading(false);
+      return;
+    }
+    toast({
+      message:
+        document?.status === "done"
+          ? "Your new CV has been read. Your matches follow on your next visit."
+          : "Your new CV is waiting to be read. Your matches follow once it has been.",
+    });
+    navigate("/settings", { replace: true });
+  }
 
   const save: Save = async (body) => {
     setBusy(true);
@@ -164,15 +187,22 @@ export function EditAnswer({
             Settings
           </ButtonLink>
         </div>
-        <QuestionStep
-          key={step}
-          step={step}
-          profile={state.profile}
-          save={save}
-          busy={busy}
-          sent={async () => undefined}
-          editing
-        />
+        {reading ? (
+          <Reading onSettled={settled} />
+        ) : (
+          <QuestionStep
+            key={step}
+            step={step}
+            profile={state.profile}
+            save={save}
+            busy={busy}
+            sent={async () => {
+              setProblem(undefined);
+              setReading(true);
+            }}
+            editing
+          />
+        )}
         {problem && (
           <p className="onboarding-problem" role="alert">
             {problem}

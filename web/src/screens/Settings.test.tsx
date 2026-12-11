@@ -215,6 +215,10 @@ it("shows each answer in a few words, with the way to change it", () => {
   expect(
     screen.getByText("Change one and your matches follow on your next visit."),
   ).toBeTruthy();
+  // The CV is changed from a row of its own.
+  expect(
+    screen.getByRole("link", { name: "Add a new CV" }).getAttribute("href"),
+  ).toBe("/settings/answers/10");
   // A row opens its question without loading the page again.
   fireEvent.click(rows[6] as HTMLElement);
   expect(window.location.pathname).toBe("/settings/answers/7");

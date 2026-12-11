@@ -354,7 +354,7 @@ describe("signed in", () => {
     expect(window.location.pathname).toBe("/sign-in");
   });
 
-  it("opens one question again from its address, and only the first nine", async () => {
+  it("opens one question again from its address, and only the ten there are", async () => {
     server({ "GET /api/v1/me": { status: 200, body: { user: ada } } });
     window.history.replaceState(null, "", "/settings/answers/4");
     show();
@@ -364,8 +364,12 @@ describe("signed in", () => {
     });
     expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
     cleanup();
-    // The CV (question 10) is not changed this way: the address leads home.
     window.history.replaceState(null, "", "/settings/answers/10");
+    show();
+    await screen.findByRole("heading", { level: 1, name: "Add a new CV" });
+    cleanup();
+    // There is no eleventh: the address leads home.
+    window.history.replaceState(null, "", "/settings/answers/11");
     show();
     await screen.findByRole("heading", { name: "Your matches" });
   });

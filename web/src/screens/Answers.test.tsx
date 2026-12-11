@@ -138,3 +138,70 @@ it("says why an answer could not be saved, and stays on the question", async () 
   expect(window.location.pathname).toBe("/settings/answers/4");
   expect(onSaved).not.toHaveBeenCalled();
 });
+
+it("takes a new CV from the settings, follows its reading, and comes back", async () => {
+  window.history.replaceState(null, "", "/settings/answers/10");
+  const cv = (status: string, problem: string | null = null) => ({
+    status: 200,
+    body: {
+      document: { id: "d1", filename: null, status, problem },
+      strength: null,
+    },
+  });
+  let reply = cv("received");
+  const calls = server(() => reply);
+  show(10);
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Add a new CV" }),
+  ).toBeTruthy();
+  expect(screen.getByText(/takes the place of the one you gave/)).toBeTruthy();
+  // Nothing to put off here, and no step of a flow.
+  expect(screen.queryByRole("button", { name: "Add it later" })).toBeNull();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Paste the text instead" }),
+  );
+  fireEvent.change(screen.getByLabelText("Your CV as text"), {
+    target: { value: "Ada Lovelace. Data scientist at Shopify since 2020." },
+  });
+  reply = cv("done");
+  fireEvent.click(screen.getByRole("button", { name: "Use this text" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/settings"));
+  expect(calls[0]?.key).toBe("POST /api/v1/profile/cv/text");
+  expect(screen.getByRole("status").textContent).toContain(
+    "Your new CV has been read.",
+  );
+});
+
+it("says why a new CV could not be read, and offers the form again", async () => {
+  window.history.replaceState(null, "", "/settings/answers/10");
+  server(() => ({
+    status: 200,
+    body: {
+      document: {
+        id: "d1",
+        filename: null,
+        status: "failed",
+        problem:
+          "We couldn't read this CV. Try another file, or paste the text.",
+      },
+      strength: null,
+    },
+  }));
+  show(10);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Paste the text instead" }),
+  );
+  fireEvent.change(screen.getByLabelText("Your CV as text"), {
+    target: { value: "Some text that is long enough to send." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Use this text" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "We couldn't read this CV. Try another file, or paste the text.",
+  );
+  expect(window.location.pathname).toBe("/settings/answers/10");
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Add a new CV" }),
+  ).toBeTruthy();
+});

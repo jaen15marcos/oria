@@ -596,7 +596,7 @@ const ACCEPT = [
   "text/markdown",
 ].join(",");
 
-function Cv({ save, busy, sent }: StepProps) {
+function Cv({ save, busy, sent, editing }: StepProps) {
   const input = useRef<HTMLInputElement>(null);
   const [pasting, setPasting] = useState(false);
   const [text, setText] = useState("");
@@ -620,8 +620,12 @@ function Cv({ save, busy, sent }: StepProps) {
   return (
     <QuestionCard<string>
       step={10}
-      question="Add your CV"
-      lead="It becomes the evidence behind every application. Leave out anything you wouldn't share with an employer."
+      question={editing ? "Add a new CV" : "Add your CV"}
+      lead={
+        editing
+          ? "It takes the place of the one you gave: your matches and their reasons are worked out again from it. Leave out anything you wouldn't share with an employer."
+          : "It becomes the evidence behind every application. Leave out anything you wouldn't share with an employer."
+      }
       options={[]}
       value={null}
       onChange={() => undefined}
@@ -631,6 +635,7 @@ function Cv({ save, busy, sent }: StepProps) {
         pasting ? void send(() => cvApi.paste(text)) : input.current?.click()
       }
       busy={busy || sending}
+      editing={editing}
       pageTitle
       focusOnShow
       after={
@@ -648,13 +653,16 @@ function Cv({ save, busy, sent }: StepProps) {
             >
               {pasting ? "Upload a file instead" : "Paste the text instead"}
             </Button>
-            <Button
-              variant="plain"
-              disabled={busy || sending}
-              onClick={() => save({ value: "later" })}
-            >
-              Add it later
-            </Button>
+            {/* Changing a CV later, there is nothing to put off: the way back is above. */}
+            {!editing && (
+              <Button
+                variant="plain"
+                disabled={busy || sending}
+                onClick={() => save({ value: "later" })}
+              >
+                Add it later
+              </Button>
+            )}
           </div>
         </>
       }
@@ -701,7 +709,11 @@ const STAGES = [
 ] as const;
 
 /** Live stages while the CV is read, never a bare spinner (spec 3.3). */
-function Reading({ onSettled }: { onSettled: (state: CvState) => void }) {
+export function Reading({
+  onSettled,
+}: {
+  onSettled: (state: CvState) => void;
+}) {
   const [state, setState] = useState<CvState>();
   const settle = useRef(onSettled);
   const heading = useRef<HTMLHeadingElement>(null);

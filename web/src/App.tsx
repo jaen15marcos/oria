@@ -159,8 +159,8 @@ function SignedIn({
   if (!state.profile.complete) {
     return <Onboarding initial={state} onDone={setState} />;
   }
-  // One of the first nine questions again, to change its answer.
-  const answer = /^\/settings\/answers\/([1-9])$/.exec(path);
+  // One of the ten questions again, to change its answer (the tenth is the CV).
+  const answer = /^\/settings\/answers\/([1-9]|10)$/.exec(path);
   if (answer) {
     return (
       <Suspense fallback={<main aria-busy="true" />}>

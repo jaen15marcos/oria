@@ -191,8 +191,8 @@ export function Landing() {
                     <h3 className="caption-title">Your answers decide</h3>
                     <p className="caption-text">
                       The roles you chose, your city or remote, your pay and
-                      your level are applied before anything is shown. A role
-                      outside them never reaches the list.
+                      your level are applied before anything is shown. Change
+                      one in the settings and the list follows.
                     </p>
                   </article>
                 </Reveal>

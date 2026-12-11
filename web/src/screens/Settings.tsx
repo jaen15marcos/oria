@@ -17,7 +17,7 @@ import { NavigationBar } from "../components/NavigationBar";
 import { Sheet } from "../components/Sheet";
 import { TextField } from "../components/TextField";
 import { Link } from "../router";
-import { ANSWERS } from "./Answers";
+import { ANSWERS, CV_STEP } from "./Answers";
 import "./Settings.css";
 
 /**
@@ -107,6 +107,15 @@ export function Settings({
               href={`/settings/answers/${step}`}
             />
           ))}
+        </GroupedList>
+        <GroupedList
+          header="Your CV"
+          footer="A new one takes the place of the one you gave."
+        >
+          <GroupedListRow
+            title="Add a new CV"
+            href={`/settings/answers/${CV_STEP}`}
+          />
         </GroupedList>
         <GroupedList
           header="Emails"

@@ -62,6 +62,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) for (const scheme of ["
   // One question again, to change its answer.
   await page.getByRole("link", { name: /^Experience/ }).click(); await page.getByRole("heading", { name: "How much experience?" }).waitFor(); await check("an answer being changed");
   await page.getByRole("link", { name: "Settings" }).click(); await page.getByRole("heading", { name: "Settings" }).waitFor();
+  // A new CV, from the settings: the form, then the box for pasted text.
+  await page.getByRole("link", { name: "Add a new CV" }).click(); await page.getByRole("heading", { name: "Add a new CV" }).waitFor(); await check("a new CV");
+  await page.getByRole("button", { name: "Paste the text instead" }).click(); await page.getByLabel("Your CV as text").waitFor(); await check("a new CV, pasted");
+  await page.getByRole("link", { name: "Settings" }).click(); await page.getByRole("heading", { name: "Settings" }).waitFor();
   await page.getByRole("button", { name: "Delete account" }).click(); await page.getByRole("dialog").waitFor(); await check("delete sheet");
   await ctx.close();
 }
