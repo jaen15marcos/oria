@@ -158,3 +158,82 @@ fn no_mangled_answer_panics_a_board_parser() {
         assert!(crate::adzuna::postings(&answer).is_empty());
     }
 }
+
+/// Pieces of a careers page and of a robots.txt file, to throw beside the awkward text.
+const PAGE_PIECES: [&str; 18] = [
+    "<script type=\"application/ld+json\">",
+    "<SCRIPT TYPE='application/ld+json'>",
+    "</script>",
+    "<script",
+    "{\"@type\":\"JobPosting\",\"title\":\"",
+    "\"validThrough\":\"2026-1",
+    "\"@graph\":[",
+    "]",
+    "}",
+    "\"",
+    "\\",
+    "User-agent: *\n",
+    "User-agent: oria\n",
+    "Disallow: /",
+    "Allow: /careers",
+    "*",
+    "$",
+    "\n",
+];
+
+#[test]
+fn no_page_or_robots_file_panics_the_careers_readers() {
+    let job = serde_json::json!({
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        "title": "Data Analyst",
+        "url": "https://northwind.example/careers/1",
+        "identifier": {"@type": "PropertyValue", "value": "R-1"},
+        "hiringOrganization": {"@type": "Organization", "name": "Northwind"},
+        "jobLocation": {"@type": "Place", "address": {"addressLocality": "Toronto", "addressRegion": "ON", "addressCountry": "CA"}},
+        "baseSalary": {"currency": "CAD", "value": {"minValue": 90000, "maxValue": 110000, "unitText": "YEAR"}},
+        "datePosted": "2026-12-01",
+        "validThrough": "2027-01-31",
+        "description": "<p>SQL &amp; Python</p>"
+    });
+    let mut dice = Dice(11);
+    let mut read = 0;
+    for round in 0..20_000 {
+        // Half the pages are a real JobPosting with its fields swapped for other shapes, half
+        // are pieces of markup, JSON and text in any order.
+        let page = if round % 2 == 0 {
+            let mut mangled = job.clone();
+            mangle(&mut mangled, &mut dice);
+            format!(
+                "{}<script type=\"application/ld+json\">{mangled}</script>{}",
+                awkward(&mut dice),
+                awkward(&mut dice)
+            )
+        } else {
+            (0..dice.roll(16))
+                .map(|_| {
+                    if dice.roll(2) == 0 {
+                        PAGE_PIECES[dice.roll(PAGE_PIECES.len())].to_owned()
+                    } else {
+                        awkward(&mut dice)
+                    }
+                })
+                .collect()
+        };
+        for found in
+            crate::jsonld::postings(&page, "https://northwind.example/careers", "2026-12-11")
+        {
+            read += 1;
+            assert!(!found.title.trim().is_empty(), "{page}");
+            assert!(found.url.starts_with("https://"), "{page}");
+            if let Some(pay) = found.pay {
+                assert!(pay.min <= pay.max, "{page}");
+            }
+        }
+        let path = awkward(&mut dice);
+        let first = crate::robots::allows(&page, "oria", &path);
+        assert_eq!(first, crate::robots::allows(&page, "oria", &path));
+    }
+    // The checks above ran on many roles, not on none.
+    assert!(read > 1_000, "{read} roles read");
+}
