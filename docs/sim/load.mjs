@@ -67,7 +67,7 @@ async function call(person, method, path, body, endpoint, expected = [200]) {
     status = error.name === "TimeoutError" ? "timeout" : "network";
   }
   record(endpoint ?? `${method} ${path}`, performance.now() - started, status);
-  if (!expected.includes(status)) {
+  if (!expected.includes(status) && status !== 503) {
     note(
       typeof status === "number" && status < 500 ? "unexpected" : "failure",
       `${endpoint ?? path} answered ${status}${json?.error ? ` (${json.error.code})` : ""}`,
@@ -247,6 +247,31 @@ function report(started) {
   }
   const by = (kind) => problems.filter((one) => one.kind === kind);
   console.log(`\n${total} requests in ${elapsed.toFixed(1)} s: ${(total / elapsed).toFixed(0)} a second`);
+  // The use phase alone, every endpoint together: one line to compare runs by.
+  const all = [...stats.entries()]
+    .filter(([name]) => !/sign-up|answers|cv\/text|someone else|session/.test(name))
+    .flatMap(([, entry]) => entry.times)
+    .sort((a, b) => a - b);
+  const statuses = new Map();
+  for (const [, entry] of stats)
+    for (const [status, count] of entry.statuses) statuses.set(status, (statuses.get(status) ?? 0) + count);
+  console.log(
+    "SUMMARY " +
+      JSON.stringify({
+        users: USERS,
+        concurrency: CONCURRENCY,
+        requests: total,
+        per_second: Math.round(all.length / SECONDS),
+        p50: Math.round(percentile(all, 50)),
+        p95: Math.round(percentile(all, 95)),
+        p99: Math.round(percentile(all, 99)),
+        max: Math.round(all.at(-1) ?? 0),
+        busy: statuses.get(503) ?? 0,
+        server_errors: [...statuses.entries()].filter(([s]) => typeof s === "number" && s >= 500 && s !== 503).reduce((n, [, c]) => n + c, 0),
+        timeouts: (statuses.get("timeout") ?? 0) + (statuses.get("network") ?? 0),
+        isolation: by("isolation").length,
+      }),
+  );
   for (const kind of ["failure", "isolation", "unexpected"]) {
     const found = by(kind);
     const counts = new Map();

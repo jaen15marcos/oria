@@ -71,28 +71,16 @@ impl FromRequestParts<AppState> for CurrentUser {
         let Some(token) = session_cookie(&parts.headers) else {
             return Err(unauthenticated());
         };
-        // No user is known until the session is found, so the lookup reads as the system.
-        let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
+        // One call (migration 0027): it reads the session as the system, since no user is
+        // known until it is found, writes the visit at most hourly (active means seen in the
+        // last 7 days, spec 3.4), and puts the scope back as it found it.
         let row: Option<(Uuid, String, String)> = sqlx::query_as(
-            "SELECT u.id, u.email, u.role FROM sessions s JOIN users u ON u.id = s.user_id
-             WHERE s.token_hash = $1 AND s.expires_at > now()",
+            "SELECT session_user_id, session_email, session_role FROM app_session($1)",
         )
         .bind(&auth::session_token_hash(&token)[..])
-        .fetch_optional(&mut *transaction)
+        .fetch_optional(&state.pool)
         .await
         .map_err(database)?;
-        if let Some((id, _, _)) = &row {
-            // Active means seen in the last 7 days (spec 3.4); written at most hourly.
-            sqlx::query(
-                "UPDATE users SET last_seen_at = now(), reminders_sent = 0
-                 WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '1 hour')",
-            )
-            .bind(id)
-            .execute(&mut *transaction)
-            .await
-            .map_err(database)?;
-        }
-        transaction.commit().await.map_err(database)?;
         let (id, email, role) = row.ok_or_else(unauthenticated)?;
         Ok(Self { id, email, role })
     }
@@ -555,6 +543,64 @@ mod tests {
         .await;
         assert_eq!(response.status(), StatusCode::CREATED);
         cookie_of(&response)
+    }
+
+    #[tokio::test]
+    async fn the_session_check_is_one_call_and_leaves_the_scope_as_it_found_it() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (ada_cookie, ada) = crate::matching::tests::signed_up(&state, "ada@example.ca").await;
+        let (_, grace) = crate::matching::tests::signed_up(&state, "grace@example.ca").await;
+        let token = ada_cookie.split_once('=').unwrap().1.to_owned();
+        let hash = auth::session_token_hash(&token);
+        // Called inside Grace's own transaction: it finds Ada's session, and afterwards the
+        // transaction is still Grace's and nobody else's.
+        let mut transaction = db::as_user(&db.pool, grace).await.unwrap();
+        let found: (Uuid, String, String) = sqlx::query_as(
+            "SELECT session_user_id, session_email, session_role FROM app_session($1)",
+        )
+        .bind(&hash[..])
+        .fetch_one(&mut *transaction)
+        .await
+        .unwrap();
+        assert_eq!(
+            found,
+            (ada, "ada@example.ca".to_owned(), "candidate".to_owned())
+        );
+        let system: bool = sqlx::query_scalar("SELECT app_is_system()")
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+        assert!(!system);
+        let visible: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM users")
+            .fetch_all(&mut *transaction)
+            .await
+            .unwrap();
+        assert_eq!(visible, [grace]);
+        transaction.rollback().await.unwrap();
+        // A token nobody holds, or one past its time: nobody.
+        let nobody: Option<Uuid> =
+            sqlx::query_scalar("SELECT session_user_id FROM app_session($1)")
+                .bind(&[7_u8; 32][..])
+                .fetch_optional(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(nobody, None);
+        sqlx::query(
+            "UPDATE sessions SET expires_at = now() - interval '1 second' WHERE user_id = $1",
+        )
+        .bind(ada)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        let expired: Option<Uuid> =
+            sqlx::query_scalar("SELECT session_user_id FROM app_session($1)")
+                .bind(&hash[..])
+                .fetch_optional(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(expired, None);
+        db.drop_schema().await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
