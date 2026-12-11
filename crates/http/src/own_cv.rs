@@ -423,6 +423,11 @@ mod tests {
         let (_, still) = call(&state, &cookie, "GET", "/api/v1/cv", None).await;
         assert_eq!(still, edited);
 
+        // The download holds the person's edit, word for word.
+        assert_ne!(edited["cv"]["content"], evidence());
+        let (_, export) = call(&state, &cookie, "GET", "/api/v1/me/export", None).await;
+        assert_eq!(export["cv"]["content"], edited["cv"]["content"]);
+
         // Back to the CV as it was read; the format and details stay.
         let (_, back) = put(json!({ "content": null })).await;
         assert_eq!(back["cv"]["content"], evidence());

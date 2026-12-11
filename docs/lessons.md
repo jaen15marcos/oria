@@ -28,3 +28,5 @@ Rules learned the hard way. Read at the start of every session; add one line whe
 24. A check that reads, then writes (a count before an insert, an insert after a select) is a race the moment two requests arrive together: the write itself settles it (`ON CONFLICT`), or the check is made under a lock. Race tests run on several threads and look at what was stored.
 25. Anything that grows with use (the month's model calls, a table read by a column with no index) is measured at fifty times today's size before it is called fast.
 26. A test of a process-wide limit uses a limit of its own: other tests share the process and take turns from the real one.
+27. A permission is checked on every action that needs it, not on the first one only: a pending membership could edit and close a company's live roles because only publishing asked whether it was verified. A test signs in as each kind of member and tries every route.
+28. A reader of a published standard (robots.txt, JSON-LD) is tested against the standard's own cases, one by one, not against a reading of it: a prefix rule that looked cautious allowed five things RFC 9309 refuses.

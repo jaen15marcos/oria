@@ -24,12 +24,17 @@ function where(match: Match): string {
   return parts.join(" · ");
 }
 
+/** "Wealthsimple's", but "Achievers'": a name that ends in s takes the apostrophe alone. */
+export function possessive(name: string): string {
+  return /s$/i.test(name) ? `${name}'` : `${name}'s`;
+}
+
 /** Where the posting came from, in a few words: a person can always tell the two apart. */
 function source(match: Match): string | undefined {
   if (match.via) return `Jobs by ${match.via}`;
   if (match.origin === "employer") return `Posted on oria by ${match.employer}`;
   if (match.origin === "careers")
-    return `From ${match.employer}'s own careers site`;
+    return `From ${possessive(match.employer)} own careers site`;
   return undefined;
 }
 

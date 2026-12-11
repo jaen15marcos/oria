@@ -9,6 +9,7 @@ import type { ReactElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/Toast";
 import { Home } from "./Home";
+import { possessive } from "./MatchList";
 import css from "./Matches.css?raw";
 
 // The home screen says what it did in a toast, as the app gives it one.
@@ -345,4 +346,12 @@ it("offers a CV for each role only while tailored CVs are switched on", async ()
   render(<Home features={[]} />);
   await screen.findByText("Your churn models fit their retention work.");
   expect(screen.queryByRole("link", { name: /A CV for this role/ })).toBeNull();
+});
+
+it("writes a name that ends in s with the apostrophe alone", () => {
+  expect(possessive("Wealthsimple")).toBe("Wealthsimple's");
+  expect(possessive("Achievers")).toBe("Achievers'");
+  expect(possessive("RBC Royal Bank of Canada Branches")).toBe(
+    "RBC Royal Bank of Canada Branches'",
+  );
 });
