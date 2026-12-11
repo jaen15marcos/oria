@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { Cv, CvContact, CvContent } from "../api";
 import { Button } from "../components/Button";
 import { TextField } from "../components/TextField";
+import "./Forms.css";
 
 type Change = { contact?: CvContact; content?: CvContent | null };
 
@@ -25,7 +26,7 @@ function Area({
       </label>
       <textarea
         id={id}
-        className="field-input cv-area"
+        className="field-input form-area"
         rows={rows}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -115,7 +116,7 @@ export function CvEditor({
 
   return (
     <form
-      className="cv-editor"
+      className="form"
       aria-label="Edit your CV"
       onSubmit={(event) => {
         event.preventDefault();
@@ -125,11 +126,11 @@ export function CvEditor({
         void save(same ? { contact } : { contact, content: next });
       }}
     >
-      <p className="cv-lead">
+      <p className="lead-text">
         These are your words. Change them here and every format follows.
       </p>
-      <fieldset className="cv-group">
-        <legend className="cv-part">Your details</legend>
+      <fieldset className="form-group">
+        <legend className="part-heading">Your details</legend>
         <TextField
           label="Name"
           value={contact.name}
@@ -162,8 +163,8 @@ export function CvEditor({
         />
       </fieldset>
 
-      <fieldset className="cv-group">
-        <legend className="cv-part">Profile</legend>
+      <fieldset className="form-group">
+        <legend className="part-heading">Profile</legend>
         <Area
           label="A few sentences about you"
           rows={4}
@@ -172,12 +173,12 @@ export function CvEditor({
         />
       </fieldset>
 
-      <fieldset className="cv-group">
-        <legend className="cv-part">Experience</legend>
+      <fieldset className="form-group">
+        <legend className="part-heading">Experience</legend>
         {content.experience.map((one, index) => (
           <div
             key={index}
-            className="cv-item"
+            className="form-item"
             role="group"
             aria-label={`Role ${index + 1}`}
           >
@@ -191,7 +192,7 @@ export function CvEditor({
               value={one.employer}
               onChange={(employer) => job(index, { employer })}
             />
-            <div className="cv-pair">
+            <div className="form-pair">
               <TextField
                 label="From (year, or year and month)"
                 value={one.start ?? ""}
@@ -241,12 +242,12 @@ export function CvEditor({
         </Button>
       </fieldset>
 
-      <fieldset className="cv-group">
-        <legend className="cv-part">Education</legend>
+      <fieldset className="form-group">
+        <legend className="part-heading">Education</legend>
         {content.education.map((one, index) => (
           <div
             key={index}
-            className="cv-item"
+            className="form-item"
             role="group"
             aria-label={`Education ${index + 1}`}
           >
@@ -255,7 +256,7 @@ export function CvEditor({
               value={one.credential ?? ""}
               onChange={(credential) => school(index, { credential })}
             />
-            <div className="cv-pair">
+            <div className="form-pair">
               <TextField
                 label="School"
                 value={one.institution}
@@ -297,8 +298,8 @@ export function CvEditor({
         </Button>
       </fieldset>
 
-      <fieldset className="cv-group">
-        <legend className="cv-part">Skills</legend>
+      <fieldset className="form-group">
+        <legend className="part-heading">Skills</legend>
         <Area
           label="One on each line"
           rows={6}
@@ -309,12 +310,12 @@ export function CvEditor({
         />
       </fieldset>
 
-      <fieldset className="cv-group">
-        <legend className="cv-part">Projects</legend>
+      <fieldset className="form-group">
+        <legend className="part-heading">Projects</legend>
         {content.projects.map((one, index) => (
           <div
             key={index}
-            className="cv-item"
+            className="form-item"
             role="group"
             aria-label={`Project ${index + 1}`}
           >
@@ -356,7 +357,7 @@ export function CvEditor({
         </Button>
       </fieldset>
 
-      <div className="cv-actions">
+      <div className="form-actions">
         <Button variant="primary" type="submit" disabled={busy}>
           Save
         </Button>

@@ -36,6 +36,17 @@ const Applications = lazy(() =>
     default: module.Applications,
   })),
 );
+const Employer = lazy(() =>
+  import("./screens/Employer").then((module) => ({ default: module.Employer })),
+);
+const PostingEditor = lazy(() =>
+  import("./screens/PostingEditor").then((module) => ({
+    default: module.PostingEditor,
+  })),
+);
+const JobPage = lazy(() =>
+  import("./screens/JobPage").then((module) => ({ default: module.JobPage })),
+);
 // Settings are opened rarely, and bring the sheet with them: loaded when first opened.
 const Settings = lazy(() =>
   import("./screens/Settings").then((module) => ({ default: module.Settings })),
@@ -202,6 +213,28 @@ function SignedIn({
     return (
       <Suspense fallback={<main aria-busy="true" />}>
         <Cv features={features} />
+      </Suspense>
+    );
+  }
+  // The hiring side: the person's companies, a new role for one, or a role being edited.
+  const editing = /^\/employer\/(new|postings)\/([\w-]+)$/.exec(path);
+  const job = /^\/jobs\/([\w-]+)$/.exec(path);
+  if (path === "/employer" || editing || job) {
+    return (
+      <Suspense fallback={<main aria-busy="true" />}>
+        {job ? (
+          <JobPage key={path} id={job[1] as string} features={features} />
+        ) : editing ? (
+          <PostingEditor
+            key={path}
+            features={features}
+            {...(editing[1] === "new"
+              ? { company: editing[2] }
+              : { id: editing[2] })}
+          />
+        ) : (
+          <Employer features={features} />
+        )}
       </Suspense>
     );
   }

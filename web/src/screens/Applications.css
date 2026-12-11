@@ -3,6 +3,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-16) var(--space-8);
+  margin: 0;
 }
 
 .stage-counts dt {
@@ -12,6 +13,7 @@
 }
 
 .stage-counts dd {
+  margin: 0;
   font: var(--font-title);
   letter-spacing: var(--tracking-title);
 }
@@ -24,6 +26,9 @@
 
 .applications {
   display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .application {

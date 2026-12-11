@@ -1,0 +1,91 @@
+/* The hiring side: each company, then its roles by state. */
+.employer-company,
+.employer-group {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+
+.employer-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.employer-state {
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
+  color: var(--color-secondary-text);
+}
+
+.employer-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.employer-row {
+  display: grid;
+  gap: var(--space-4);
+  padding-block: var(--space-16);
+  border-top: var(--pixel) solid var(--color-separator);
+}
+
+.employer-title {
+  font: var(--font-headline);
+  letter-spacing: var(--tracking-headline);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: break-word;
+}
+
+/* The editor: a choice among a few, and a list of things to tick. */
+.posting-select {
+  min-height: var(--field);
+  width: 100%;
+  padding: 0 var(--space-16);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--field-surface, var(--color-surface));
+  font: var(--font-body);
+  letter-spacing: var(--tracking-body);
+  color: var(--color-label);
+}
+
+.posting-ticks {
+  display: grid;
+  gap: var(--space-4) var(--space-16);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@media (min-width: 768px) {
+  .posting-ticks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.posting-ticks label {
+  display: flex;
+  gap: var(--space-12);
+  align-items: center;
+  min-height: var(--target);
+}
+
+.posting-ticks legend {
+  padding: 0 0 var(--space-8);
+}
+
+/* What still stands between a draft and the board, and wording to think again about. */
+.posting-todo {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: var(--space-16) var(--space-16) var(--space-16) var(--space-32);
+  border-radius: var(--radius-card);
+  background: var(--color-inset);
+}

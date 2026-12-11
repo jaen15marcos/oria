@@ -18,6 +18,7 @@ import { navigate } from "../router";
 import { CvEditor } from "./CvEditor";
 import { Frame } from "./Frame";
 import "./Cv.css";
+import "./Forms.css";
 
 type Change = {
   format?: string;
@@ -101,13 +102,13 @@ export function Cv({ features }: { features: string[] }) {
         />
       ) : (
         <div className="cv-screen">
-          <p className="cv-lead">
+          <p className="lead-text">
             One CV, eight ways to set it. The words are yours, as they were read
             from the CV you added. A format changes how they look, never what
             they say.
           </p>
           <section className="cv-formats" aria-labelledby="cv-formats">
-            <h2 id="cv-formats" className="cv-part">
+            <h2 id="cv-formats" className="part-heading">
               Choose a format
             </h2>
             <ul className="cv-gallery">
@@ -135,22 +136,22 @@ export function Cv({ features }: { features: string[] }) {
           </section>
           <section className="cv-chosen" aria-labelledby="cv-chosen">
             <div className="cv-chosen-head">
-              <h2 id="cv-chosen" className="cv-part">
+              <h2 id="cv-chosen" className="part-heading">
                 {chosen.name}
               </h2>
-              <p className="cv-note">
+              <p className="note-text">
                 {chosen.note}
                 {chosen.oneColumn
                   ? ""
                   : " Its columns are best sent to a person: for a form that reads a CV by machine, choose Plain."}
               </p>
               {cv.contact.name === "" && (
-                <p className="cv-note">
+                <p className="note-text">
                   Your name and phone number are not kept when a CV is read. Add
                   them under Edit, once, for every format.
                 </p>
               )}
-              <div className="cv-actions">
+              <div className="form-actions">
                 <Button variant="primary" onClick={() => window.print()}>
                   Download PDF
                 </Button>
@@ -158,7 +159,7 @@ export function Cv({ features }: { features: string[] }) {
                   Edit
                 </Button>
               </div>
-              <p className="cv-help">
+              <p className="note-text">
                 Download PDF opens your browser&apos;s print window: choose
                 &quot;Save as PDF&quot; there. The page is US Letter.
               </p>

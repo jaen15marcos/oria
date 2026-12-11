@@ -1,0 +1,35 @@
+/* A role as a candidate reads it: one column of short parts. */
+.posting {
+  display: grid;
+  gap: var(--space-24);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.posting section {
+  display: grid;
+  gap: var(--space-12);
+  justify-items: start;
+}
+
+.posting-facts {
+  font: var(--font-headline);
+  letter-spacing: var(--tracking-headline);
+}
+
+/* The employer's own paragraphs keep their line breaks. */
+.posting-text {
+  white-space: pre-line;
+}
+
+.posting-lines {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding-inline-start: var(--space-20);
+}
+
+.posting-site {
+  color: inherit;
+  text-underline-offset: var(--underline-offset);
+}

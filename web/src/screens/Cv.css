@@ -1,19 +1,8 @@
 /* The CV screen: a gallery of the person's CV in each format, then the chosen one large. */
-.cv-screen,
-.cv-editor {
+.cv-screen {
   display: grid;
   gap: var(--space-32);
   min-width: 0;
-}
-
-.cv-lead {
-  color: var(--color-secondary-text);
-}
-
-.cv-part {
-  padding: 0;
-  font: var(--font-headline);
-  letter-spacing: var(--tracking-headline);
 }
 
 .cv-formats,
@@ -88,61 +77,8 @@
   outline-offset: var(--focus-offset);
 }
 
-.cv-note,
-.cv-help {
-  font: var(--font-subheadline);
-  letter-spacing: var(--tracking-subheadline);
-  color: var(--color-secondary-text);
-}
-
-.cv-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-12);
-  align-items: center;
-}
-
 .cv-preview {
   max-width: var(--paper-max);
-}
-
-/* The editor: one group of fields for each part of the CV. */
-.cv-group {
-  display: grid;
-  gap: var(--space-16);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.cv-item {
-  display: grid;
-  gap: var(--space-12);
-  padding: var(--space-16);
-  border-radius: var(--radius-card);
-  background: var(--color-inset);
-  /* Fields stand on the group's grey: they take the page's colour to stay visible. */
-  --field-surface: var(--color-background);
-}
-
-.cv-item .button {
-  justify-self: start;
-}
-
-.cv-pair {
-  display: grid;
-  gap: var(--space-12);
-}
-
-@media (min-width: 768px) {
-  .cv-pair {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.cv-area {
-  resize: vertical;
 }
 
 /*

@@ -247,6 +247,170 @@ export const ownCv = {
     ),
 };
 
+/** A role as an employer writes it (the server's `employer::posting::Posting`). */
+export type PostingDetails = {
+  title: string;
+  department: string;
+  employment_type:
+    "full_time" | "part_time" | "contract" | "internship" | "temporary";
+  workplace: "remote" | "hybrid" | "on_site";
+  location: string;
+  vacancies: number;
+  overview: string;
+  responsibilities: string[];
+  required: string[];
+  preferred: string[];
+  skills: string[];
+  min_years: number | null;
+  education: string;
+  certifications: string[];
+  benefits: string;
+  pay_min: number | null;
+  pay_max: number | null;
+  currency: "CAD" | "USD";
+  industry: string;
+  keywords: string[];
+  apply_by: "link" | "email";
+  apply_to: string;
+  deadline: string | null;
+  questions: string[];
+  instructions: string;
+  contact: string;
+  /** Whom it is aimed at: the kind of role, the level, the place. Nothing else exists. */
+  audience: {
+    roles: string[];
+    levels: ("early" | "mid" | "senior")[];
+    cities: string[];
+  };
+};
+
+export const EMPTY_POSTING: PostingDetails = {
+  title: "",
+  department: "",
+  employment_type: "full_time",
+  workplace: "on_site",
+  location: "",
+  vacancies: 1,
+  overview: "",
+  responsibilities: [],
+  required: [],
+  preferred: [],
+  skills: [],
+  min_years: null,
+  education: "",
+  certifications: [],
+  benefits: "",
+  pay_min: null,
+  pay_max: null,
+  currency: "CAD",
+  industry: "",
+  keywords: [],
+  apply_by: "link",
+  apply_to: "",
+  deadline: null,
+  questions: [],
+  instructions: "",
+  contact: "",
+  audience: { roles: [], levels: [], cities: [] },
+};
+
+export type PostingStatus = "draft" | "published" | "paused" | "closed";
+
+/** A posting as its editor needs it: the words, what is missing, what to reword. */
+export type EmployerPosting = {
+  id: string;
+  company_id: string;
+  status: PostingStatus;
+  details: PostingDetails;
+  views: number;
+  applications: number;
+  job_id: string | null;
+  problems: { field: string; message: string }[];
+  cautions: { phrase: string; why: string }[];
+};
+
+export type EmployerCompany = {
+  id: string;
+  name: string;
+  website: string | null;
+  description: string | null;
+  /** The person's own standing: pending until oria has checked the claim. */
+  status: "pending" | "verified";
+  verified: boolean;
+  postings: {
+    id: string;
+    title: string;
+    status: PostingStatus;
+    views: number;
+    applications: number;
+    published_on: string | null;
+    closes_on: string | null;
+  }[];
+};
+
+/** A role posted here, as a candidate sees it. */
+export type PostedJob = {
+  status: PostingStatus;
+  details: PostingDetails;
+  published_on: string | null;
+  company: {
+    name: string;
+    description: string | null;
+    website: string | null;
+    verified: boolean;
+  };
+};
+
+type Companies = { companies: EmployerCompany[] };
+const posted = (body: { posting: EmployerPosting }) => body.posting;
+
+export const employer = {
+  overview: () =>
+    api<Companies>("/api/v1/employer").then((body) => body.companies),
+  createCompany: (company: {
+    name: string;
+    website: string;
+    description: string;
+  }) =>
+    api<Companies>("/api/v1/employer/companies", {
+      method: "POST",
+      body: company,
+    }).then((body) => body.companies),
+  posting: (id: string) =>
+    api<{ posting: EmployerPosting }>(
+      `/api/v1/employer/postings/${encodeURIComponent(id)}`,
+    ).then(posted),
+  createPosting: (company: string, details: PostingDetails) =>
+    api<{ posting: EmployerPosting }>(
+      `/api/v1/employer/companies/${encodeURIComponent(company)}/postings`,
+      { method: "POST", body: details },
+    ).then(posted),
+  savePosting: (id: string, details: PostingDetails) =>
+    api<{ posting: EmployerPosting }>(
+      `/api/v1/employer/postings/${encodeURIComponent(id)}`,
+      { method: "PUT", body: details },
+    ).then(posted),
+  setStatus: (id: string, status: PostingStatus) =>
+    api<{ posting: EmployerPosting }>(
+      `/api/v1/employer/postings/${encodeURIComponent(id)}/status`,
+      { method: "POST", body: { status } },
+    ).then(posted),
+  duplicate: (id: string) =>
+    api<{ posting: EmployerPosting }>(
+      `/api/v1/employer/postings/${encodeURIComponent(id)}/duplicate`,
+      { method: "POST" },
+    ).then(posted),
+  /** About how many candidates the posting is aimed at: a count, never a person. */
+  reach: (id: string) =>
+    api<{ reach: { candidates: number | null; says: string } }>(
+      `/api/v1/employer/postings/${encodeURIComponent(id)}/reach`,
+    ).then((body) => body.reach.says),
+  job: (id: string) =>
+    api<{ job: PostedJob }>(`/api/v1/jobs/${encodeURIComponent(id)}`).then(
+      (body) => body.job,
+    ),
+};
+
 /** The stages an application moves through, in order, each with the word shown for it. */
 export const STAGES = [
   ["prepared", "Prepared"],
