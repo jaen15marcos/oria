@@ -20,6 +20,13 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  /*
+   * Its width never depends on what is in it, and saying so matters: each small page sizes its
+   * type from its own width (CvSheet.css), so without this every pass the grids above make to
+   * size their columns laid all eight pages out again, and the screen showed seconds late on a
+   * phone (docs/LOAD.md). With it, they are laid out once.
+   */
+  container-type: inline-size;
 }
 
 @media (min-width: 768px) {
