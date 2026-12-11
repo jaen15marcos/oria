@@ -55,6 +55,27 @@ pub struct AppState {
     /// The program that reads PDFs in a separate process (`app extract`, objective 19); `None`
     /// sends PDFs to the model whole.
     pub extractor: Option<std::path::PathBuf>,
+    /// One matching run at a time for each person in this process (`matching::run_for`).
+    pub runs: std::sync::Arc<PerPerson>,
+}
+
+/// A lock for each person, so that one kind of work runs once at a time for them in this
+/// process. Striped: a person's id picks one of a fixed number of locks, so nothing grows
+/// with the number of people, and two people share a lock too rarely to notice.
+pub struct PerPerson(Vec<tokio::sync::Mutex<()>>);
+
+impl Default for PerPerson {
+    fn default() -> Self {
+        Self((0..1024).map(|_| tokio::sync::Mutex::new(())).collect())
+    }
+}
+
+impl PerPerson {
+    /// Waits for the person's turn and holds it until the guard is dropped.
+    pub async fn turn(&self, person: uuid::Uuid) -> tokio::sync::MutexGuard<'_, ()> {
+        let stripe = (person.as_u128() % self.0.len() as u128) as usize;
+        self.0[stripe].lock().await
+    }
 }
 
 /// The ceilings used when the configuration does not set them (spec 6.5, OWNER SET).
@@ -81,6 +102,7 @@ impl AppState {
             flags,
             ai: std::sync::Arc::new(gateway),
             extractor: None,
+            runs: std::sync::Arc::default(),
         }
     }
 }

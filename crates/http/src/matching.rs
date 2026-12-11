@@ -244,6 +244,10 @@ pub struct Run {
 
 /// Runs matching for one user. Nothing happens before the profile is complete.
 pub async fn run_for(state: &AppState, user: Uuid) -> Result<Run, sqlx::Error> {
+    // One run at a time for a person in this process: two tabs, or a visit while the worker
+    // runs them, would otherwise both ask the model about the same new roles. The second
+    // waits, and then finds the first one's reasons kept and asks for nothing.
+    let _turn = state.runs.turn(user).await;
     let mut transaction = db::as_user(&state.pool, user).await?;
     let inputs = inputs(&mut transaction, user).await?;
     if !inputs.profile.completed {

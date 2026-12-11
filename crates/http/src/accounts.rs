@@ -460,10 +460,14 @@ fn header_value(text: &str) -> Result<HeaderValue, ApiError> {
 /// limit (LOG #105). The others wait their turn without holding memory.
 fn hashing() -> &'static tokio::sync::Semaphore {
     static PERMITS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
-    PERMITS.get_or_init(|| {
-        let cores = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
-        tokio::sync::Semaphore::new(cores.clamp(1, 8))
-    })
+    PERMITS.get_or_init(|| tokio::sync::Semaphore::new(hashing_limit()))
+}
+
+/// One hash at a time per core, at most eight.
+fn hashing_limit() -> usize {
+    std::thread::available_parallelism()
+        .map_or(2, std::num::NonZeroUsize::get)
+        .clamp(1, 8)
 }
 
 /// The longest a sign-up or sign-in waits for its turn before it is told the server is busy.
@@ -474,14 +478,15 @@ const HASHING_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ApiError> {
-    bounded(work, HASHING_WAIT).await
+    bounded(hashing(), work, HASHING_WAIT).await
 }
 
 async fn bounded<T: Send + 'static>(
+    turns: &tokio::sync::Semaphore,
     work: impl FnOnce() -> T + Send + 'static,
     wait: std::time::Duration,
 ) -> Result<T, ApiError> {
-    let _turn = tokio::time::timeout(wait, hashing().acquire())
+    let _turn = tokio::time::timeout(wait, turns.acquire())
         .await
         .map_err(|_| ApiError::busy())?
         .map_err(|_| ApiError::from_status(StatusCode::INTERNAL_SERVER_ERROR))?;
@@ -607,18 +612,27 @@ mod tests {
     async fn passwords_are_hashed_a_few_at_a_time_and_a_long_wait_is_answered_busy() {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicUsize, Ordering};
-        let limit = hashing().available_permits();
-        assert!((1..=8).contains(&limit));
+        assert!((1..=8).contains(&hashing_limit()));
+        // A set of turns of its own: other tests sign people up at the same time.
+        let limit = 3;
+        let turns = Arc::new(tokio::sync::Semaphore::new(limit));
         let (running, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
         let mut all = tokio::task::JoinSet::new();
         for _ in 0..(limit * 6) {
-            let (running, most) = (running.clone(), most.clone());
-            all.spawn(blocking(move || {
-                let now = running.fetch_add(1, Ordering::SeqCst) + 1;
-                most.fetch_max(now, Ordering::SeqCst);
-                std::thread::sleep(std::time::Duration::from_millis(20));
-                running.fetch_sub(1, Ordering::SeqCst);
-            }));
+            let (running, most, turns) = (running.clone(), most.clone(), turns.clone());
+            all.spawn(async move {
+                bounded(
+                    &turns,
+                    move || {
+                        let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                        most.fetch_max(now, Ordering::SeqCst);
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        running.fetch_sub(1, Ordering::SeqCst);
+                    },
+                    HASHING_WAIT,
+                )
+                .await
+            });
         }
         while let Some(done) = all.join_next().await {
             assert!(done.unwrap().is_ok());
@@ -627,18 +641,14 @@ mod tests {
         assert_eq!(most.load(Ordering::SeqCst), limit);
 
         // Every turn taken: a request that cannot get one in time is told to come back.
-        let held = hashing()
-            .acquire_many(u32::try_from(limit).unwrap())
-            .await
-            .unwrap();
-        let answer = bounded(|| (), std::time::Duration::from_millis(50)).await;
-        assert_eq!(answer.unwrap_err(), ApiError::busy());
-        drop(held);
-        assert!(
-            bounded(|| (), std::time::Duration::from_millis(50))
-                .await
-                .is_ok()
+        let held = turns.acquire_many(3).await.unwrap();
+        let short = std::time::Duration::from_millis(50);
+        assert_eq!(
+            bounded(&turns, || (), short).await.unwrap_err(),
+            ApiError::busy()
         );
+        drop(held);
+        assert!(bounded(&turns, || (), short).await.is_ok());
     }
 
     #[tokio::test]

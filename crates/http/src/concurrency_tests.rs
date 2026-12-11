@@ -457,3 +457,62 @@ async fn senders_at_the_same_moment_write_one_reminder_and_one_summary() {
     assert_eq!(written, kinds.len());
     db.drop_schema().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn one_person_refreshing_from_many_tabs_asks_the_model_once() {
+    use std::sync::Arc;
+    let db = TestDb::migrated().await;
+    // A model that answers every call with the same ranking, and counts the calls.
+    let (_, ada) = signed_up(&server(&db).await, "ada@example.ca").await;
+    ready(&db, ada, "citizen_pr").await;
+    let jobs: Vec<Uuid> = {
+        let mut made = Vec::new();
+        for n in 0..3 {
+            made.push(
+                posting(
+                    &db,
+                    &format!("Data Scientist {n}"),
+                    "Wealthsimple",
+                    json!({}),
+                )
+                .await,
+            );
+        }
+        made
+    };
+    let answer = json!({ "matches": jobs.iter().map(|id| json!({ "job": id, "reason": "Your churn models fit their retention work." })).collect::<Vec<_>>() }).to_string();
+    let provider = ai::testing::Scripted::new(
+        "main",
+        (0..10)
+            .map(|_| ai::testing::Scripted::text(&answer))
+            .collect(),
+    );
+    let gateway = ai::Gateway::new(
+        vec![provider.clone() as Arc<dyn ai::ModelProvider>],
+        crate::ai_ledger::DbLedger::new(db.pool.clone()),
+        crate::DEFAULT_CEILINGS,
+    );
+    let state = AppState::with_gateway(db.pool.clone(), gateway);
+    let mut tabs = JoinSet::new();
+    for _ in 0..6 {
+        let state = state.clone();
+        tabs.spawn(async move { crate::matching::run_for(&state, ada).await.unwrap() });
+    }
+    while let Some(done) = tabs.join_next().await {
+        done.unwrap();
+    }
+    assert_eq!(
+        provider.asked().len(),
+        1,
+        "six tabs at once asked the model {} times",
+        provider.asked().len()
+    );
+    let reasons: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM matches WHERE user_id = $1 AND by_model")
+            .bind(ada)
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+    assert_eq!(reasons, 3);
+    db.drop_schema().await;
+}
