@@ -18,6 +18,10 @@
 - #83, your answers: a summary every two weeks (to people seen in the last 3 days; none when nothing new was found), and deleting an account by typing its email address.
 - #86, the product's name shows as "oria" on the first page and the sign-in screens (`web/src/brand.ts`) until you fix the name.
 - #89 to #91, the look you asked for (lumalabs.ai as the reference, on the first page and in the app). Choices made for you: the typeface is Schibsted Grotesk, an open-licence face close to the reference's Graphik, which would need a paid licence; the hero headline is "The world is for the brave." and the closing line is your second brand line; the pictures are the product's own screens with invented employers; the page says nothing about applying, prices or employers, because those are not built. Every sentence of the first page is in `web/src/site/Landing.tsx`: change any of them.
+- #115, #116, tailored CVs (behind the flag `tailoring`, off): a model rewrites only bullets and the summary, never a role, school, date, skill or project name, and a person may change a line only to what their CV says; Sonnet first, Opus after two failed checks. Turn the flag on once your model key and ceilings are set (D-13).
+- #117, the employer side has no flag although spec 4 names `billing.employers.enabled` (D-41); someone claiming a company others act for sees only their own drafts until you verify them.
+- #118, live updates (server-sent events) need a stream crate not in spec section 8 (D-42); until then screens show what was there when they opened.
+- #119, 10 sign-ups and 30 CV uploads an hour per network address; behind a balancer nothing is limited until you name it in `APP_TRUSTED_PROXIES` (item 7 below).
 
 ## Things only you can do
 
