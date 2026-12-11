@@ -12,7 +12,7 @@ SELECT 'greenhouse', 'bench-' || n, 'Employer ' || n FROM generate_series(1, 200
 INSERT INTO jobs (board_id, external_id, employer, title, location, remote, city_ids, role_ids, seniority,
                   url, posted_at, pay_min, pay_max, description, raw, dedupe_key, employer_key)
 SELECT b.id, 'bench-' || n, b.employer,
-       (ARRAY['Senior ', '', '', 'Junior ', 'Staff '])[1 + n % 5]
+       (ARRAY['Senior ', '', '', 'Junior ', 'Staff '])[1 + (n / 10) % 5]
          || (ARRAY['Software Engineer', 'Web Developer', 'Data Scientist', 'Machine Learning Engineer',
                    'Data Engineer', 'Data Analyst', 'DevOps Engineer', 'Security Engineer', 'QA Engineer',
                    'Product Manager'])[1 + n % 10],
@@ -22,7 +22,8 @@ SELECT b.id, 'bench-' || n, b.employer,
        ARRAY[(ARRAY['software-engineer', 'web-developer', 'data-scientist', 'machine-learning-engineer',
                     'data-engineer', 'data-analyst', 'devops-engineer', 'security-engineer', 'qa-engineer',
                     'product-manager'])[1 + n % 10]],
-       (ARRAY['senior', 'mid', 'mid', 'early', 'senior'])[1 + n % 5],
+       -- Level and title prefix go together and are spread evenly over every kind of role.
+       (ARRAY['senior', 'mid', 'mid', 'early', 'senior'])[1 + (n / 10) % 5],
        'https://example.invalid/jobs/' || n,
        now() - make_interval(hours => (n * 7) % (45 * 24)),
        60000 + (n % 9) * 10000, 80000 + (n % 9) * 12000,

@@ -36,11 +36,18 @@ const MOST_ADDRESSES: usize = 100_000;
 /// How often, at most, a full list is looked through for addresses whose hour is over.
 const SWEEP: Duration = Duration::from_secs(60);
 
+/// Sign-in attempts one address may make in an hour. A session lasts 30 days, so even an
+/// office behind one address signs in rarely; an attacker trying passwords needs thousands.
+const SIGN_INS: usize = 30;
+
 /// What is limited, each with its own count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
     SignUp,
     Upload,
+    /// Sign-in attempts, right or wrong: five wrong ones lock one address's account
+    /// (`accounts`), and this slows someone trying one password on many accounts.
+    SignIn,
 }
 
 /// A network: an address and how many of its leading bits must match.
@@ -118,6 +125,12 @@ fn private(address: IpAddr) -> bool {
     }
 }
 
+/// An address that stands for many callers and is never counted as one: a trusted proxy, or a
+/// private address nobody named.
+pub fn uncounted(address: IpAddr, proxies: &[Net]) -> bool {
+    private(address) || proxies.iter().any(|net| net.contains(address))
+}
+
 /// The caller's address, or `None` when it cannot be told apart from other callers'.
 pub fn client(peer: IpAddr, forwarded: Option<&str>, proxies: &[Net]) -> Option<IpAddr> {
     let trusted = |address: IpAddr| proxies.iter().any(|net| net.contains(address));
@@ -158,7 +171,8 @@ pub struct Limits {
 }
 
 impl Default for Limits {
-    /// Ten sign-ups and thirty CV uploads an hour from one address; no trusted proxy.
+    /// Ten sign-ups, thirty CV uploads and thirty sign-ins an hour from one address; no
+    /// trusted proxy.
     fn default() -> Self {
         Limits::new(10, 30, Vec::new())
     }
@@ -168,12 +182,23 @@ impl Limits {
     /// A limit of 0 is none.
     pub fn new(sign_ups: usize, uploads: usize, proxies: Vec<Net>) -> Self {
         Limits {
-            most: HashMap::from([(Action::SignUp, sign_ups), (Action::Upload, uploads)]),
+            most: HashMap::from([
+                (Action::SignUp, sign_ups),
+                (Action::Upload, uploads),
+                (Action::SignIn, SIGN_INS),
+            ]),
             proxies,
             seen: Mutex::default(),
             room: MOST_ADDRESSES,
             warned: AtomicBool::new(false),
         }
+    }
+
+    /// The same limits, with another number of sign-ins an hour.
+    #[cfg(test)]
+    fn with_sign_ins(mut self, most: usize) -> Self {
+        self.most.insert(Action::SignIn, most);
+        self
     }
 
     /// The same limits, remembering at most `addresses` addresses.
@@ -284,6 +309,11 @@ async fn limited(state: &AppState, action: Action, request: Request, next: Next)
 /// The limit on sign-ups, as a layer of the sign-up route.
 pub async fn sign_ups(State(state): State<AppState>, request: Request, next: Next) -> Response {
     limited(&state, Action::SignUp, request, next).await
+}
+
+/// The limit on sign-in attempts, as a layer of the sign-in route.
+pub async fn sign_ins(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    limited(&state, Action::SignIn, request, next).await
 }
 
 /// The limit on CV uploads (a file or pasted text), as a layer of those routes.
@@ -526,6 +556,29 @@ mod tests {
                 assert_ne!(response.status(), 429);
             }
             assert_eq!(send(from(&state, caller), paste()).await.status(), 429);
+
+            // Sign-ins, right or wrong, have a count of their own: one password tried on many
+            // accounts from one address is stopped.
+            state.limits = Arc::new(Limits::new(10, 2, Vec::new()).with_sign_ins(3));
+            let sign_in = |email: &str| {
+                Request::post("/api/v1/auth/sign-in")
+                    .header(header::ORIGIN, "http://localhost")
+                    .header(header::HOST, "localhost")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({ "email": email, "password": "Winter2026!" }).to_string(),
+                    ))
+                    .unwrap()
+            };
+            for n in 0..3 {
+                let response =
+                    send(from(&state, caller), sign_in(&format!("p{n}@example.ca"))).await;
+                assert_eq!(response.status(), 401, "sign-in {n}");
+            }
+            let fourth = send(from(&state, caller), sign_in("p3@example.ca")).await;
+            assert_eq!(fourth.status(), 429);
+            let elsewhere = send(from(&state, [198, 51, 100, 9]), sign_in("p3@example.ca")).await;
+            assert_eq!(elsewhere.status(), 401);
             db.drop_schema().await;
         }
     }

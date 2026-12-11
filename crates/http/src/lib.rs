@@ -8,6 +8,7 @@ pub mod companies;
 #[cfg(test)]
 mod concurrency_tests;
 pub mod config;
+pub mod connections;
 pub mod cv;
 pub mod data_rights;
 pub mod db;
@@ -141,7 +142,13 @@ fn routes(state: AppState) -> Router {
                 limits::sign_ups,
             )),
         )
-        .route("/api/v1/auth/sign-in", post(accounts::sign_in))
+        .route(
+            "/api/v1/auth/sign-in",
+            post(accounts::sign_in).layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                limits::sign_ins,
+            )),
+        )
         .route("/api/v1/auth/sign-out", post(accounts::sign_out))
         .route(
             "/api/v1/auth/sign-out-everywhere",
@@ -281,10 +288,11 @@ async fn serve(config: &Config) -> Result<(), String> {
     let pool = db::sized_pool(&config.database_url, config.pool_size())?;
     let mut state = AppState::with_gateway(pool.clone(), worker::gateway(pool, &config.models));
     state.extractor = std::env::current_exe().ok();
+    let proxies = limits::trusted(&config.trusted_proxies)?;
     state.limits = std::sync::Arc::new(limits::Limits::new(
         config.sign_ups_per_address_hour,
         config.uploads_per_address_hour,
-        limits::trusted(&config.trusted_proxies)?,
+        proxies.clone(),
     ));
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await
@@ -294,6 +302,8 @@ async fn serve(config: &Config) -> Result<(), String> {
     tracing::info!(bind = %config.bind, "listening");
     let every = Duration::from_secs(config.flags_refresh_seconds.get());
     let refresh = state.flags.clone().refresh_every(state.pool.clone(), every);
+    // Counted per address and closed when idle (`connections`).
+    let listener = connections::Guarded::new(listener, proxies, |peer| Some(peer.ip()));
     let served = serve_until(listener, router(&config.static_dir, state), stop).await;
     refresh.abort();
     served
