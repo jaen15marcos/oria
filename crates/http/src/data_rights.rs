@@ -28,6 +28,9 @@ const EXPORT: &str = "SELECT json_build_object(
     'companies_acted_for', coalesce((SELECT json_agg(json_build_object('company', c.name, 'role', m.role,
                 'status', m.status, 'since', m.created_at) ORDER BY m.created_at)
                 FROM company_members m JOIN companies c ON c.id = m.company_id WHERE m.user_id = $1), '[]'),
+    'postings_written', coalesce((SELECT json_agg(json_build_object('company', c.name, 'title', p.title,
+                'status', p.status, 'created_at', p.created_at) ORDER BY p.created_at)
+                FROM employer_postings p JOIN companies c ON c.id = p.company_id WHERE p.created_by = $1), '[]'),
     'cv', (SELECT json_build_object('format', format, 'contact', contact, 'content', content,
                 'updated_at', updated_at) FROM cvs WHERE user_id = $1),
     'tailored_cvs', coalesce((SELECT json_agg(json_build_object('title', j.title, 'employer', j.employer,
@@ -174,7 +177,9 @@ mod tests {
     }
 
     /// Every table that holds something about a person is named in `docs/DATA_MAP.md` and
-    /// read by the export. A migration that adds one fails here until both are done.
+    /// read by the export, found by its link to the person: a column `user_id`, or any other
+    /// column that refers to `users` (a posting's `created_by`). A migration that adds one
+    /// fails here until both are done.
     #[tokio::test]
     async fn every_table_about_a_person_is_in_the_data_map_and_in_the_export() {
         const MAP: &str = include_str!("../../../docs/DATA_MAP.md");
@@ -188,6 +193,33 @@ mod tests {
         .unwrap();
         tables.push("users".to_owned());
         assert!(tables.len() >= 13, "{tables:?}");
+        let links: Vec<(String, String)> = sqlx::query_as(
+            "SELECT c.conrelid::regclass::text, a.attname::text
+             FROM pg_constraint c
+             JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+             WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND a.attname <> 'user_id'
+             ORDER BY 1, 2",
+        )
+        .fetch_all(&db.admin)
+        .await
+        .unwrap();
+        assert!(
+            !links.is_empty(),
+            "the query found no other link to a person"
+        );
+        for (table, column) in &links {
+            // The table may sit under a schema name; the export and the map use the bare one.
+            let table = table.rsplit('.').next().unwrap_or(table);
+            assert!(
+                MAP.contains(&format!("`{table}`")) && MAP.contains(&format!("`{column}`")),
+                "docs/DATA_MAP.md does not name `{table}` and `{column}`"
+            );
+            assert!(
+                EXPORT.contains(&format!("FROM {table} "))
+                    && EXPORT.contains(&format!(".{column} = $1")),
+                "the export does not read `{table}` by `{column}`"
+            );
+        }
         for table in &tables {
             assert!(
                 MAP.contains(&format!("`{table}`")),

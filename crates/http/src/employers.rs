@@ -2,8 +2,10 @@
 //! (the owner's request of 2026-12-11; the rules are in the `employer` crate).
 //!
 //! A person acts for a company through a membership. A new one is 'pending' until oria's
-//! operator verifies it (`app companies verify <slug> <email>`); a pending member can write
-//! drafts, and nothing is shown to candidates until the membership is verified. A published
+//! operator verifies it (`app companies verify <slug> <email>`); a pending member sees and
+//! writes only the drafts they wrote themselves, and nothing is shown to candidates until the
+//! membership is verified. Someone claiming a company others already act for sees none of
+//! its roles before then. A published
 //! posting is a row of `jobs` on a board of source `employer`, so matching reaches
 //! candidates the way it does for any role, and a match says "posted on oria" rather than
 //! "from the careers site".
@@ -91,7 +93,9 @@ async fn everything(transaction: &mut Tx, user: Uuid) -> Result<Value, ApiError>
                 'published_on', to_char(p.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'),
                 'closes_on', to_char(p.closes_on, 'YYYY-MM-DD')
               ) ORDER BY p.updated_at DESC, p.id), '[]'::jsonb)
-              FROM employer_postings p WHERE p.company_id = c.id)
+              FROM employer_postings p WHERE p.company_id = c.id
+                -- Until verified, a member sees only the drafts they wrote.
+                AND (m.status = 'verified' OR (p.status = 'draft' AND p.created_by = m.user_id)))
           ) ORDER BY c.name, c.id), '[]'::jsonb)
          FROM company_members m JOIN companies c ON c.id = m.company_id
          WHERE m.user_id = $1 AND m.status <> 'refused'",
@@ -313,21 +317,51 @@ async fn one(transaction: &mut Tx, id: Uuid) -> Result<Value, ApiError> {
     }}))
 }
 
-/// The posting's company, after checking that the person may manage it.
+/// The posting's company, after checking that the person may manage it: a verified member
+/// manages every posting of the company; a pending one only the drafts they wrote, and for
+/// them any other posting is not there (404).
 async fn managed(
     transaction: &mut Tx,
     posting: Uuid,
     user: Uuid,
 ) -> Result<(Uuid, String), ApiError> {
-    let company: Uuid =
-        sqlx::query_scalar("SELECT company_id FROM employer_postings WHERE id = $1 FOR UPDATE")
-            .bind(posting)
-            .fetch_optional(&mut **transaction)
-            .await
-            .map_err(database)?
-            .ok_or_else(ApiError::not_found)?;
+    let (company, draft_of_theirs): (Uuid, bool) = sqlx::query_as(
+        "SELECT company_id, status = 'draft' AND created_by IS NOT DISTINCT FROM $2
+         FROM employer_postings WHERE id = $1 FOR UPDATE",
+    )
+    .bind(posting)
+    .bind(user)
+    .fetch_optional(&mut **transaction)
+    .await
+    .map_err(database)?
+    .ok_or_else(ApiError::not_found)?;
     let (_, status) = member(transaction, company, user).await?;
+    if status != "verified" && !draft_of_theirs {
+        return Err(ApiError::not_found());
+    }
     Ok((company, status))
+}
+
+/// Room for one more posting in the company, counted under its lock: members writing or
+/// copying at once cannot pass the limit together.
+async fn room_for_one(transaction: &mut Tx, company: Uuid) -> Result<(), ApiError> {
+    db::one_at_a_time(transaction, db::OneAtATime::Postings, company)
+        .await
+        .map_err(database)?;
+    let held: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM employer_postings WHERE company_id = $1")
+            .bind(company)
+            .fetch_one(&mut **transaction)
+            .await
+            .map_err(database)?;
+    if held >= MAX_POSTINGS {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "too_many_postings",
+            "This company has 200 postings. Remove some before adding more.",
+        ));
+    }
+    Ok(())
 }
 
 /// `POST /api/v1/employer/companies/{id}/postings`: a new draft from the posting sent.
@@ -340,23 +374,7 @@ pub async fn create_posting(
     let posting = read(body)?;
     let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
     member(&mut transaction, company, user.id).await?;
-    // Counted under the company's lock: its members writing at once cannot pass the limit.
-    db::one_at_a_time(&mut transaction, db::OneAtATime::Postings, company)
-        .await
-        .map_err(database)?;
-    let held: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM employer_postings WHERE company_id = $1")
-            .bind(company)
-            .fetch_one(&mut *transaction)
-            .await
-            .map_err(database)?;
-    if held >= MAX_POSTINGS {
-        return Err(ApiError::new(
-            StatusCode::CONFLICT,
-            "too_many_postings",
-            "This company has 200 postings. Remove some before adding more.",
-        ));
-    }
+    room_for_one(&mut transaction, company).await?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO employer_postings (company_id, created_by, title, details) VALUES ($1, $2, $3, $4) RETURNING id",
     )
@@ -538,6 +556,10 @@ pub async fn set_status(
     let to = body["status"].as_str().unwrap_or("");
     let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
     let (company, membership) = managed(&mut transaction, id, user.id).await?;
+    // Publishing, pausing and closing are for verified members only.
+    if membership != "verified" {
+        return Err(unverified());
+    }
     let (was, details): (String, Value) =
         sqlx::query_as("SELECT status, details FROM employer_postings WHERE id = $1")
             .bind(id)
@@ -606,7 +628,8 @@ pub async fn duplicate(
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
-    managed(&mut transaction, id, user.id).await?;
+    let (company, _) = managed(&mut transaction, id, user.id).await?;
+    room_for_one(&mut transaction, company).await?;
     let copy: Uuid = sqlx::query_scalar(
         "INSERT INTO employer_postings (company_id, created_by, title, details)
          SELECT company_id, $2, title, details FROM employer_postings WHERE id = $1 RETURNING id",
@@ -1379,6 +1402,172 @@ mod tests {
         .await
         .unwrap();
         assert_eq!((status.as_str(), open), ("closed", false));
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn someone_claiming_a_known_company_sees_and_changes_only_their_own_drafts_until_verified()
+     {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (ada, _) = signed_up(&state, "ada@northwind.example").await;
+        let (mallory, _) = signed_up(&state, "mallory@example.ca").await;
+        let name = json!({ "name": "Northwind Traders" });
+        let (status, made) = call(
+            &state,
+            &ada,
+            "POST",
+            "/api/v1/employer/companies",
+            Some(name.clone()),
+        )
+        .await;
+        assert_eq!(status, 201, "{made}");
+        let company = made["companies"][0]["id"].as_str().unwrap().to_owned();
+        assert!(
+            decide(&db.pool, "northwind-traders", "ada@northwind.example", true)
+                .await
+                .unwrap()
+        );
+        let postings = format!("/api/v1/employer/companies/{company}/postings");
+        let (_, live) = call(&state, &ada, "POST", &postings, Some(complete())).await;
+        let live = live["posting"]["id"].as_str().unwrap().to_owned();
+        let one = format!("/api/v1/employer/postings/{live}");
+        let (status, _) = call(
+            &state,
+            &ada,
+            "POST",
+            &format!("{one}/status"),
+            Some(json!({ "status": "published" })),
+        )
+        .await;
+        assert_eq!(status, 200);
+
+        // Mallory claims the same company: pending, and none of its roles are hers to see.
+        let (status, claimed) = call(
+            &state,
+            &mallory,
+            "POST",
+            "/api/v1/employer/companies",
+            Some(name),
+        )
+        .await;
+        assert_eq!(status, 201, "{claimed}");
+        assert_eq!(claimed["companies"][0]["status"], "pending");
+        assert_eq!(claimed["companies"][0]["postings"], json!([]));
+        let mut changed = complete();
+        changed["title"] = json!("Send your SIN to mallory@example.ca");
+        for (method, path, body) in [
+            ("GET", one.clone(), None),
+            ("PUT", one.clone(), Some(changed)),
+            (
+                "POST",
+                format!("{one}/status"),
+                Some(json!({ "status": "closed" })),
+            ),
+            (
+                "POST",
+                format!("{one}/status"),
+                Some(json!({ "status": "paused" })),
+            ),
+            ("POST", format!("{one}/duplicate"), None),
+            ("GET", format!("{one}/reach"), None),
+        ] {
+            let (status, _) = call(&state, &mallory, method, &path, body).await;
+            assert_eq!(status, 404, "{method} {path}");
+        }
+        let (title, closed): (String, bool) = sqlx::query_as(
+            "SELECT j.title, j.closed_at IS NOT NULL FROM jobs j
+             JOIN employer_postings p ON p.job_id = j.id WHERE p.id = $1::uuid",
+        )
+        .bind(&live)
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!((title.as_str(), closed), ("Data Scientist", false));
+
+        // Her own draft is hers to write, but not to publish or close until she is verified.
+        let (status, draft) = call(&state, &mallory, "POST", &postings, Some(complete())).await;
+        assert_eq!(status, 201, "{draft}");
+        let mine = format!(
+            "/api/v1/employer/postings/{}",
+            draft["posting"]["id"].as_str().unwrap()
+        );
+        assert_eq!(
+            call(&state, &mallory, "PUT", &mine, Some(complete()))
+                .await
+                .0,
+            200
+        );
+        for to in ["published", "closed"] {
+            let (status, answer) = call(
+                &state,
+                &mallory,
+                "POST",
+                &format!("{mine}/status"),
+                Some(json!({ "status": to })),
+            )
+            .await;
+            assert_eq!(
+                (status, answer["error"]["code"].as_str()),
+                (403, Some("company_unverified")),
+                "{to}"
+            );
+        }
+        let (_, seen) = call(&state, &mallory, "GET", "/api/v1/employer", None).await;
+        assert_eq!(
+            seen["companies"][0]["postings"].as_array().unwrap().len(),
+            1
+        );
+        // Ada, verified, manages both.
+        let (_, hers) = call(&state, &ada, "GET", "/api/v1/employer", None).await;
+        assert_eq!(
+            hers["companies"][0]["postings"].as_array().unwrap().len(),
+            2
+        );
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn copying_a_posting_counts_against_the_limit() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (ada, _) = signed_up(&state, "ada@northwind.example").await;
+        let (_, made) = call(
+            &state,
+            &ada,
+            "POST",
+            "/api/v1/employer/companies",
+            Some(json!({ "name": "Northwind Traders" })),
+        )
+        .await;
+        let company = made["companies"][0]["id"].as_str().unwrap().to_owned();
+        let postings = format!("/api/v1/employer/companies/{company}/postings");
+        let (_, first) = call(&state, &ada, "POST", &postings, Some(complete())).await;
+        let first = first["posting"]["id"].as_str().unwrap().to_owned();
+        sqlx::query(
+            "INSERT INTO employer_postings (company_id, title, details)
+             SELECT $1::uuid, 'Filler', '{}'::jsonb FROM generate_series(1, $2)",
+        )
+        .bind(&company)
+        .bind(i32::try_from(MAX_POSTINGS).unwrap() - 2)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        let copy = format!("/api/v1/employer/postings/{first}/duplicate");
+        assert_eq!(call(&state, &ada, "POST", &copy, None).await.0, 201);
+        let (status, refused) = call(&state, &ada, "POST", &copy, None).await;
+        assert_eq!(
+            (status, refused["error"]["code"].as_str()),
+            (409, Some("too_many_postings"))
+        );
+        let held: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM employer_postings WHERE company_id = $1::uuid",
+        )
+        .bind(&company)
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(held, MAX_POSTINGS);
         db.drop_schema().await;
     }
 }
