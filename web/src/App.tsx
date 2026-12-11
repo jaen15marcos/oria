@@ -27,6 +27,12 @@ const EditAnswer = lazy(() =>
     default: module.EditAnswer,
   })),
 );
+// Each of these is opened by some people and not by others: loaded when first opened.
+const Applications = lazy(() =>
+  import("./screens/Applications").then((module) => ({
+    default: module.Applications,
+  })),
+);
 // Settings are opened rarely, and bring the sheet with them: loaded when first opened.
 const Settings = lazy(() =>
   import("./screens/Settings").then((module) => ({ default: module.Settings })),
@@ -188,5 +194,13 @@ function SignedIn({
       </Suspense>
     );
   }
-  return <Home />;
+  const features = user.features ?? [];
+  if (path === "/applications" && features.includes("applications")) {
+    return (
+      <Suspense fallback={<main aria-busy="true" />}>
+        <Applications features={features} />
+      </Suspense>
+    );
+  }
+  return <Home features={features} />;
 }

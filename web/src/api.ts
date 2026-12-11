@@ -51,20 +51,32 @@ export function api<T>(
   });
 }
 
-export type User = { id: string; email: string; role: string };
+/** `features`: what is switched on for this person; a feature that is off is not offered. */
+export type User = {
+  id: string;
+  email: string;
+  role: string;
+  features?: string[];
+};
+
+type Session = { user: User; features?: string[] };
+const signedIn = (body: Session): User => ({
+  ...body.user,
+  features: body.features ?? [],
+});
 
 export const account = {
-  me: () => api<{ user: User }>("/api/v1/me").then((body) => body.user),
+  me: () => api<Session>("/api/v1/me").then(signedIn),
   signIn: (email: string, password: string) =>
-    api<{ user: User }>("/api/v1/auth/sign-in", {
+    api<Session>("/api/v1/auth/sign-in", {
       method: "POST",
       body: { email, password },
-    }).then((body) => body.user),
+    }).then(signedIn),
   signUp: (email: string, password: string, ageConfirmed: boolean) =>
-    api<{ user: User }>("/api/v1/auth/sign-up", {
+    api<Session>("/api/v1/auth/sign-up", {
       method: "POST",
       body: { email, password, age_confirmed: ageConfirmed },
-    }).then((body) => body.user),
+    }).then(signedIn),
   signOut: () => api<undefined>("/api/v1/auth/sign-out", { method: "POST" }),
   /** `email` is the account's address as the person typed it: the server checks it. */
   deleteAccount: (email: string) =>
@@ -160,6 +172,13 @@ export type Match = {
   via?: string | null;
   /** The person kept it: it stays on the list for as long as the posting is open. */
   saved: boolean;
+  /**
+   * Where the posting came from: the employer posted it here, it was read from the
+   * company's own careers site, or it came through an aggregator.
+   */
+  origin?: "employer" | "careers" | "aggregator";
+  /** The person has said they applied: it is in their applications. */
+  applied?: boolean;
 };
 
 /** What a person can say about a match; "none" takes a mark back. */
@@ -177,6 +196,38 @@ export const matches = {
       body: { mark },
     }),
   preview: () => api<{ count: number | null }>("/api/v1/profile/preview"),
+};
+
+/** The stages an application moves through, in order, each with the word shown for it. */
+export const STAGES = [
+  ["prepared", "Prepared"],
+  ["sent", "Applied"],
+  ["replied", "They replied"],
+  ["interview", "Interview"],
+  ["offer", "Offer"],
+  ["closed", "Closed"],
+] as const;
+export type Stage = (typeof STAGES)[number][0];
+
+/** One application: the role, where it stands, and when each change was made. */
+export type Application = {
+  /** The role's id, as in the matches. */
+  id: string;
+  title: string;
+  employer: string;
+  stage: Stage;
+  posting_open: boolean;
+  history: { stage: Stage; at: string }[];
+};
+
+export const applications = {
+  list: () => api<{ applications: Application[] }>("/api/v1/applications"),
+  /** Says where the application for this role stands; answers the list as it now is. */
+  setStage: (id: string, stage: Stage) =>
+    api<{ applications: Application[] }>(
+      `/api/v1/applications/${encodeURIComponent(id)}`,
+      { method: "PUT", body: { stage } },
+    ),
 };
 
 export type RoleOption = { id: string; label: string; family: string };

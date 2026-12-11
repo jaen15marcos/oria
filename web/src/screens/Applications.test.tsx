@@ -1,0 +1,196 @@
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { Applications } from "./Applications";
+import css from "./Applications.css?raw";
+
+const one = {
+  id: "j1",
+  title: "Data Scientist",
+  employer: "Wealthsimple",
+  stage: "sent",
+  posting_open: true,
+  history: [{ stage: "sent", at: "2026-12-11T15:00:00Z" }],
+};
+
+function server(
+  replies: Record<string, () => { status: number; body?: unknown }>,
+) {
+  const calls: { key: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init: RequestInit) => {
+      const key = `${init.method} ${path}`;
+      calls.push({
+        key,
+        body: init.body ? JSON.parse(init.body as string) : undefined,
+      });
+      const reply = replies[key]?.() ?? {
+        status: 500,
+        body: {
+          error: {
+            code: "internal",
+            message: "Something went wrong on our side.",
+          },
+        },
+      };
+      return new Response(JSON.stringify(reply.body), { status: reply.status });
+    }),
+  );
+  return calls;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+it("shows each application with its stage and dates, and how many stand at each stage", async () => {
+  server({
+    "GET /api/v1/applications": () => ({
+      status: 200,
+      body: {
+        applications: [
+          one,
+          {
+            ...one,
+            id: "j2",
+            title: "Data Analyst",
+            employer: "Shopify",
+            stage: "interview",
+            posting_open: false,
+            history: [
+              { stage: "sent", at: "2026-12-01T15:00:00Z" },
+              { stage: "interview", at: "2026-12-09T15:00:00Z" },
+            ],
+          },
+        ],
+      },
+    }),
+  });
+  render(<Applications features={["applications"]} />);
+  const list = await screen.findByRole("list", { name: "Your applications" });
+  const rows = within(list).getAllByRole("listitem");
+  expect(rows).toHaveLength(2);
+  expect(rows[0]?.textContent).toContain("Data ScientistWealthsimple");
+  expect(rows[0]?.textContent).toContain("Applied Dec 11");
+  // A posting that has closed is said to be; the application is still the person's.
+  expect(rows[1]?.textContent).toContain("Shopify · The posting has closed");
+  expect(rows[1]?.textContent).toContain("Applied Dec 1 · Interview Dec 9");
+  expect(
+    (screen.getByLabelText("Stage: Data Analyst") as HTMLSelectElement).value,
+  ).toBe("interview");
+  // The counts name all six stages, in order.
+  const counts = screen.getByLabelText("Applications by stage");
+  expect(
+    [...counts.querySelectorAll("div")].map((cell) => cell.textContent),
+  ).toEqual([
+    "Prepared0",
+    "Applied1",
+    "They replied0",
+    "Interview1",
+    "Offer0",
+    "Closed0",
+  ]);
+  expect(
+    screen
+      .getByRole("link", { name: "Applications" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
+});
+
+it("moves an application to another stage and shows the list as the server has it", async () => {
+  const calls = server({
+    "GET /api/v1/applications": () => ({
+      status: 200,
+      body: { applications: [one] },
+    }),
+    "PUT /api/v1/applications/j1": () => ({
+      status: 200,
+      body: {
+        applications: [
+          {
+            ...one,
+            stage: "offer",
+            history: [
+              ...one.history,
+              { stage: "offer", at: "2026-12-20T15:00:00Z" },
+            ],
+          },
+        ],
+      },
+    }),
+  });
+  render(<Applications features={["applications"]} />);
+  fireEvent.change(await screen.findByLabelText("Stage: Data Scientist"), {
+    target: { value: "offer" },
+  });
+  await screen.findByText("Applied Dec 11 · Offer Dec 20");
+  expect(calls.at(-1)).toEqual({
+    key: "PUT /api/v1/applications/j1",
+    body: { stage: "offer" },
+  });
+});
+
+it("says so when a change is refused, and leaves the list as it was", async () => {
+  server({
+    "GET /api/v1/applications": () => ({
+      status: 200,
+      body: { applications: [one] },
+    }),
+    "PUT /api/v1/applications/j1": () => ({
+      status: 409,
+      body: {
+        error: {
+          code: "too_many_changes",
+          message:
+            "This application has changed stage too many times for more to be kept.",
+        },
+      },
+    }),
+  });
+  render(<Applications features={["applications"]} />);
+  fireEvent.change(await screen.findByLabelText("Stage: Data Scientist"), {
+    target: { value: "closed" },
+  });
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "too many times",
+  );
+  expect(
+    (screen.getByLabelText("Stage: Data Scientist") as HTMLSelectElement).value,
+  ).toBe("sent");
+});
+
+it("says what to do when there are none, and when they cannot be loaded", async () => {
+  server({
+    "GET /api/v1/applications": () => ({
+      status: 200,
+      body: { applications: [] },
+    }),
+  });
+  const { unmount } = render(<Applications features={["applications"]} />);
+  expect(
+    await screen.findByRole("heading", { name: "No applications yet" }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "See your matches" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/"));
+  unmount();
+
+  server({});
+  render(<Applications features={["applications"]} />);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Something went wrong on our side.",
+  );
+});
+
+it("lays the counts three to a row on a phone and six from a tablet", () => {
+  expect(css).toContain("grid-template-columns: repeat(3, minmax(0, 1fr));");
+  expect(css).toMatch(
+    /@media \(min-width: 768px\) \{\s*\.stage-counts \{\s*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\);/,
+  );
+});

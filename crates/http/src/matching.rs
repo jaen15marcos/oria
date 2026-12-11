@@ -404,6 +404,7 @@ type MatchRow = (
     String,
     String,
     bool,
+    bool,
 );
 
 async fn list(state: &AppState, user: Uuid) -> Result<Value, sqlx::Error> {
@@ -411,7 +412,8 @@ async fn list(state: &AppState, user: Uuid) -> Result<Value, sqlx::Error> {
     let rows: Vec<MatchRow> = sqlx::query_as(
         "SELECT j.id, j.title, j.employer, j.location, j.remote, j.url, j.pay_min, j.pay_max,
                 to_char(j.posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), m.reason, b.source,
-                m.saved_at IS NOT NULL
+                m.saved_at IS NOT NULL,
+                EXISTS (SELECT 1 FROM applications a WHERE a.user_id = m.user_id AND a.job_id = j.id)
          FROM matches m JOIN jobs j ON j.id = m.job_id JOIN job_boards b ON b.id = j.board_id
          WHERE m.user_id = $1 AND m.reason IS NOT NULL AND j.closed_at IS NULL
            AND m.dismissed_at IS NULL
@@ -430,13 +432,20 @@ async fn list(state: &AppState, user: Uuid) -> Result<Value, sqlx::Error> {
     transaction.commit().await?;
     let matches: Vec<Value> = rows
         .into_iter()
-        .map(|(id, title, employer, location, remote, url, pay_min, pay_max, posted_on, reason, source, saved)| {
+        .map(|(id, title, employer, location, remote, url, pay_min, pay_max, posted_on, reason, source, saved, applied)| {
             // An aggregator's terms ask for its name beside its postings (objective 18).
             let via = (source == "adzuna").then_some("Adzuna");
+            // Where the posting came from, so a person can tell a role an employer posted
+            // here from one read off the company's own careers site.
+            let origin = match source.as_str() {
+                "employer" => "employer",
+                "adzuna" => "aggregator",
+                _ => "careers",
+            };
             json!({
                 "id": id, "title": title, "employer": employer, "location": location, "remote": remote,
                 "url": url, "pay_min": pay_min, "pay_max": pay_max, "posted_on": posted_on, "reason": reason,
-                "via": via, "saved": saved,
+                "via": via, "origin": origin, "saved": saved, "applied": applied,
             })
         })
         .collect();

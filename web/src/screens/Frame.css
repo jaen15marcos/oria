@@ -1,0 +1,29 @@
+/* One line of navigation under the title: words, the current one marked. It scrolls
+   sideways by itself when the words do not fit (a narrow phone, large text). */
+.main-nav {
+  display: flex;
+  gap: var(--space-24);
+  max-width: var(--content);
+  margin-inline: auto;
+  padding: 0 var(--gutter);
+  overflow-x: auto;
+  border-bottom: var(--pixel) solid var(--color-separator);
+}
+
+.main-nav a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--target);
+  border-bottom: var(--focus-ring) solid transparent;
+  font: var(--font-nav);
+  letter-spacing: var(--tracking-nav);
+  color: var(--color-secondary-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.main-nav a[aria-current="page"] {
+  border-bottom-color: currentColor;
+  color: var(--color-label);
+}

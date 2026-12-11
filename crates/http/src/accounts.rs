@@ -139,7 +139,13 @@ pub async fn sign_up(
         ));
     };
     let user = CurrentUser { id, email, role };
-    signed_in(transaction, StatusCode::CREATED, &user).await
+    signed_in(
+        transaction,
+        StatusCode::CREATED,
+        &user,
+        features(&state, user.id),
+    )
+    .await
 }
 
 /// `POST /api/v1/auth/sign-in`: 200 with the user and a session cookie; 401 for a wrong
@@ -204,7 +210,13 @@ pub async fn sign_in(
         .execute(&mut *transaction)
         .await
         .map_err(database)?;
-    signed_in(transaction, StatusCode::OK, &user).await
+    signed_in(
+        transaction,
+        StatusCode::OK,
+        &user,
+        features(&state, user.id),
+    )
+    .await
 }
 
 /// `POST /api/v1/auth/sign-out`: ends this session, if there is one, and clears the cookie.
@@ -289,9 +301,20 @@ pub async fn delete_account(
     Ok(signed_out())
 }
 
-/// `GET /api/v1/me`: the signed-in user, or 401.
-pub async fn me(user: CurrentUser) -> Json<Value> {
-    Json(json!({ "user": user.json() }))
+/// The switches a screen needs to know about: a feature that is off is not offered.
+const CLIENT_FEATURES: [&str; 2] = [crate::applications::FLAG, crate::tailoring::FLAG];
+
+fn features(state: &AppState, user: Uuid) -> Vec<&'static str> {
+    let flags = state.flags.current();
+    CLIENT_FEATURES
+        .into_iter()
+        .filter(|key| flags.is_enabled(key, Some(user)))
+        .collect()
+}
+
+/// `GET /api/v1/me`: the signed-in user and the features switched on for them, or 401.
+pub async fn me(State(state): State<AppState>, user: CurrentUser) -> Json<Value> {
+    Json(json!({ "user": user.json(), "features": features(&state, user.id) }))
 }
 
 /// Adds a session for `user` to `transaction`, commits it, and answers with the cookie.
@@ -299,6 +322,7 @@ async fn signed_in(
     mut transaction: sqlx::Transaction<'static, sqlx::Postgres>,
     status: StatusCode,
     user: &CurrentUser,
+    features: Vec<&'static str>,
 ) -> Result<Response, ApiError> {
     let (token, hash) = auth::new_session_token();
     sqlx::query(
@@ -321,7 +345,8 @@ async fn signed_in(
     let cookie = format!(
         "{COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age={SESSION_SECONDS}"
     );
-    let mut response = (status, Json(json!({ "user": user.json() }))).into_response();
+    let body = json!({ "user": user.json(), "features": features });
+    let mut response = (status, Json(body)).into_response();
     response
         .headers_mut()
         .insert(header::SET_COOKIE, header_value(&cookie)?);

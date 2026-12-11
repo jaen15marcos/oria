@@ -244,3 +244,79 @@ it("sets what can be done with a role on one row, the kept one with a tick", () 
   );
   expect(css).toContain('.match-actions [aria-pressed="true"]::before {');
 });
+
+it("lets a person say they applied, when applications are switched on", async () => {
+  window.history.replaceState(null, "", "/");
+  const calls = server({
+    "POST /api/v1/matches/refresh": () => ({
+      status: 200,
+      body: {
+        ran_at: null,
+        matches: [
+          { ...match, origin: "careers" },
+          {
+            ...match,
+            id: "j2",
+            title: "Data Analyst",
+            origin: "employer",
+            applied: true,
+          },
+        ],
+      },
+    }),
+    "PUT /api/v1/applications/j1": () => ({
+      status: 200,
+      body: { applications: [] },
+    }),
+  });
+  render(<Home features={["applications"]} />);
+  // Where each posting came from is said in words.
+  await screen.findByText("From Wealthsimple's own careers site");
+  expect(screen.getByText("Posted on oria by Wealthsimple")).toBeTruthy();
+  // One already applied for leads to the applications; the other can be marked.
+  expect(
+    screen
+      .getByRole("link", {
+        name: "Applied: Data Analyst. See your applications",
+      })
+      .getAttribute("href"),
+  ).toBe("/applications");
+  fireEvent.click(
+    screen.getByRole("button", { name: "I applied: Data Scientist" }),
+  );
+  await screen.findByRole("link", {
+    name: "Applied: Data Scientist. See your applications",
+  });
+  expect(calls.at(-1)).toEqual({
+    key: "PUT /api/v1/applications/j1",
+    body: { stage: "sent" },
+  });
+  const status = screen.getByRole("status");
+  expect(status.textContent).toContain("Kept in your applications as applied.");
+  fireEvent.click(within(status).getByRole("button", { name: "See them" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/applications"));
+  window.history.replaceState(null, "", "/");
+});
+
+it('does not offer "I applied" when applications are off, and says when it fails', async () => {
+  server({
+    "POST /api/v1/matches/refresh": () => ({
+      status: 200,
+      body: { ran_at: null, matches: [match] },
+    }),
+  });
+  const { unmount } = render(<Home />);
+  await screen.findByRole("list", { name: "Roles that fit you" });
+  expect(screen.queryByRole("button", { name: /I applied/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Applications" })).toBeNull();
+  unmount();
+
+  render(<Home features={["applications"]} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "I applied: Data Scientist" }),
+  );
+  expect((await screen.findByRole("alert")).textContent).toBe("No.");
+  expect(
+    screen.getByRole("button", { name: "I applied: Data Scientist" }),
+  ).toBeTruthy();
+});

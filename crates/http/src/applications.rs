@@ -6,9 +6,9 @@
 //! The stage is the person's own word. The product sends nothing, so nothing here says
 //! that it did: "sent" means the person told us they sent it.
 //!
-//! The screen that shows them is not built yet, and the owner has not settled the list of
-//! stages (D-17 in `docs/OPEN_DECISIONS.md`). Until then the feature is behind the flag
-//! `applications`, which is off: both routes answer 404, as if they did not exist.
+//! The feature is behind the flag `applications`, on since migration 0022 (the owner asked
+//! for it to be finished on 2026-12-11; the six stages are the suggested list of D-17 in
+//! `docs/OPEN_DECISIONS.md`). Switched off, both routes answer 404, as if they did not exist.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -236,8 +236,17 @@ mod tests {
         let all = "/api/v1/applications";
         let sent = Some(json!({ "stage": "sent" }));
 
-        // Behind its flag, which the migration leaves off: the routes are not there.
+        // Behind its flag: switched off, the routes are not there.
+        sqlx::query("UPDATE feature_flags SET enabled = false WHERE key = $1")
+            .bind(FLAG)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        assert!(state.flags.refresh(&db.admin).await);
         assert_eq!(call(&state, &cookie, "GET", all, None).await.0, 404);
+        // Nothing is on for them, and the session says so.
+        let (_, me) = call(&state, &cookie, "GET", "/api/v1/me", None).await;
+        assert_eq!(me["features"], json!([]));
         assert_eq!(
             call(&state, &cookie, "PUT", &one, sent.clone()).await.0,
             404
@@ -250,6 +259,9 @@ mod tests {
         .await
         .unwrap();
         assert!(state.flags.refresh(&db.admin).await);
+
+        let (_, me) = call(&state, &cookie, "GET", "/api/v1/me", None).await;
+        assert_eq!(me["features"], json!(["applications"]));
 
         // Nothing yet; and a role that is not a match of theirs cannot be started.
         let (status, none) = call(&state, &cookie, "GET", all, None).await;
@@ -290,6 +302,10 @@ mod tests {
         assert_eq!(status, 200, "{first}");
         let application = &first["applications"][0];
         assert_eq!(application["id"], json!(job));
+        // The match says it was applied for, and where its posting came from.
+        let (_, matches) = call(&state, &cookie, "GET", "/api/v1/matches", None).await;
+        assert_eq!(matches["matches"][0]["applied"], true, "{matches}");
+        assert_eq!(matches["matches"][0]["origin"], "careers");
         assert_eq!(application["title"], "Data Scientist");
         assert_eq!(application["employer"], "Wealthsimple");
         assert_eq!(application["stage"], "sent");

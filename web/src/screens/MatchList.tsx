@@ -1,5 +1,6 @@
 import type { Mark, Match } from "../api";
 import { Button } from "../components/Button";
+import { Link } from "../router";
 import "./Matches.css";
 
 const money = new Intl.NumberFormat("en-CA", {
@@ -23,18 +24,30 @@ function where(match: Match): string {
   return parts.join(" · ");
 }
 
+/** Where the posting came from, in a few words: a person can always tell the two apart. */
+function source(match: Match): string | undefined {
+  if (match.via) return `Jobs by ${match.via}`;
+  if (match.origin === "employer") return `Posted on oria by ${match.employer}`;
+  if (match.origin === "careers")
+    return `From ${match.employer}'s own careers site`;
+  return undefined;
+}
+
 /**
  * Matches as a list: title, where and pay, then the reason. Never a score (spec 3.4). With
- * `onMark`, each role can be kept or turned down; without it the list only shows.
+ * `onMark`, each role can be kept or turned down; with `onApplied`, the person can say they
+ * applied; without either the list only shows.
  */
 export function MatchList({
   matches,
   label,
   onMark,
+  onApplied,
 }: {
   matches: Match[];
   label: string;
   onMark?: (id: string, mark: Mark) => void;
+  onApplied?: (id: string) => void;
 }) {
   return (
     <ul className="matches" aria-label={label}>
@@ -43,7 +56,7 @@ export function MatchList({
           <h2 className="match-title">{match.title}</h2>
           <p className="match-where">{where(match)}</p>
           <p className="match-reason">{match.reason}</p>
-          {match.via ? <p className="match-via">Jobs by {match.via}</p> : null}
+          {source(match) ? <p className="match-via">{source(match)}</p> : null}
           <div className="match-actions">
             <a
               className="button button-secondary"
@@ -75,6 +88,24 @@ export function MatchList({
                 </Button>
               </>
             )}
+            {onApplied &&
+              (match.applied ? (
+                <Link
+                  className="button button-plain"
+                  to="/applications"
+                  aria-label={`Applied: ${match.title}. See your applications`}
+                >
+                  Applied
+                </Link>
+              ) : (
+                <Button
+                  variant="plain"
+                  aria-label={`I applied: ${match.title}`}
+                  onClick={() => onApplied(match.id)}
+                >
+                  I applied
+                </Button>
+              ))}
           </div>
         </li>
       ))}
