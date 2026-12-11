@@ -714,7 +714,7 @@ pub async fn public_job(
     .map_err(database)?;
     let Some((
         posting,
-        company,
+        _company,
         status,
         details,
         name,
@@ -726,7 +726,9 @@ pub async fn public_job(
     else {
         return Err(ApiError::not_found());
     };
-    let manages = member(&mut transaction, company, user.id).await.is_ok();
+    // Seen as its manager only by those who may manage it (a verified member, or a pending one
+    // for their own draft); anyone else sees what every candidate sees.
+    let manages = managed(&mut transaction, posting, user.id).await.is_ok();
     if status != "published" && !manages {
         return Err(ApiError::not_found());
     }
@@ -1524,6 +1526,34 @@ mod tests {
             hers["companies"][0]["postings"].as_array().unwrap().len(),
             2
         );
+
+        // A role's own page: Mallory sees only what any candidate sees, not Ada's draft and not
+        // a role paused; Ada sees both.
+        let (_, hidden) = call(
+            &state,
+            &ada,
+            "POST",
+            &postings,
+            Some(json!({ "title": "Unannounced VP of Data" })),
+        )
+        .await;
+        let hidden = format!("/api/v1/jobs/{}", hidden["posting"]["id"].as_str().unwrap());
+        assert_eq!(call(&state, &mallory, "GET", &hidden, None).await.0, 404);
+        assert_eq!(call(&state, &ada, "GET", &hidden, None).await.0, 200);
+        let (_, paused) = call(
+            &state,
+            &ada,
+            "POST",
+            &format!("{one}/status"),
+            Some(json!({ "status": "paused" })),
+        )
+        .await;
+        let page = format!(
+            "/api/v1/jobs/{}",
+            paused["posting"]["job_id"].as_str().unwrap()
+        );
+        assert_eq!(call(&state, &mallory, "GET", &page, None).await.0, 404);
+        assert_eq!(call(&state, &ada, "GET", &page, None).await.0, 200);
         db.drop_schema().await;
     }
 
