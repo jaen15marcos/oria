@@ -30,6 +30,7 @@ pub enum Model {
 }
 
 impl Model {
+    /// The provider's name for the model, as sent in a request.
     pub fn id(self) -> &'static str {
         match self {
             Model::Haiku => "claude-haiku-5-5",
@@ -47,6 +48,7 @@ impl Model {
         }
     }
 
+    /// What a call cost in US dollars, for the ledger and the ceilings.
     pub fn cost(self, input_tokens: u32, output_tokens: u32) -> f64 {
         let (input, output) = self.price();
         (f64::from(input_tokens) * input + f64::from(output_tokens) * output) / 1_000_000.0
@@ -66,6 +68,7 @@ pub enum Task {
 }
 
 impl Task {
+    /// The task's name in the call log (`model_calls.task`).
     pub fn name(self) -> &'static str {
         match self {
             Task::ParseCv => "parse_cv",
@@ -74,6 +77,7 @@ impl Task {
         }
     }
 
+    /// The models to try, in order: the first is where the task starts, the next where it steps up.
     pub fn models(self) -> &'static [Model] {
         match self {
             Task::ParseCv => &[Model::Sonnet, Model::Opus],
@@ -272,6 +276,7 @@ impl Gateway {
         self
     }
 
+    /// Whether any model route exists. Without one, callers do their work without a model.
     pub fn is_configured(&self) -> bool {
         !self.routes.is_empty()
     }

@@ -43,6 +43,7 @@ pub enum Level {
 }
 
 impl Level {
+    /// The level as the job index stores it (`jobs.seniority`).
     pub fn as_str(self) -> &'static str {
         match self {
             Level::Early => "early",

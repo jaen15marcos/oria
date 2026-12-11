@@ -152,10 +152,12 @@ fn default_public_url() -> String {
 }
 
 impl WorkerConfig {
+    /// The worker's settings from the `APP_` environment variables.
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::load(Env::prefixed(ENV_PREFIX))
     }
 
+    /// The same from any provider, so a test need not touch the environment.
     pub fn load(provider: impl Provider) -> Result<Self, ConfigError> {
         Figment::from(provider)
             .extract()
@@ -196,6 +198,7 @@ impl fmt::Display for ConfigError {
 impl std::error::Error for ConfigError {}
 
 impl Config {
+    /// The web server's settings from the `APP_` environment variables.
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::load(Env::prefixed(ENV_PREFIX))
     }
@@ -205,12 +208,14 @@ impl Config {
         Self::database_url(Env::prefixed(ENV_PREFIX))
     }
 
+    /// Only the database's address, for the modes that need nothing else (`migrate`, `companies`).
     pub fn database_url(provider: impl Provider) -> Result<SecretString, ConfigError> {
         Figment::from(provider)
             .extract_inner("database_url")
             .map_err(|error| ConfigError(error.to_string()))
     }
 
+    /// The same from any provider, so a test need not touch the environment.
     pub fn load(provider: impl Provider) -> Result<Self, ConfigError> {
         let config: Self = Figment::from(provider)
             .extract()

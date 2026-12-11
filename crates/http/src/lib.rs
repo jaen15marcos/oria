@@ -106,6 +106,7 @@ impl AppState {
         Self::with_gateway(pool, gateway)
     }
 
+    /// The state with a given model gateway; every flag off until first refreshed.
     pub fn with_gateway(pool: sqlx::PgPool, gateway: ai::Gateway) -> Self {
         let flags = flags::LiveFlags::default();
         Self {

@@ -64,22 +64,27 @@ fn cities_file() -> &'static CitiesFile {
     })
 }
 
+/// The role families of the beta, as shipped in `data/roles.json`.
 pub fn families() -> &'static [Family] {
     &roles_file().families
 }
 
+/// Every role a person can ask for.
 pub fn roles() -> &'static [Role] {
     &roles_file().roles
 }
 
+/// Every Canadian city a person can choose.
 pub fn cities() -> &'static [City] {
     &cities_file().cities
 }
 
+/// The role with this id; `None` for an id that is not on the list.
 pub fn role(id: &str) -> Option<&'static Role> {
     roles().iter().find(|role| role.id == id)
 }
 
+/// The city with this id; `None` for an id that is not on the list.
 pub fn city(id: &str) -> Option<&'static City> {
     cities().iter().find(|city| city.id == id)
 }

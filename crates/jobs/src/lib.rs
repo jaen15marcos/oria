@@ -38,6 +38,7 @@ pub enum Source {
 }
 
 impl Source {
+    /// The source as the job index stores it (`job_boards.source`).
     pub fn as_str(self) -> &'static str {
         match self {
             Source::Greenhouse => "greenhouse",
@@ -60,6 +61,7 @@ impl Source {
         Source::Recruitee,
     ];
 
+    /// The source a stored name stands for; `None` for one this build does not read.
     pub fn parse(text: &str) -> Option<Self> {
         match text {
             "greenhouse" => Some(Source::Greenhouse),

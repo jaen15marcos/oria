@@ -32,6 +32,7 @@ macro_rules! choice {
                 }
             }
 
+            /// The answer a stored or sent word stands for; `None` for a word that is not one.
             pub fn parse(text: &str) -> Option<Self> {
                 match text {
                     $($text => Some($name::$variant),)+
@@ -75,6 +76,7 @@ choice!(
 );
 
 impl EmployerKind {
+    /// The role family (tech or finance) this kind of employer belongs to.
     pub fn family(self) -> &'static str {
         match self {
             Self::Startup | Self::EstablishedTech | Self::EnterprisePublic => "tech",

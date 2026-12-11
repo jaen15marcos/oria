@@ -59,6 +59,7 @@ impl Profile {
             .map_or(questions::TOTAL + 1, |at| at as u8 + 1)
     }
 
+    /// The answers as the API gives them (`GET /api/v1/profile`).
     pub fn json(&self) -> Value {
         json!({
             "search_stage": self.search_stage,

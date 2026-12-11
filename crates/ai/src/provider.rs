@@ -143,6 +143,7 @@ pub struct OpenAiCompatible {
 }
 
 impl OpenAiCompatible {
+    /// A second route: any endpoint that speaks the OpenAI chat format; `model_prefix` goes before each model's name.
     pub fn new(base: &str, key: SecretString, model_prefix: &str) -> Self {
         Self {
             client: client(),

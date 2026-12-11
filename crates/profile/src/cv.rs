@@ -30,6 +30,7 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// The media type to name when the file itself goes to the model.
     pub fn media_type(self) -> &'static str {
         match self {
             Kind::Pdf => "application/pdf",

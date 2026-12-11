@@ -26,6 +26,7 @@ pub struct Flags {
 }
 
 impl Flags {
+    /// A fixed set of flags, as read from the table at one moment.
     pub fn new(flags: HashMap<String, Flag>) -> Self {
         Self { flags }
     }
@@ -100,6 +101,7 @@ pub async fn load(pool: &sqlx::PgPool) -> Result<Flags, sqlx::Error> {
 pub struct LiveFlags(Arc<RwLock<Arc<Flags>>>);
 
 impl LiveFlags {
+    /// The flags as last read. Cheap: a request takes them once and decides from that.
     pub fn current(&self) -> Arc<Flags> {
         Arc::clone(&self.0.read().unwrap_or_else(PoisonError::into_inner))
     }

@@ -47,6 +47,7 @@ pub struct Guarded<L: Listener> {
 }
 
 impl<L: Listener> Guarded<L> {
+    /// Guards `inner`. `proxies` are never counted; `address` says which network address a peer has.
     pub fn new(inner: L, proxies: Vec<Net>, address: fn(&L::Addr) -> Option<IpAddr>) -> Self {
         Guarded {
             inner,

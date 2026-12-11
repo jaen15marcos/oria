@@ -14,6 +14,7 @@ pub struct DbLedger {
 }
 
 impl DbLedger {
+    /// The gateway's ledger, kept in the database (`model_calls`, `model_spend`).
     pub fn new(pool: sqlx::PgPool) -> Arc<Self> {
         Arc::new(Self { pool })
     }
@@ -126,6 +127,7 @@ pub struct Routes {
     pub route2_model_prefix: String,
 }
 
+/// The gateway `web` and `worker` share: the routes that are set up, in order, with the database's ledger.
 pub fn gateway(pool: sqlx::PgPool, routes: Routes, ceilings: Ceilings) -> Gateway {
     let mut providers: Vec<Arc<dyn ModelProvider>> = Vec::new();
     if let Some(key) = routes.anthropic_api_key {

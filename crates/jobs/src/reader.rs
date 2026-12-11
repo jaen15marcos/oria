@@ -122,6 +122,7 @@ impl Default for Reader {
 }
 
 impl Reader {
+    /// A reader of the boards at `bases` that leaves `gap` between two requests to one host.
     pub fn new(bases: Bases, gap: Duration) -> Self {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(60))
@@ -269,6 +270,8 @@ impl Reader {
         Ok(found)
     }
 
+    /// Reads one board. With the `etag` or `last_modified` of the last reading, an unchanged
+    /// board answers `NotModified` and costs nothing to parse.
     pub async fn read(
         &self,
         source: Source,

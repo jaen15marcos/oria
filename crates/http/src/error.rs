@@ -16,6 +16,7 @@ pub struct ApiError {
 }
 
 impl ApiError {
+    /// An error a person can act on: `code` for the app to tell cases apart, `message` to show as it is.
     pub fn new(status: StatusCode, code: &str, message: &str) -> Self {
         Self {
             status,
@@ -24,6 +25,7 @@ impl ApiError {
         }
     }
 
+    /// 404, also for what exists but is not this person's: whether it exists is not theirs to learn.
     pub fn not_found() -> Self {
         Self::from_status(StatusCode::NOT_FOUND)
     }

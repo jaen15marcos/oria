@@ -9,6 +9,7 @@ use crate::AppState;
 use crate::db;
 use crate::error::ApiError;
 
+/// `GET /healthz`: the process is up. Says nothing about the database (`readyz` does).
 pub async fn healthz() -> Json<Value> {
     Json(json!({ "status": "ok" }))
 }
