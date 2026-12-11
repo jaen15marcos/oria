@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { useId, type ReactNode } from "react";
+import { Link } from "../router";
 import "./GroupedList.css";
 
 export function GroupedList({
@@ -69,12 +70,17 @@ export function GroupedListRow({
   if (href !== undefined) {
     return (
       <li>
-        <a className="grouped-row" href={href} download={download}>
-          {content}
-          {!download && (
+        {download ? (
+          <a className="grouped-row" href={href} download>
+            {content}
+          </a>
+        ) : (
+          // A screen of this app: reached without loading the page again.
+          <Link className="grouped-row" to={href}>
+            {content}
             <ChevronRight className="grouped-chevron" aria-hidden="true" />
-          )}
-        </a>
+          </Link>
+        )}
       </li>
     );
   }

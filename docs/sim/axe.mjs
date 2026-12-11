@@ -53,7 +53,15 @@ for (const [width, height] of [[390, 844], [1440, 900]]) for (const scheme of ["
   await page.getByRole("button", { name: "Add it later" }).click();
   await page.getByRole("heading", { name: /You're all set/ }).waitFor(); await page.waitForTimeout(1200); await check("done");
   await next(); await page.getByRole("heading", { name: "Your matches" }).waitFor(); await page.waitForTimeout(600); await check("home");
+  // A role kept, and one turned down with its Undo on screen.
+  const save = page.getByRole("button", { name: /^Save: / });
+  if (await save.count()) { await save.first().click(); await page.getByRole("button", { name: /^Saved: / }).first().waitFor(); await check("home, a role saved"); }
+  const no = page.getByRole("button", { name: /^Not for me: / });
+  if ((await no.count()) > 1) { await no.last().click(); await page.getByRole("button", { name: "Undo" }).waitFor(); await check("home, a role turned down"); }
   await page.getByRole("link", { name: "Settings" }).click(); await page.getByRole("heading", { name: "Settings" }).waitFor(); await check("settings");
+  // One question again, to change its answer.
+  await page.getByRole("link", { name: /^Experience/ }).click(); await page.getByRole("heading", { name: "How much experience?" }).waitFor(); await check("an answer being changed");
+  await page.getByRole("link", { name: "Settings" }).click(); await page.getByRole("heading", { name: "Settings" }).waitFor();
   await page.getByRole("button", { name: "Delete account" }).click(); await page.getByRole("dialog").waitFor(); await check("delete sheet");
   await ctx.close();
 }

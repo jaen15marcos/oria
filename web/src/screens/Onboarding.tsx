@@ -23,7 +23,8 @@ import { MatchList } from "./MatchList";
 import "./Onboarding.css";
 
 /** Saves one answer; resolves to whether it was stored. */
-type Save = (body: Record<string, unknown>) => Promise<boolean>;
+/** Stores the answer to the question on screen; false when it could not be stored. */
+export type Save = (body: Record<string, unknown>) => Promise<boolean>;
 
 type StepProps = {
   profile: Profile;
@@ -31,7 +32,39 @@ type StepProps = {
   busy: boolean;
   /** Called once a CV is accepted (question 10). */
   sent: () => Promise<void>;
+  /** The question is being changed later, from the settings, not asked in the flow. */
+  editing?: boolean;
 };
+
+/*
+ * The questions answered with one of three fixed options. The settings name a person's
+ * answers with the same words.
+ */
+export const SEARCH_STAGES = [
+  { value: "now", label: "Applying now" },
+  { value: "selective", label: "Open but selective" },
+  { value: "later", label: "Planning ahead" },
+];
+export const WORK_STATUSES = [
+  { value: "citizen_pr", label: "Citizen or permanent resident" },
+  { value: "work_permit", label: "Work permit" },
+  { value: "needs_sponsorship", label: "Would need sponsorship" },
+];
+export const EXPERIENCE_LEVELS = [
+  { value: "early", label: "Student or under 2 years" },
+  { value: "mid", label: "2 to 7 years" },
+  { value: "senior", label: "8 or more, or leading people" },
+];
+export const AGENT_MODES = [
+  { value: "copilot", label: "Prepare each one and I approve" },
+  { value: "autopilot", label: "Apply for me within my rules" },
+  { value: "later", label: "Decide later" },
+];
+export const WEEKLY_APPLICATIONS = [
+  { value: "5", label: "Up to 5" },
+  { value: "15", label: "Up to 15" },
+  { value: "25", label: "Up to 25" },
+];
 
 const TOTAL = 10;
 
@@ -118,7 +151,7 @@ export function Onboarding({
           />
         ) : (
           <>
-            <Step key={step} step={step} {...props} />
+            <QuestionStep key={step} step={step} {...props} />
             {/* "Give, then take" (spec 3.3), under the card and only when there is good
                 news: a count of zero mid-way only discourages. */}
             <p className="onboarding-fitting" aria-live="polite">
@@ -140,8 +173,13 @@ export function Onboarding({
   );
 }
 
-function Step({ step, ...props }: StepProps & { step: number }) {
-  const { profile } = props;
+/**
+ * One of the ten questions, by its number. The flow shows them in turn; the settings show
+ * one (`editing`), with the words about the flow ("ten quick questions", "two left") left
+ * out.
+ */
+export function QuestionStep({ step, ...props }: StepProps & { step: number }) {
+  const { profile, editing } = props;
   switch (step) {
     case 1:
       return (
@@ -149,12 +187,12 @@ function Step({ step, ...props }: StepProps & { step: number }) {
           {...props}
           step={1}
           question="Where are you in your search?"
-          lead="Ten quick questions, about two minutes. This sets how often we look."
-          options={[
-            { value: "now", label: "Applying now" },
-            { value: "selective", label: "Open but selective" },
-            { value: "later", label: "Planning ahead" },
-          ]}
+          lead={
+            editing
+              ? "This sets how often we look."
+              : "Ten quick questions, about two minutes. This sets how often we look."
+          }
+          options={SEARCH_STAGES}
           initial={profile.search_stage}
           body={(value) => ({ value })}
         />
@@ -166,11 +204,7 @@ function Step({ step, ...props }: StepProps & { step: number }) {
           step={2}
           question="What is your work status in Canada?"
           lead="So we leave out roles you can't take."
-          options={[
-            { value: "citizen_pr", label: "Citizen or permanent resident" },
-            { value: "work_permit", label: "Work permit" },
-            { value: "needs_sponsorship", label: "Would need sponsorship" },
-          ]}
+          options={WORK_STATUSES}
           initial={profile.work_status}
           body={(value) => ({ value })}
         />
@@ -184,11 +218,7 @@ function Step({ step, ...props }: StepProps & { step: number }) {
           step={4}
           question="How much experience?"
           lead="So you see roles at your level, not above or below it."
-          options={[
-            { value: "early", label: "Student or under 2 years" },
-            { value: "mid", label: "2 to 7 years" },
-            { value: "senior", label: "8 or more, or leading people" },
-          ]}
+          options={EXPERIENCE_LEVELS}
           initial={profile.experience}
           body={(value) => ({ value })}
         />
@@ -205,12 +235,12 @@ function Step({ step, ...props }: StepProps & { step: number }) {
           {...props}
           step={8}
           question="How should your agent work?"
-          lead="Three left. You can change this at any time."
-          options={[
-            { value: "copilot", label: "Prepare each one and I approve" },
-            { value: "autopilot", label: "Apply for me within my rules" },
-            { value: "later", label: "Decide later" },
-          ]}
+          lead={
+            editing
+              ? "You can change this at any time."
+              : "Three left. You can change this at any time."
+          }
+          options={AGENT_MODES}
           initial={profile.agent_mode}
           body={(value) => ({ value })}
         />
@@ -221,12 +251,12 @@ function Step({ step, ...props }: StepProps & { step: number }) {
           {...props}
           step={9}
           question="How many applications a week?"
-          lead="Two left. This only suggests a plan; nothing is charged."
-          options={[
-            { value: "5", label: "Up to 5" },
-            { value: "15", label: "Up to 15" },
-            { value: "25", label: "Up to 25" },
-          ]}
+          lead={
+            editing
+              ? "This only suggests a plan; nothing is charged."
+              : "Two left. This only suggests a plan; nothing is charged."
+          }
+          options={WEEKLY_APPLICATIONS}
           initial={
             profile.weekly_applications === null
               ? null
@@ -249,6 +279,7 @@ function Choice({
   body,
   save,
   busy,
+  editing,
 }: StepProps & {
   step: number;
   question: string;
@@ -268,6 +299,7 @@ function Choice({
       onChange={setValue}
       onContinue={() => value !== null && save(body(value))}
       busy={busy}
+      editing={editing}
       pageTitle
       focusOnShow
     />
@@ -276,7 +308,7 @@ function Choice({
 
 const MAX_ROLES = 5;
 
-function Roles({ profile, save, busy }: StepProps) {
+function Roles({ profile, save, busy, editing }: StepProps) {
   const [options, setOptions] = useState<RoleOption[]>([]);
   const [chosen, setChosen] = useState(profile.roles);
   const [waitlisting, setWaitlisting] = useState(false);
@@ -309,6 +341,7 @@ function Roles({ profile, save, busy }: StepProps) {
       canContinue={chosen.length > 0}
       onContinue={() => save({ roles: chosen })}
       busy={busy}
+      editing={editing}
       pageTitle
       focusOnShow
     >
@@ -379,7 +412,7 @@ function Roles({ profile, save, busy }: StepProps) {
   );
 }
 
-function Location({ profile, save, busy }: StepProps) {
+function Location({ profile, save, busy, editing }: StepProps) {
   const [cities, setCities] = useState<CityOption[]>([]);
   const [mode, setMode] = useState(profile.location_mode);
   const [city, setCity] = useState(profile.city);
@@ -412,6 +445,7 @@ function Location({ profile, save, busy }: StepProps) {
       canContinue={mode !== null && (!needsCity || city !== null)}
       onContinue={() => save(needsCity ? { mode, city } : { mode })}
       busy={busy}
+      editing={editing}
       pageTitle
       focusOnShow
     >
@@ -437,7 +471,7 @@ function Location({ profile, save, busy }: StepProps) {
   );
 }
 
-const EMPLOYERS = {
+export const EMPLOYERS = {
   tech: [
     { value: "startup", label: "A start-up" },
     { value: "established_tech", label: "An established tech company" },
@@ -456,7 +490,7 @@ const EMPLOYERS = {
   ],
 };
 
-function Employer({ profile, save, busy }: StepProps) {
+function Employer({ profile, save, busy, editing }: StepProps) {
   const [kind, setKind] = useState(profile.employer_kind);
   const [companies, setCompanies] = useState(profile.companies.join(", "));
   return (
@@ -478,6 +512,7 @@ function Employer({ profile, save, busy }: StepProps) {
         })
       }
       busy={busy}
+      editing={editing}
       pageTitle
       focusOnShow
     >
@@ -497,7 +532,7 @@ const money = new Intl.NumberFormat("en-CA", {
   maximumFractionDigits: 0,
 });
 
-function Pay({ profile, save, busy }: StepProps) {
+function Pay({ profile, save, busy, editing }: StepProps) {
   const [bands, setBands] = useState<number[]>([]);
   const [fromPostings, setFromPostings] = useState(false);
   const [value, setValue] = useState(
@@ -538,6 +573,7 @@ function Pay({ profile, save, busy }: StepProps) {
       onChange={setValue}
       onContinue={() => value !== null && save({ floor: Number(value) })}
       busy={busy}
+      editing={editing}
       pageTitle
       focusOnShow
     />

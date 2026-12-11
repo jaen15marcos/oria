@@ -115,3 +115,19 @@ it("turns the switch into the inverse of the page when it is on", () => {
     /\.grouped-switch:checked::after \{[^}]*background: var\(--color-on-tint\);/,
   );
 });
+
+it("opens a screen of this app from a row without loading the page again", () => {
+  window.history.replaceState(null, "", "/settings");
+  render(
+    <GroupedList header="Your answers">
+      <GroupedListRow
+        title="Pay"
+        detail="$100,000 or more"
+        href="/settings/answers/7"
+      />
+    </GroupedList>,
+  );
+  fireEvent.click(screen.getByRole("link", { name: /Pay/ }));
+  expect(window.location.pathname).toBe("/settings/answers/7");
+  window.history.replaceState(null, "", "/");
+});

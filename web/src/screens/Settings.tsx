@@ -1,6 +1,12 @@
 import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
-import { ApiError, UNREACHABLE, account, type User } from "../api";
+import {
+  ApiError,
+  UNREACHABLE,
+  account,
+  type Profile,
+  type User,
+} from "../api";
 import { Button } from "../components/Button";
 import {
   GroupedList,
@@ -11,6 +17,7 @@ import { NavigationBar } from "../components/NavigationBar";
 import { Sheet } from "../components/Sheet";
 import { TextField } from "../components/TextField";
 import { Link } from "../router";
+import { ANSWERS } from "./Answers";
 import "./Settings.css";
 
 /**
@@ -20,11 +27,14 @@ import "./Settings.css";
  */
 export function Settings({
   user,
+  profile,
   emails,
   onEmails,
   onSignedOut,
 }: {
   user: User;
+  /** The answers to the questions: each can be changed from here. */
+  profile: Profile;
   /** Whether emails are on, and how the app is told of a change that was saved. */
   emails: boolean;
   onEmails: (on: boolean) => void;
@@ -84,6 +94,19 @@ export function Settings({
         )}
         <GroupedList header="Account">
           <GroupedListRow title="Email" detail={user.email} />
+        </GroupedList>
+        <GroupedList
+          header="Your answers"
+          footer="Change one and your matches follow on your next visit."
+        >
+          {ANSWERS.map(({ step, title, value }) => (
+            <GroupedListRow
+              key={step}
+              title={title}
+              detail={value(profile)}
+              href={`/settings/answers/${step}`}
+            />
+          ))}
         </GroupedList>
         <GroupedList
           header="Emails"

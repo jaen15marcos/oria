@@ -4,6 +4,26 @@ import { Settings } from "./Settings";
 
 const ada = { id: "1", email: "ada@example.ca", role: "candidate" };
 
+const profile = {
+  search_stage: "now",
+  work_status: "citizen_pr",
+  requires_fee_waiver: false,
+  roles: ["data-scientist", "data-analyst"],
+  waitlist: null,
+  family: "tech" as const,
+  experience: "mid",
+  location_mode: "remote",
+  city: null,
+  employer_kind: "startup",
+  companies: [],
+  pay_floor: 100000,
+  agent_mode: "copilot",
+  weekly_applications: 15,
+  cv_later: false,
+  complete: true,
+  reminders: true,
+};
+
 function server(
   replies: Record<string, () => { status: number; body?: unknown }>,
 ) {
@@ -33,7 +53,13 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("groups the account, the emails and the person's data, with the way back", () => {
   render(
-    <Settings user={ada} emails onEmails={vi.fn()} onSignedOut={vi.fn()} />,
+    <Settings
+      user={ada}
+      profile={profile}
+      emails
+      onEmails={vi.fn()}
+      onSignedOut={vi.fn()}
+    />,
   );
   expect(
     screen.getByRole("heading", { level: 1, name: "Settings" }),
@@ -70,7 +96,13 @@ it("turns the emails off, and back on when the server refuses", async () => {
   });
   const onEmails = vi.fn();
   render(
-    <Settings user={ada} emails onEmails={onEmails} onSignedOut={vi.fn()} />,
+    <Settings
+      user={ada}
+      profile={profile}
+      emails
+      onEmails={onEmails}
+      onSignedOut={vi.fn()}
+    />,
   );
   const toggle = screen.getByRole("switch", {
     name: "Email me",
@@ -107,7 +139,13 @@ it("signs out, or says why it could not", async () => {
   });
   const onSignedOut = vi.fn();
   render(
-    <Settings user={ada} emails onEmails={vi.fn()} onSignedOut={onSignedOut} />,
+    <Settings
+      user={ada}
+      profile={profile}
+      emails
+      onEmails={vi.fn()}
+      onSignedOut={onSignedOut}
+    />,
   );
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
   expect((await screen.findByRole("alert")).textContent).toBe(
@@ -123,7 +161,13 @@ it("asks for the email address before deleting, in a sheet that can be left", as
   const calls = server({ "DELETE /api/v1/me": () => ({ status: 204 }) });
   const onSignedOut = vi.fn();
   render(
-    <Settings user={ada} emails onEmails={vi.fn()} onSignedOut={onSignedOut} />,
+    <Settings
+      user={ada}
+      profile={profile}
+      emails
+      onEmails={vi.fn()}
+      onSignedOut={onSignedOut}
+    />,
   );
   fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
   const sheet = await screen.findByRole("dialog", { name: "Delete account" });
@@ -139,4 +183,55 @@ it("asks for the email address before deleting, in a sheet that can be left", as
   expect(calls).toEqual([
     { key: "DELETE /api/v1/me", body: { email: "ada@example.ca" } },
   ]);
+});
+
+it("shows each answer in a few words, with the way to change it", () => {
+  window.history.replaceState(null, "", "/settings");
+  render(
+    <Settings
+      user={ada}
+      profile={profile}
+      emails
+      onEmails={vi.fn()}
+      onSignedOut={vi.fn()}
+    />,
+  );
+  const rows = [
+    ...screen.getByRole("list", { name: "Your answers" }).querySelectorAll("a"),
+  ];
+  expect(
+    rows.map((row) => [row.textContent, row.getAttribute("href")]),
+  ).toEqual([
+    ["Your search Applying now", "/settings/answers/1"],
+    ["Work status Citizen or permanent resident", "/settings/answers/2"],
+    ["Roles 2 roles", "/settings/answers/3"],
+    ["Experience 2 to 7 years", "/settings/answers/4"],
+    ["Where Remote within Canada", "/settings/answers/5"],
+    ["Employers A start-up", "/settings/answers/6"],
+    ["Pay $100,000 or more", "/settings/answers/7"],
+    ["Your agent Prepare each one and I approve", "/settings/answers/8"],
+    ["Applications a week Up to 15", "/settings/answers/9"],
+  ]);
+  expect(
+    screen.getByText("Change one and your matches follow on your next visit."),
+  ).toBeTruthy();
+  // A row opens its question without loading the page again.
+  fireEvent.click(rows[6] as HTMLElement);
+  expect(window.location.pathname).toBe("/settings/answers/7");
+  window.history.replaceState(null, "", "/");
+});
+
+it("says so when an answer is missing, in the same place", () => {
+  render(
+    <Settings
+      user={ada}
+      profile={{ ...profile, roles: ["accountant"], employer_kind: null }}
+      emails
+      onEmails={vi.fn()}
+      onSignedOut={vi.fn()}
+    />,
+  );
+  const list = screen.getByRole("list", { name: "Your answers" });
+  expect(list.textContent).toContain("Roles 1 role");
+  expect(list.textContent).toContain("Employers Not answered");
 });

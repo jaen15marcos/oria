@@ -248,9 +248,29 @@ async function waitStep(page, n) {
   note(persona, `matches on home: ${await page.locator(".match").count()}; account controls on home: ${await page.getByRole("button", { name: /sign out|delete/i }).count()}`);
   await overflow(page, persona, "home");
   await page.screenshot({ path: "/tmp/sim/shots/leaving-home.png", fullPage: true });
+  // Keeps one role and turns another down; both hold after a reload.
+  const shown = await page.locator(".match").count();
+  if (shown > 1) {
+    await page.getByRole("button", { name: /^Save: / }).first().click();
+    await page.getByRole("button", { name: /^Saved: / }).first().waitFor();
+    await page.getByRole("button", { name: /^Not for me: / }).last().click();
+    await page.getByRole("button", { name: "Undo" }).waitFor();
+    await page.reload();
+    await page.getByRole("heading", { name: "Your matches" }).waitFor();
+    await page.waitForTimeout(1200);
+    note(persona, `kept one and turned one down: ${await page.locator(".match").count()} of ${shown} left after a reload, ${await page.getByRole("button", { name: /^Saved: / }).count()} saved`);
+  }
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("heading", { name: "Settings" }).waitFor();
   await overflow(page, persona, "settings");
+  // Changes one answer from the settings and comes back to them.
+  await page.getByRole("link", { name: /^Experience/ }).click();
+  await page.getByRole("heading", { name: "How much experience?" }).waitFor();
+  await overflow(page, persona, "an answer being changed");
+  await page.getByLabel("8 or more, or leading people").check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("heading", { name: "Settings" }).waitFor();
+  note(persona, `experience after changing it: ${(await page.getByRole("link", { name: /^Experience/ }).textContent()).replace("Experience", "").trim()}`);
   const toggle = page.getByRole("switch", { name: "Email me" });
   await toggle.click();
   await page.waitForTimeout(300);

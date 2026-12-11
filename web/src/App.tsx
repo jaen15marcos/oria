@@ -21,6 +21,12 @@ const Gallery = lazy(() =>
 const Landing = lazy(() =>
   import("./site/Landing").then((module) => ({ default: module.Landing })),
 );
+// Changing an answer comes from the settings: loaded with them.
+const EditAnswer = lazy(() =>
+  import("./screens/Answers").then((module) => ({
+    default: module.EditAnswer,
+  })),
+);
 // Settings are opened rarely, and bring the sheet with them: loaded when first opened.
 const Settings = lazy(() =>
   import("./screens/Settings").then((module) => ({ default: module.Settings })),
@@ -153,11 +159,26 @@ function SignedIn({
   if (!state.profile.complete) {
     return <Onboarding initial={state} onDone={setState} />;
   }
+  // One of the first nine questions again, to change its answer.
+  const answer = /^\/settings\/answers\/([1-9])$/.exec(path);
+  if (answer) {
+    return (
+      <Suspense fallback={<main aria-busy="true" />}>
+        <EditAnswer
+          key={path}
+          step={Number(answer[1])}
+          state={state}
+          onSaved={setState}
+        />
+      </Suspense>
+    );
+  }
   if (path === "/settings") {
     return (
       <Suspense fallback={<main aria-busy="true" />}>
         <Settings
           user={user}
+          profile={state.profile}
           emails={state.profile.reminders}
           onEmails={(reminders) =>
             setState({ ...state, profile: { ...state.profile, reminders } })

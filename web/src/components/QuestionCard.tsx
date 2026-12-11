@@ -15,6 +15,11 @@ export type QuestionCardProps<T extends string> = {
   onChange: (value: T) => void;
   onContinue: () => void;
   continueLabel?: string;
+  /**
+   * Changing an answer later, from the settings: no progress and no count (there is no
+   * flow to be part of), the question is the page's title, and the action saves.
+   */
+  editing?: boolean;
   /** Only the completion screen sets this; it is the one place the bar is full. */
   complete?: boolean;
   /** The onboarding screen sets this: the step is then the page title too (spec 3.3). */
@@ -67,7 +72,8 @@ export function QuestionCard<T extends string>({
   value,
   onChange,
   onContinue,
-  continueLabel = "Continue",
+  continueLabel,
+  editing = false,
   complete = false,
   pageTitle = false,
   level,
@@ -94,22 +100,24 @@ export function QuestionCard<T extends string>({
 
   return (
     <section className="question" aria-labelledby={id}>
-      {pageTitle && <title>{position}</title>}
-      <div
-        className="question-bar"
-        role="progressbar"
-        aria-label="Progress"
-        aria-valuenow={Math.round(progress)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-      >
-        <motion.div
-          className="question-bar-value"
-          initial={false}
-          animate={{ width: `${progress}%` }}
-          transition={transition}
-        />
-      </div>
+      {pageTitle && <title>{editing ? question : position}</title>}
+      {!editing && (
+        <div
+          className="question-bar"
+          role="progressbar"
+          aria-label="Progress"
+          aria-valuenow={Math.round(progress)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <motion.div
+            className="question-bar-value"
+            initial={false}
+            animate={{ width: `${progress}%` }}
+            transition={transition}
+          />
+        </div>
+      )}
       <Heading
         className="question-heading"
         id={id}
@@ -117,9 +125,11 @@ export function QuestionCard<T extends string>({
         tabIndex={focusOnShow ? -1 : undefined}
       >
         {/* At completion the count has done its work: kept for screen readers only. */}
-        <span className={complete ? "visually-hidden" : "question-step"}>
-          {position}
-        </span>
+        {!editing && (
+          <span className={complete ? "visually-hidden" : "question-step"}>
+            {position}
+          </span>
+        )}
         <span className="question-text">{question}</span>
       </Heading>
       {lead !== undefined && <p className="question-lead">{lead}</p>}
@@ -149,7 +159,7 @@ export function QuestionCard<T extends string>({
         disabled={busy || !(canContinue ?? value !== null)}
         onClick={onContinue}
       >
-        {continueLabel}
+        {continueLabel ?? (editing ? "Save" : "Continue")}
       </Button>
       {after}
     </section>

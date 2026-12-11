@@ -1,5 +1,6 @@
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -351,6 +352,22 @@ describe("signed in", () => {
     // Sign-in, not the first page: the person was using the app.
     await screen.findByRole("heading", { name: "Sign in" });
     expect(window.location.pathname).toBe("/sign-in");
+  });
+
+  it("opens one question again from its address, and only the first nine", async () => {
+    server({ "GET /api/v1/me": { status: 200, body: { user: ada } } });
+    window.history.replaceState(null, "", "/settings/answers/4");
+    show();
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "How much experience?",
+    });
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+    cleanup();
+    // The CV (question 10) is not changed this way: the address leads home.
+    window.history.replaceState(null, "", "/settings/answers/10");
+    show();
+    await screen.findByRole("heading", { name: "Your matches" });
   });
 
   it("deletes the account only once its email address is typed", async () => {
