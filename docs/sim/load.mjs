@@ -4,6 +4,9 @@
 //   node docs/sim/load.mjs [--base http://127.0.0.1:8080] [--users 100] [--seconds 60]
 //                          [--concurrency 50] [--signups 20]
 //
+// `--base` can name several instances, separated by commas: each request goes to one of
+// them at random, as a balancer would send it, so a person's session is used on all of them.
+//
 // Each simulated person signs up, answers the questions, adds a CV as text (the server reads
 // it with whatever model it is set up with: run the stand-in model of docs/sim for a test),
 // and then, until the time is up, does what a person does: looks at their matches, keeps or
@@ -19,7 +22,8 @@ const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
   return at === -1 ? fallback : process.argv[at + 1];
 };
-const BASE = arg("base", "http://127.0.0.1:8080");
+const BASES = arg("base", "http://127.0.0.1:8080").split(",");
+const BASE = BASES.join(" and ");
 const USERS = Number(arg("users", 100));
 const SECONDS = Number(arg("seconds", 60));
 const CONCURRENCY = Number(arg("concurrency", 50));
@@ -46,13 +50,14 @@ async function call(person, method, path, body, endpoint, expected = [200]) {
   const started = performance.now();
   let status = "timeout";
   let json;
+  const base = BASES[Math.floor(Math.random() * BASES.length)];
   try {
-    const response = await fetch(BASE + path, {
+    const response = await fetch(base + path, {
       method,
       headers: {
         Accept: "application/json",
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-        ...(method === "GET" ? {} : { Origin: BASE }),
+        ...(method === "GET" ? {} : { Origin: base }),
         ...(person?.cookie ? { Cookie: person.cookie } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
