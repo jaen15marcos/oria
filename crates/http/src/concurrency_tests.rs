@@ -437,7 +437,7 @@ async fn senders_at_the_same_moment_write_one_reminder_and_one_summary() {
             .fetch_all(&db.admin)
             .await
             .unwrap();
-    // Three senders each: one reminder, and one summary at most, whoever came first.
+    // Three senders each: one reminder and one summary, whoever came first.
     assert_eq!(
         kinds
             .iter()
@@ -451,7 +451,7 @@ async fn senders_at_the_same_moment_write_one_reminder_and_one_summary() {
             .iter()
             .filter(|kind| kind.as_str() == crate::reminders::SUMMARY_KIND)
             .count()
-            <= 1,
+            == 1,
         "{kinds:?}"
     );
     assert_eq!(written, kinds.len());

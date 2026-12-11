@@ -32,10 +32,11 @@ const TIMEOUT_MS = Number(arg("timeout", 15000));
 const RUN = Date.now().toString(36);
 
 const stats = new Map(); // endpoint -> { times: [], statuses: Map }
-const problems = []; // { kind, what }
+const problems = []; // { kind, what }: the first 400, to show
+const tally = { failure: 0, isolation: 0, unexpected: 0 }; // every one, to decide the exit code
 const note = (kind, what) => {
+  tally[kind] += 1;
   if (problems.length < 400) problems.push({ kind, what });
-  else problems.overflow = (problems.overflow ?? 0) + 1;
 };
 
 function record(endpoint, ms, status) {
@@ -207,23 +208,31 @@ async function employer(person) {
     if (company.id !== person.company) note("isolation", `${person.email}: sees a company they do not act for`);
 }
 
+/** A request that should have been refused was answered: someone reached what is not theirs. */
+const breached = (status, what) => {
+  if (typeof status === "number" && status >= 200 && status < 300) note("isolation", what);
+};
+
 /** Someone else's things, asked for directly: every one must answer as if it were not there. */
 async function trespass(people) {
   const owners = people.filter((one) => one.postings.length || one.applied.size);
   for (const owner of owners.slice(0, 20)) {
     const stranger = people[(owner.n + 1) % people.length];
     for (const id of owner.postings.slice(0, 2)) {
-      const { status } = await call(stranger, "GET", `/api/v1/employer/postings/${id}`, undefined, "GET someone else's posting", [404]);
-      if (status === 200) note("isolation", `${stranger.email} opened ${owner.email}'s draft`);
-      await call(stranger, "PUT", `/api/v1/employer/postings/${id}`, { title: "Taken" }, "PUT someone else's posting", [404]);
+      const read = await call(stranger, "GET", `/api/v1/employer/postings/${id}`, undefined, "GET someone else's posting", [404]);
+      breached(read.status, `${stranger.email} opened ${owner.email}'s draft`);
+      const changed = await call(stranger, "PUT", `/api/v1/employer/postings/${id}`, { title: "Taken" }, "PUT someone else's posting", [404]);
+      breached(changed.status, `${stranger.email} changed ${owner.email}'s draft`);
     }
-    if (owner.company)
-      await call(stranger, "POST", `/api/v1/employer/companies/${owner.company}/postings`, { title: "x" }, "POST to someone else's company", [404]);
+    if (owner.company) {
+      const wrote = await call(stranger, "POST", `/api/v1/employer/companies/${owner.company}/postings`, { title: "x" }, "POST to someone else's company", [404]);
+      breached(wrote.status, `${stranger.email} wrote a posting for ${owner.email}'s company`);
+    }
   }
   // No session, or a made-up one: nobody's data.
   for (const path of ["/api/v1/matches", "/api/v1/applications", "/api/v1/cv", "/api/v1/employer"]) {
-    await call(null, "GET", path, undefined, "GET without a session", [401]);
-    await call({ cookie: "__Host-session=forged" }, "GET", path, undefined, "GET with a forged session", [401]);
+    breached((await call(null, "GET", path, undefined, "GET without a session", [401])).status, `${path} answered without a session`);
+    breached((await call({ cookie: "__Host-session=forged" }, "GET", path, undefined, "GET with a forged session", [401])).status, `${path} answered a forged session`);
   }
 }
 
@@ -274,17 +283,17 @@ function report(started) {
         busy: statuses.get(503) ?? 0,
         server_errors: [...statuses.entries()].filter(([s]) => typeof s === "number" && s >= 500 && s !== 503).reduce((n, [, c]) => n + c, 0),
         timeouts: (statuses.get("timeout") ?? 0) + (statuses.get("network") ?? 0),
-        isolation: by("isolation").length,
+        isolation: tally.isolation,
       }),
   );
   for (const kind of ["failure", "isolation", "unexpected"]) {
     const found = by(kind);
     const counts = new Map();
     for (const one of found) counts.set(one.what, (counts.get(one.what) ?? 0) + 1);
-    console.log(`${kind}: ${found.length}`);
+    console.log(`${kind}: ${tally[kind]}${tally[kind] > found.length ? ` (the first ${found.length} listed)` : ""}`);
     for (const [what, count] of [...counts.entries()].slice(0, 12)) console.log(`  ${count} x ${what}`);
   }
-  return by("failure").length + by("isolation").length;
+  return tally.failure + tally.isolation;
 }
 
 const started = performance.now();

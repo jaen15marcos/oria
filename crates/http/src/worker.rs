@@ -343,8 +343,49 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_tick_runs_many_people_several_at_once_and_each_once() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        /// A model that takes a moment to answer and counts how many calls it has at once.
+        #[derive(Default)]
+        struct Overlap {
+            now: AtomicUsize,
+            most: AtomicUsize,
+        }
+        impl ai::ModelProvider for Overlap {
+            fn name(&self) -> &str {
+                "overlap"
+            }
+            fn complete<'a>(
+                &'a self,
+                _: ai::Model,
+                _: &'a str,
+                _: &'a [ai::Part],
+                _: u32,
+            ) -> ai::BoxFuture<'a, Result<ai::Reply, ai::ProviderError>> {
+                Box::pin(async move {
+                    let now = self.now.fetch_add(1, Ordering::SeqCst) + 1;
+                    self.most.fetch_max(now, Ordering::SeqCst);
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    self.now.fetch_sub(1, Ordering::SeqCst);
+                    // Not a ranking: each run then writes its reasons from the facts.
+                    Ok(ai::Reply {
+                        text: "{}".to_owned(),
+                        input_tokens: 0,
+                        output_tokens: 0,
+                    })
+                })
+            }
+        }
+
         let db = TestDb::migrated().await;
-        let state = AppState::new(db.pool.clone());
+        let model = Arc::new(Overlap::default());
+        let gateway = ai::Gateway::new(
+            vec![model.clone() as Arc<dyn ai::ModelProvider>],
+            crate::ai_ledger::DbLedger::new(db.pool.clone()),
+            crate::DEFAULT_CEILINGS,
+        );
+        let state = AppState::with_gateway(db.pool.clone(), gateway);
         posting(&db, "Data Scientist", "Wealthsimple", json!({})).await;
         let count = MATCHING_AT_ONCE * 3;
         for n in 0..count {
@@ -362,6 +403,12 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(runs as usize, count);
+        // Several people's runs were in flight at once, and never more than the limit.
+        let most = model.most.load(Ordering::SeqCst);
+        assert!(
+            (2..=MATCHING_AT_ONCE).contains(&most),
+            "{most} runs at once"
+        );
         // Ran today for everyone: the next tick has nobody to run.
         let again = tick(&state, &reader, false, "https://app.example", None)
             .await

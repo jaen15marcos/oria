@@ -15,6 +15,8 @@ The owner's instruction of 2026-12-11: make the product correct and stable with 
 5. `cd web && npx vitest run src/api.test.ts`: a busy read or PUT is asked again once; a second busy is shown; a POST is sent once.
 6. Load run (not in `scripts/check.sh`; needs a release server and the stand-in model): `node docs/sim/load.mjs --users 400 --seconds 30 --concurrency 50` exits 0 with no 5xx, timeout or answer holding someone else's data.
 
+Review of 2026-12-11 (quality gate, FAIL): the summary test allowed none; the tick test did not prove several runs at once; the load run could exit 0 after a stranger's request succeeded or past 400 problems. Fixed: exactly one summary; a model stub counts the runs in flight (between 2 and 8; with one at a time the test fails); the run counts every problem and any success of a stranger or of no or a forged session as a breach.
+
 ## Not done here
 
 Skipping the refresh when nothing changed (D-40). One model call per person across several web servers. A limit per network address (step 43, D-18). A real host and a real model.
