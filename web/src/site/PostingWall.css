@@ -1,0 +1,106 @@
+/* The backdrop of the hero: rows of role titles, barely there, one lit now and then. */
+.wall {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  overflow: hidden;
+  color: var(--color-wall);
+  font: var(--font-feature);
+  letter-spacing: var(--tracking-feature);
+  /*
+   * Clear behind the headline and under the bar, and gone before the bottom edge. On a
+   * phone the clear part runs the whole width, so no title stands beside the words.
+   */
+  mask-image:
+    radial-gradient(ellipse 100% 30% at 50% 45%, transparent 60%, black 100%),
+    linear-gradient(transparent 6%, black 18%, black 60%, transparent 92%);
+  mask-composite: intersect;
+  pointer-events: none;
+  user-select: none;
+}
+
+.wall-row {
+  display: flex;
+  width: max-content;
+  height: var(--wall-row);
+  animation: wall-drift var(--duration-wall) linear infinite;
+  /* Each row starts somewhere else along its turn. */
+  animation-delay: calc(var(--row) * var(--duration-wall) / -18);
+}
+
+.wall-row:nth-child(even) {
+  animation-direction: reverse;
+}
+
+.wall-strip {
+  display: flex;
+  gap: var(--space-48);
+  padding-inline-end: var(--space-48);
+  white-space: nowrap;
+}
+
+.wall-strip span::before {
+  content: attr(data-title);
+}
+
+/* A role that fits: lit for a moment of its cycle, each at its own time. */
+.wall-strip [data-lit] {
+  animation: wall-lit var(--duration-lit) var(--ease) infinite;
+  animation-delay: calc(
+    (var(--row) * 5 + var(--n) * 3) * var(--duration-lit) / -17
+  );
+}
+
+.wall[data-paused="true"] * {
+  animation-play-state: paused;
+}
+
+@keyframes wall-drift {
+  to {
+    translate: -50% 0;
+  }
+}
+
+@keyframes wall-lit {
+  0%,
+  76%,
+  100% {
+    color: inherit;
+  }
+
+  84%,
+  92% {
+    color: var(--color-wall-lit);
+  }
+}
+
+@media (min-width: 768px) {
+  .wall {
+    mask-image:
+      radial-gradient(ellipse 70% 32% at 50% 43%, transparent 60%, black 100%),
+      linear-gradient(transparent 6%, black 18%, black 60%, transparent 92%);
+  }
+}
+
+@media (min-width: 1024px) {
+  .wall {
+    mask-image:
+      radial-gradient(ellipse 48% 36% at 50% 41%, transparent 60%, black 100%),
+      linear-gradient(transparent 6%, black 18%, black 60%, transparent 92%);
+  }
+}
+
+/* Less motion: nothing drifts, and the roles that fit in three of the rows stay lit. */
+@media (prefers-reduced-motion: reduce) {
+  .wall-row,
+  .wall-strip [data-lit] {
+    animation: none;
+  }
+
+  .wall-row:nth-child(4) [data-lit],
+  .wall-row:nth-child(9) [data-lit],
+  .wall-row:nth-child(13) [data-lit] {
+    color: var(--color-wall-lit);
+  }
+}

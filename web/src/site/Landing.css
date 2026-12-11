@@ -1,0 +1,452 @@
+/*
+ * The first page (docs/OWNER_DESIGN_NOTES.md, section 6). Dark and light parts follow one
+ * another; each says which it is with .theme-dark or .theme-light, and every colour follows.
+ * Phone first: one column, the gutter of tokens.css; two columns from tablet width.
+ */
+.site {
+  overflow-x: clip;
+}
+
+.page {
+  max-width: var(--page);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.band,
+.footer {
+  background: var(--color-background);
+  color: var(--color-label);
+}
+
+/*
+ * A link from the bar lands with the part's first line clear of the bar. A band needs no
+ * help: its own space above does that, and the bar then takes the band's colours.
+ */
+.part[id] {
+  scroll-margin-top: calc(var(--bar) + var(--space-32));
+}
+
+/* The hero: the headline over the postings, with room at its foot for the first screen. */
+.hero {
+  position: relative;
+  display: grid;
+  place-items: center;
+  /* The window's height, within limits: a tall tablet does not get an empty hero. */
+  min-height: clamp(var(--hero-min), var(--viewport-small), var(--hero-max));
+  padding: calc(var(--bar) + var(--space-32)) var(--gutter)
+    calc(var(--hero-overlap) + var(--space-48));
+  background: var(--color-background);
+  color: var(--color-label);
+  text-align: center;
+  overflow: hidden;
+}
+
+.hero-copy {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-24);
+}
+
+.hero-title {
+  font: var(--font-display);
+  letter-spacing: var(--tracking-display);
+}
+
+/* Two lines at every width: the break is part of the sentence. */
+.hero-title span {
+  display: block;
+}
+
+.hero-lead {
+  max-width: var(--measure-lead);
+  margin-bottom: var(--space-8);
+  color: var(--color-hero-lead);
+  font: var(--font-lead);
+  letter-spacing: var(--tracking-lead);
+  text-wrap: balance;
+}
+
+/* The one moment of the page: the headline, its line and its action rise in turn. */
+.hero-title span,
+.hero-lead,
+.hero-copy .button,
+.hero-preview {
+  animation: site-rise var(--duration-reveal) var(--ease-out) backwards;
+}
+
+.hero-title span:last-child {
+  animation-delay: var(--duration-quick);
+}
+
+.hero-lead {
+  animation-delay: calc(2 * var(--duration-quick));
+}
+
+.hero-copy .button {
+  animation-delay: calc(3 * var(--duration-quick));
+}
+
+.hero-preview {
+  animation-delay: calc(4 * var(--duration-quick));
+}
+
+@keyframes site-rise {
+  from {
+    opacity: 0;
+    translate: 0 var(--reveal-rise);
+  }
+}
+
+/* The first screen of the product stands on the edge between the hero and the page. */
+.hero-preview {
+  position: relative;
+  z-index: 1;
+  width: min(100% - 2 * var(--gutter), var(--preview-width));
+  margin: calc(-1 * var(--hero-overlap)) auto 0;
+}
+
+.hero-preview .preview {
+  border-radius: var(--radius-media);
+  box-shadow: var(--shadow-preview);
+}
+
+/* One sentence, large, in the middle of the page. */
+.statement {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-24);
+  padding-block: var(--section-pad);
+  text-align: center;
+}
+
+.statement-text {
+  max-width: var(--measure-tight);
+  font: var(--font-statement);
+  letter-spacing: var(--tracking-statement);
+  text-wrap: balance;
+}
+
+.statement-note {
+  max-width: var(--measure-lead);
+  color: var(--color-secondary-text);
+  font: var(--font-lead);
+  letter-spacing: var(--tracking-lead);
+  text-wrap: balance;
+}
+
+/* A part of the page: a heading set from the left, then what it is about. */
+.part {
+  display: grid;
+  gap: var(--section-gap);
+  padding-bottom: var(--section-pad);
+}
+
+.band > .part:first-child {
+  padding-top: var(--section-pad);
+}
+
+.part-header {
+  display: grid;
+  gap: var(--space-20);
+  max-width: var(--measure);
+}
+
+.part-title {
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+  text-wrap: balance;
+}
+
+/* A heading of two sentences breaks between them. */
+.part-title span {
+  display: block;
+}
+
+.part-lead {
+  color: var(--color-secondary-text);
+  font: var(--font-lead);
+  letter-spacing: var(--tracking-lead);
+  text-wrap: pretty;
+}
+
+/* The three steps: a control, the screen it chooses on a dark stage, and its words. */
+.demo {
+  display: grid;
+  gap: var(--space-24);
+}
+
+/*
+ * One height for the three, so nothing under the stage moves when the step changes. A
+ * screen shorter than the stage stands in its middle; a longer one starts at the top and is
+ * cut by the stage's edge (the auto margins do both).
+ */
+.stage {
+  display: flex;
+  height: var(--stage-height);
+  padding: var(--space-24) var(--space-16) 0;
+  border-radius: var(--radius-media);
+  background: var(--color-background);
+  overflow: hidden;
+}
+
+.stage-screen {
+  width: 100%;
+  max-width: var(--stage-screen);
+  margin: auto;
+  padding-bottom: var(--space-24);
+  animation: site-rise var(--duration-reveal) var(--ease-out);
+}
+
+.caption {
+  display: grid;
+  gap: var(--space-8);
+  max-width: var(--measure);
+}
+
+.caption-title {
+  font: var(--font-feature);
+  letter-spacing: var(--tracking-feature);
+}
+
+.caption-text {
+  color: var(--color-secondary-text);
+  font: var(--font-body-large);
+  letter-spacing: var(--tracking-body-large);
+  text-wrap: pretty;
+}
+
+/* A reason, set as large as a headline: it is what the product has to say. */
+.reason {
+  display: grid;
+  gap: var(--space-32);
+  margin: 0;
+  padding: var(--space-32) var(--space-24);
+  border-radius: var(--radius-media);
+  background: var(--color-surface);
+}
+
+.reason-text {
+  max-width: var(--measure-tight);
+  margin: 0;
+  font: var(--font-statement);
+  letter-spacing: var(--tracking-statement);
+  text-wrap: balance;
+}
+
+.reason-role {
+  display: grid;
+  gap: var(--space-4);
+  font: var(--font-body-large);
+  letter-spacing: var(--tracking-body-large);
+  color: var(--color-secondary-text);
+}
+
+.reason-role span:first-child {
+  color: var(--color-label);
+  font-weight: var(--weight-emphasis);
+}
+
+.reason-role span:last-child {
+  margin-top: var(--space-12);
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
+}
+
+/*
+ * Two things side by side from tablet width, one under the other on a phone. Each has up
+ * to three rows (a frame, a title, its words), and the rows of neighbours line up.
+ */
+.pair {
+  display: grid;
+  gap: var(--space-48) var(--space-20);
+}
+
+.pair > .reveal {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: var(--space-8);
+}
+
+/* A point made in words alone, under a fine line. */
+.point {
+  display: grid;
+  grid-row: span 3;
+  gap: var(--space-8);
+  align-content: start;
+  padding-top: var(--space-24);
+  border-top: var(--pixel) solid var(--color-separator-strong);
+}
+
+/* A point made with a screen: the screen in a grey frame, then its words. */
+.card {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: var(--space-8);
+}
+
+.card-frame {
+  display: grid;
+  place-items: center;
+  margin-bottom: var(--space-16);
+  padding: var(--space-24) var(--space-16);
+  border-radius: var(--radius-media);
+  background: var(--color-surface);
+}
+
+.card-frame .preview {
+  width: 100%;
+  max-width: var(--form);
+  transition: scale var(--duration) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .card:hover .preview {
+    scale: var(--scale-hover);
+  }
+}
+
+/* The last word, and the way in again. */
+.closing .page {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-40);
+  padding-block: var(--section-pad);
+  text-align: center;
+}
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-40) var(--space-20);
+  padding-block: var(--space-64) var(--space-48);
+}
+
+.footer-brand {
+  grid-column: 1 / -1;
+  font: var(--font-feature);
+  letter-spacing: var(--tracking-feature);
+}
+
+.footer-links {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+}
+
+.footer-links h2 {
+  margin: 0 0 var(--space-8);
+  color: var(--color-secondary-text);
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
+}
+
+.footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--button-small);
+  color: inherit;
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
+  text-decoration: none;
+  transition: opacity var(--duration-quick) var(--ease);
+}
+
+/* Under a finger a link is a full target. */
+@media (pointer: coarse) {
+  .footer-links a {
+    min-height: var(--target);
+  }
+}
+
+@media (hover: hover) {
+  .footer-links a:hover {
+    opacity: var(--dim-hover);
+  }
+}
+
+.footer-legal {
+  grid-column: 1 / -1;
+  padding-top: var(--space-24);
+  border-top: var(--pixel) solid var(--color-separator);
+  color: var(--color-secondary-text);
+  font: var(--font-subheadline);
+  letter-spacing: var(--tracking-subheadline);
+}
+
+@media (min-width: 768px) {
+  /* As wide as its words need, with room around them. */
+  .demo .segmented {
+    justify-self: start;
+    min-width: var(--form);
+  }
+
+  .stage {
+    padding: var(--space-48) var(--space-32) 0;
+  }
+
+  .stage-screen {
+    padding-bottom: var(--space-48);
+  }
+
+  .reason {
+    gap: var(--space-48);
+    padding: var(--space-64);
+  }
+
+  /* Two equal columns, whatever stands in them. */
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .card-frame {
+    padding: var(--space-40) var(--space-24);
+  }
+
+  .footer-grid {
+    grid-template-columns: 2fr 1fr 1fr;
+    padding-block: var(--space-96) var(--space-64);
+  }
+
+  .footer-brand {
+    grid-column: auto;
+  }
+}
+
+@media (min-width: 1024px) {
+  .reason {
+    padding: var(--space-80);
+  }
+
+  /* Square where there is room for it; taller when the screen inside needs it. */
+  .card-frame {
+    aspect-ratio: var(--ratio-square);
+    padding: var(--space-48);
+  }
+
+  .footer-grid {
+    grid-template-columns: 3fr 1fr 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-title span,
+  .hero-lead,
+  .hero-copy .button,
+  .hero-preview,
+  .stage-screen {
+    animation: none;
+  }
+
+  .card-frame .preview,
+  .footer-links a {
+    transition: none;
+  }
+
+  .card:hover .preview {
+    scale: none;
+  }
+}

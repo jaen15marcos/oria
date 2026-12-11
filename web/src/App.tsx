@@ -17,6 +17,10 @@ import { Onboarding } from "./screens/Onboarding";
 const Gallery = lazy(() =>
   import("./Gallery").then((module) => ({ default: module.Gallery })),
 );
+// The first page is for people who are not signed in: loaded only for them.
+const Landing = lazy(() =>
+  import("./site/Landing").then((module) => ({ default: module.Landing })),
+);
 // Settings are opened rarely, and bring the sheet with them: loaded when first opened.
 const Settings = lazy(() =>
   import("./screens/Settings").then((module) => ({ default: module.Settings })),
@@ -28,7 +32,11 @@ type Session = { state: "checking" } | { state: "known"; user?: User };
 export function App() {
   const path = usePath();
   const [session, setSession] = useState<Session>({ state: "checking" });
-  const signedOut = useCallback(() => setSession({ state: "known" }), []);
+  // Signing out, or a session that has ended, leads to sign-in, not to the first page.
+  const signedOut = useCallback(() => {
+    setSession({ state: "known" });
+    navigate("/sign-in", { replace: true });
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -45,12 +53,14 @@ export function App() {
 
   const authScreen = path === "/sign-in" || path === "/sign-up";
   const user = session.state === "known" ? session.user : undefined;
+  // Signed in, the sign-in screens lead home. Signed out, "/" is the first page and every
+  // other path of the app leads to sign-in.
   const target =
     path === "/gallery" || session.state === "checking"
       ? undefined
       : user && authScreen
         ? "/"
-        : !user && !authScreen
+        : !user && !authScreen && path !== "/"
           ? "/sign-in"
           : undefined;
 
@@ -70,6 +80,13 @@ export function App() {
   }
   if (user) {
     return <SignedIn key={user.id} user={user} onSignedOut={signedOut} />;
+  }
+  if (path === "/") {
+    return (
+      <Suspense fallback={<main aria-busy="true" />}>
+        <Landing />
+      </Suspense>
+    );
   }
   return (
     <Auth

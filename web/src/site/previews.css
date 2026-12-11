@@ -1,0 +1,36 @@
+/*
+ * A picture of the product, made of its own components: a white screen with round corners.
+ * It is always light, whatever stands around it.
+ */
+.preview {
+  border-radius: var(--radius-card);
+  background: var(--color-background);
+  color: var(--color-label);
+  text-align: start;
+}
+
+.preview-screen {
+  display: grid;
+  gap: var(--space-24);
+  padding: var(--space-24);
+}
+
+.preview-title {
+  font: var(--font-feature);
+  letter-spacing: var(--tracking-feature);
+}
+
+.preview-stack {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.preview-stack .button {
+  justify-self: start;
+}
+
+@media (min-width: 768px) {
+  .preview-screen {
+    padding: var(--space-32);
+  }
+}

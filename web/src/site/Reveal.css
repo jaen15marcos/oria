@@ -1,0 +1,30 @@
+/* Shown once, as it comes into view. Without movement for people who ask for less of it. */
+.reveal {
+  opacity: 0;
+  translate: 0 var(--reveal-rise);
+  transition:
+    opacity var(--duration-reveal) var(--ease-out),
+    translate var(--duration-reveal) var(--ease-out);
+  transition-delay: calc(var(--order) * var(--duration-quick));
+}
+
+.reveal[data-shown="true"] {
+  opacity: 1;
+  translate: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    translate: none;
+    transition: none;
+  }
+}
+
+/* A page that cannot run its script still shows everything. */
+@media (scripting: none) {
+  .reveal {
+    opacity: 1;
+    translate: none;
+  }
+}

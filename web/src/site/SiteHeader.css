@@ -1,0 +1,192 @@
+/*
+ * The bar of the site (docs/OWNER_DESIGN_NOTES.md, section 5): 64 tall, fixed, clear over the
+ * top of the hero and the colour of the part under it once the page has scrolled, with a
+ * hairline that stops at the gutters.
+ */
+.site-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2;
+  color: var(--color-label);
+  transition: background-color var(--duration) var(--ease);
+}
+
+.site-header[data-solid="true"] {
+  background: var(--color-background);
+}
+
+.site-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  max-width: var(--page);
+  min-height: var(--bar);
+  margin-inline: auto;
+  padding: env(safe-area-inset-top) var(--gutter) 0;
+}
+
+.site-bar::after {
+  content: "";
+  position: absolute;
+  inset: auto var(--gutter) 0;
+  height: var(--pixel);
+  background: var(--color-separator-strong);
+  opacity: 0;
+  transition: opacity var(--duration) var(--ease);
+}
+
+.site-header[data-solid="true"] .site-bar::after {
+  opacity: 1;
+}
+
+.site-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  margin-inline-end: auto;
+  color: inherit;
+  font: var(--font-title);
+  letter-spacing: var(--tracking-title);
+  text-decoration: none;
+}
+
+/* The parts of the page: in the bar from tablet width, in the menu on a phone. */
+.site-links {
+  display: none;
+  gap: var(--space-24);
+  margin-inline-end: var(--space-8);
+}
+
+.site-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  color: inherit;
+  font: var(--font-nav);
+  letter-spacing: var(--tracking-nav);
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: opacity var(--duration-quick) var(--ease);
+}
+
+@media (hover: hover) {
+  .site-links a:hover,
+  .site-menu a:hover,
+  .site-brand:hover {
+    opacity: var(--dim-hover);
+  }
+}
+
+/* Two lines that cross when the menu is open. A full target under a finger. */
+.site-toggle {
+  display: grid;
+  place-content: center;
+  gap: var(--burger-gap);
+  width: var(--target);
+  height: var(--target);
+  margin-inline-end: calc((var(--burger) - var(--target)) / 2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.site-toggle span {
+  width: var(--burger);
+  height: var(--burger-line);
+  background: currentColor;
+  transition:
+    translate var(--duration) var(--ease),
+    rotate var(--duration) var(--ease);
+}
+
+.site-toggle[aria-expanded="true"] span:first-child {
+  translate: 0 calc((var(--burger-gap) + var(--burger-line)) / 2);
+  rotate: var(--burger-turn);
+}
+
+.site-toggle[aria-expanded="true"] span:last-child {
+  translate: 0 calc((var(--burger-gap) + var(--burger-line)) / -2);
+  rotate: calc(-1 * var(--burger-turn));
+}
+
+/* The menu: the whole screen under the bar, black, the parts one under the other. */
+.site-menu {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  height: calc(var(--viewport-small) - var(--bar));
+  padding: var(--space-32) var(--gutter)
+    calc(var(--space-32) + env(safe-area-inset-bottom));
+  background: var(--color-background);
+  overflow-y: auto;
+  animation: site-menu-in var(--duration) var(--ease-out);
+}
+
+.site-menu[hidden] {
+  display: none;
+}
+
+.site-menu nav {
+  display: grid;
+  align-content: start;
+}
+
+.site-menu a:not(.button) {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  color: inherit;
+  font: var(--font-menu);
+  letter-spacing: var(--tracking-menu);
+  text-decoration: none;
+  text-transform: uppercase;
+  animation: site-menu-link var(--duration-reveal) var(--ease-out) backwards;
+  animation-delay: calc(var(--order) * var(--duration-quick) / 2);
+}
+
+@keyframes site-menu-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes site-menu-link {
+  from {
+    opacity: 0;
+    translate: 0 var(--space-16);
+  }
+}
+
+/* While the menu is open the page behind it does not scroll. */
+:root[data-locked="true"] {
+  overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .site-links {
+    display: flex;
+  }
+
+  .site-toggle,
+  .site-menu {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-header,
+  .site-bar::after,
+  .site-links a,
+  .site-toggle span {
+    transition: none;
+  }
+
+  .site-menu,
+  .site-menu a:not(.button) {
+    animation: none;
+  }
+}

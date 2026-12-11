@@ -84,14 +84,27 @@ beforeEach(() => window.history.replaceState(null, "", "/"));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("App", () => {
-  it("sends a visitor to sign-in, and signs them in", async () => {
+  it("shows a visitor the first page, whose way in leads to sign-in, and signs them in", async () => {
     const calls = server({
       "GET /api/v1/me": signedOut,
       "POST /api/v1/auth/sign-in": { status: 200, body: { user: ada } },
     });
     render(<App />);
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "The world is for the brave.",
+    });
+    expect(window.location.pathname).toBe("/");
+    const [signIn] = screen.getAllByRole("link", { name: "Sign in" });
+    fireEvent.click(signIn as HTMLElement);
     await screen.findByRole("heading", { level: 1, name: "Sign in" });
     expect(window.location.pathname).toBe("/sign-in");
+    // The product's name leads back to the first page.
+    expect(
+      screen
+        .getByRole("link", { name: "oria, first page" })
+        .getAttribute("href"),
+    ).toBe("/");
 
     type(/email/i, "ada@example.ca");
     type(/password/i, "a long enough password");
@@ -102,6 +115,14 @@ describe("App", () => {
       key: "POST /api/v1/auth/sign-in",
       body: { email: "ada@example.ca", password: "a long enough password" },
     });
+  });
+
+  it("sends a visitor who asks for a screen of the app to sign-in", async () => {
+    server({ "GET /api/v1/me": signedOut });
+    window.history.replaceState(null, "", "/settings");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Sign in" });
+    expect(window.location.pathname).toBe("/sign-in");
   });
 
   it("shows the server's answer for wrong credentials and a locked address", async () => {
@@ -319,7 +340,9 @@ describe("signed in", () => {
       "GET /api/v1/profile": signedOut,
     });
     render(<App />);
+    // Sign-in, not the first page: the person was using the app.
     await screen.findByRole("heading", { name: "Sign in" });
+    expect(window.location.pathname).toBe("/sign-in");
   });
 
   it("deletes the account only once its email address is typed", async () => {
