@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 ai = { path = "../ai" }
 auth = { path = "../auth" }
+employer = { path = "../employer" }
 jobs = { path = "../jobs" }
 matching = { path = "../matching" }
 notify = { path = "../notify" }

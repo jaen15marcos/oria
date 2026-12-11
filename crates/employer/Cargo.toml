@@ -7,3 +7,10 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+profile = { path = "../profile" }
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -9,6 +9,7 @@ pub mod config;
 pub mod cv;
 pub mod data_rights;
 pub mod db;
+pub mod employers;
 pub mod error;
 pub mod extract;
 pub mod flags;
@@ -130,6 +131,36 @@ fn routes(state: AppState) -> Router {
         .route("/api/v1/matches/refresh", post(matching::refresh))
         .route("/api/v1/matches/{id}/mark", put(matching::mark))
         .route("/api/v1/cv", get(own_cv::show).put(own_cv::save))
+        .route("/api/v1/employer", get(employers::overview))
+        .route(
+            "/api/v1/employer/companies",
+            post(employers::create_company),
+        )
+        .route(
+            "/api/v1/employer/companies/{id}",
+            put(employers::update_company),
+        )
+        .route(
+            "/api/v1/employer/companies/{id}/postings",
+            post(employers::create_posting),
+        )
+        .route(
+            "/api/v1/employer/postings/{id}",
+            get(employers::show_posting).put(employers::update_posting),
+        )
+        .route(
+            "/api/v1/employer/postings/{id}/status",
+            post(employers::set_status),
+        )
+        .route(
+            "/api/v1/employer/postings/{id}/duplicate",
+            post(employers::duplicate),
+        )
+        .route(
+            "/api/v1/employer/postings/{id}/reach",
+            get(employers::reach),
+        )
+        .route("/api/v1/jobs/{id}", get(employers::public_job))
         .route("/api/v1/applications", get(applications::list))
         .route("/api/v1/applications/{id}", put(applications::set_stage))
         .route("/api/v1/matches/{id}/prepare", post(tailoring::prepare))

@@ -103,7 +103,7 @@ fn line(name: &str, found: &[Found]) -> String {
     format!("{name}: {}", boards.join(", "))
 }
 
-const USAGE: &str = "usage: app companies add \"Name\" [website] [--board=source/token] | app companies import <file>";
+const USAGE: &str = "usage: app companies add \"Name\" [website] [--board=source/token] | app companies import <file> | app companies verify <slug> <email> | app companies refuse <slug> <email>";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -116,6 +116,12 @@ enum Command {
     },
     /// A file with one company name a line; blank lines and `#` lines are skipped.
     Import { path: String },
+    /// The operator's answer to a person's claim to act for a company as an employer.
+    Decide {
+        slug: String,
+        email: String,
+        verified: bool,
+    },
 }
 
 fn parse(args: &[String]) -> Result<Command, String> {
@@ -149,6 +155,11 @@ fn parse(args: &[String]) -> Result<Command, String> {
             website: Some((*website).to_owned()),
             known,
         }),
+        [answer @ ("verify" | "refuse"), slug, email] if known.is_none() => Ok(Command::Decide {
+            slug: (*slug).to_owned(),
+            email: (*email).to_owned(),
+            verified: *answer == "verify",
+        }),
         // A board belongs to one company: not to every name of a file.
         ["import", path] if known.is_none() => Ok(Command::Import {
             path: (*path).to_owned(),
@@ -174,6 +185,29 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
                 .as_ref()
                 .map(|(source, board)| (*source, board.as_str()));
             add_and_say(&pool, &reader, &name, website.as_deref(), board).await
+        }
+        Command::Decide {
+            slug,
+            email,
+            verified,
+        } => {
+            let found = crate::employers::decide(&pool, &slug, &email, verified)
+                .await
+                .map_err(|error| format!("the database refused: {error}"))?;
+            if !found {
+                return Err(format!(
+                    "nobody with that address has asked to act for '{slug}'"
+                ));
+            }
+            println!(
+                "{slug}: {email} {}",
+                if verified {
+                    "may now publish roles"
+                } else {
+                    "was refused"
+                }
+            );
+            Ok(())
         }
         Command::Import { path } => {
             let names = std::fs::read_to_string(&path)
@@ -239,6 +273,23 @@ mod tests {
                 known: None
             })
         );
+        assert_eq!(
+            parse(&args(&["verify", "acme", "ada@acme.example"])),
+            Ok(Command::Decide {
+                slug: "acme".into(),
+                email: "ada@acme.example".into(),
+                verified: true
+            })
+        );
+        assert_eq!(
+            parse(&args(&["refuse", "acme", "ada@acme.example"])),
+            Ok(Command::Decide {
+                slug: "acme".into(),
+                email: "ada@acme.example".into(),
+                verified: false
+            })
+        );
+        assert!(parse(&args(&["verify", "acme"])).is_err());
         assert_eq!(
             parse(&args(&["import", "names.txt"])),
             Ok(Command::Import {

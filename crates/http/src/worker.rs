@@ -51,6 +51,8 @@ pub async fn tick(
         }
         done.boards_read = true;
     }
+    // A role an employer posted comes off the board the day after its last day to apply.
+    crate::employers::close_expired(&state.pool).await?;
     for (user, document) in cv::queued(&state.pool, 20).await? {
         cv::read(state, user, document).await;
         done.cvs_retried += 1;

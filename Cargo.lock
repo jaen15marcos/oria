@@ -544,6 +544,11 @@ dependencies = [
 [[package]]
 name = "employer"
 version = "0.1.0"
+dependencies = [
+ "profile",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "encoding_rs"
@@ -849,6 +854,7 @@ dependencies = [
  "ai",
  "auth",
  "axum",
+ "employer",
  "figment",
  "flate2",
  "jobs",
