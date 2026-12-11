@@ -56,11 +56,11 @@ fn rules<'a>(robots: &'a str, agent: &str) -> Vec<Rule<'a>> {
     if named.is_empty() { any } else { named }
 }
 
-/// A path or a rule in the one form RFC 9309 (2.2.2) compares: a character outside ASCII is
-/// percent-encoded from its UTF-8 bytes, a percent-encoded unreserved character (a letter, a
-/// digit, `-`, `.`, `_`, `~`) is decoded, and any other `%xx` is written in capitals. So
-/// `/carrières/`, `/carri%C3%A8res/` and `/carri%c3%a8res/` are one path, and `/%63areers/` is
-/// `/careers/`.
+/// A path or a rule in one form for comparing (RFC 9309 2.2.2): a character outside ASCII is
+/// percent-encoded from its UTF-8 bytes, a percent-encoded printable ASCII character is decoded
+/// (but `%`, `*` and `$`), and any other `%xx` is written in capitals. So `/carrières/`,
+/// `/carri%C3%A8res/` and `/carri%c3%a8res/` are one path, `/%63areers/` is `/careers/`, and
+/// `?u=https%3A%2F%2Fx` is `?u=https://x`.
 fn normal(text: &str) -> String {
     let hex = |byte: u8| char::from_digit(u32::from(byte), 16).map(|c| c.to_ascii_uppercase());
     let bytes = text.as_bytes();
@@ -74,7 +74,11 @@ fn normal(text: &str) -> String {
         });
         match (byte, pair) {
             (b'%', Some(decoded)) => {
-                if decoded.is_ascii_alphanumeric() || matches!(decoded, b'-' | b'.' | b'_' | b'~') {
+                // Every printable ASCII character is compared decoded, reserved ones too, so
+                // `https%3A%2F%2F` and `https://` are one (RFC 9309, figure 4, row 2): read the
+                // other way, a site's refusal could be stepped round. `%`, `*` and `$` stay
+                // encoded, so an encoded one is never taken for a wildcard.
+                if decoded.is_ascii_graphic() && !matches!(decoded, b'%' | b'*' | b'$') {
                     out.push(char::from(decoded));
                 } else {
                     out.push('%');
@@ -247,9 +251,15 @@ Disallow: /
             AGENT,
             "/baz"
         ));
-        // A reserved character stays encoded: %2F is not a slash.
-        assert!(allows("User-agent: *\nDisallow: /a/b\n", AGENT, "/a%2Fb"));
+        // The RFC's figure 4, row 2: a reserved character written encoded is the same rule.
+        let query = "User-agent: *\nDisallow: /foo/bar?baz=https://foo.bar\n";
+        assert!(!allows(query, AGENT, "/foo/bar?baz=https%3A%2F%2Ffoo.bar"));
+        assert!(!allows(query, AGENT, "/foo/bar?baz=https://foo.bar"));
+        // In doubt, no: an encoded slash is read as a slash.
+        assert!(!allows("User-agent: *\nDisallow: /a/b\n", AGENT, "/a%2Fb"));
+        // An encoded star is a star, never a wildcard.
+        assert!(allows("User-agent: *\nDisallow: /a%2Ab\n", AGENT, "/axb"));
         assert_eq!(normal("/ツ"), "/%E3%83%84");
-        assert_eq!(normal("/%e3%83%84%7E%2f"), "/%E3%83%84~%2F");
+        assert_eq!(normal("/%e3%83%84%7E%2f%2a%25"), "/%E3%83%84~/%2A%25");
     }
 }
