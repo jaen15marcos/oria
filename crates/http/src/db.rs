@@ -164,40 +164,56 @@ pub(crate) mod tests {
         schema: String,
     }
 
+    /// Runs a piece of the test database's own work (making a schema, migrating it, dropping
+    /// it) with nothing listening to what it logs.
+    ///
+    /// Tests run at the same time, and sqlx lets one migration run at a time in a database.
+    /// On a slow or busy machine a test waits for its turn, or for its schema, longer than
+    /// sqlx's one-second slow-statement threshold, and sqlx warns. That warning is about the
+    /// test run, not about the code a test checks, so it must not land in a log the test
+    /// captured, whenever the capture began.
+    async fn quietly<T>(work: impl Future<Output = T>) -> T {
+        use tracing::instrument::WithSubscriber;
+        work.with_subscriber(tracing::Dispatch::none()).await
+    }
+
     impl TestDb {
         /// An empty schema: no migration is applied.
         pub async fn empty() -> Self {
             let base = test_url();
             let schema = format!("test_{}", Uuid::now_v7().simple());
             let admin = pool(&SecretString::from(base.clone())).expect(HOW_TO);
-            let mut connection = tokio::time::timeout(Duration::from_secs(10), admin.acquire())
-                .await
-                .expect(HOW_TO)
-                .expect(HOW_TO);
-            // Tests run at the same time: a role another test just made is not an error.
-            sqlx::query(
-                "DO $$ BEGIN CREATE ROLE oria_app_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
-                 EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$",
-            )
-            .execute(&mut *connection)
-            .await
-            .unwrap();
-            // A schema cannot take its name as a bound value, and SQL is a literal at the
-            // call (sqlx accepts only a &'static str): the name travels as a setting of this connection.
-            sqlx::query("SELECT set_config('test.schema', $1, false)")
-                .bind(&schema)
+            quietly(async {
+                let mut connection = tokio::time::timeout(Duration::from_secs(10), admin.acquire())
+                    .await
+                    .expect(HOW_TO)
+                    .expect(HOW_TO);
+                // Tests run at the same time: a role another test just made is not an error.
+                sqlx::query(
+                    "DO $$ BEGIN CREATE ROLE oria_app_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
+                     EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$",
+                )
                 .execute(&mut *connection)
                 .await
                 .unwrap();
-            sqlx::query(
-                "DO $$ BEGIN EXECUTE format('CREATE SCHEMA %I AUTHORIZATION oria_app_test',
-                 current_setting('test.schema')); END $$",
-            )
-            .execute(&mut *connection)
-            .await
-            .unwrap();
-            drop(connection);
-            admin.close().await;
+                // A schema cannot take its name as a bound value, and SQL is a literal at the
+                // call (sqlx accepts only a &'static str): the name travels as a setting of this connection.
+                sqlx::query("SELECT set_config('test.schema', $1, false)")
+                    .bind(&schema)
+                    .execute(&mut *connection)
+                    .await
+                    .unwrap();
+                sqlx::query(
+                    "DO $$ BEGIN EXECUTE format('CREATE SCHEMA %I AUTHORIZATION oria_app_test',
+                     current_setting('test.schema')); END $$",
+                )
+                .execute(&mut *connection)
+                .await
+                .unwrap();
+                drop(connection);
+                admin.close().await;
+            })
+            .await;
 
             // The schema and the role are tied to the connection at start-up, so no query can
             // forget them.
@@ -216,26 +232,29 @@ pub(crate) mod tests {
         /// A schema with every migration applied.
         pub async fn migrated() -> Self {
             let db = Self::empty().await;
-            migrate(&db.pool).await.unwrap();
+            quietly(migrate(&db.pool)).await.unwrap();
             db
         }
 
         pub async fn drop_schema(self) {
-            let mut connection = self.pool.acquire().await.unwrap();
-            sqlx::query("SELECT set_config('test.schema', $1, false)")
-                .bind(&self.schema)
+            quietly(async {
+                let mut connection = self.pool.acquire().await.unwrap();
+                sqlx::query("SELECT set_config('test.schema', $1, false)")
+                    .bind(&self.schema)
+                    .execute(&mut *connection)
+                    .await
+                    .unwrap();
+                sqlx::query(
+                    "DO $$ BEGIN EXECUTE format('DROP SCHEMA %I CASCADE', current_setting('test.schema')); END $$",
+                )
                 .execute(&mut *connection)
                 .await
                 .unwrap();
-            sqlx::query(
-                "DO $$ BEGIN EXECUTE format('DROP SCHEMA %I CASCADE', current_setting('test.schema')); END $$",
-            )
-            .execute(&mut *connection)
-            .await
-            .unwrap();
-            drop(connection);
-            self.pool.close().await;
-            self.admin.close().await;
+                drop(connection);
+                self.pool.close().await;
+                self.admin.close().await;
+            })
+            .await;
         }
 
         /// Runs every down migration, the newest first.
@@ -518,6 +537,49 @@ pub(crate) mod tests {
         assert!(ready(&db.pool, READY_LIMIT).await);
         assert_eq!(log.text(), "");
         db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn the_test_databases_own_work_never_reaches_a_captured_log() {
+        // What a queue of other tests' migrations does on a slow machine: sqlx lets one
+        // migration run at a time in a database, behind an advisory lock numbered from the
+        // database's name (1026731422, which sqlx writes 0x3d32ad9e, times its CRC-32). Hold
+        // that lock on a connection of our own for longer than sqlx's one-second
+        // slow-statement threshold.
+        let base = pool(&SecretString::from(test_url())).expect(HOW_TO);
+        let mut holder = quietly(base.acquire()).await.expect(HOW_TO);
+        quietly(
+            sqlx::query(
+                "SELECT pg_advisory_lock(1026731422 * crc32(convert_to(current_database(), 'UTF8')))",
+            )
+            .execute(&mut *holder),
+        )
+        .await
+        .unwrap();
+        let release = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            quietly(
+                sqlx::query(
+                    "SELECT pg_advisory_unlock(1026731422 * crc32(convert_to(current_database(), 'UTF8')))",
+                )
+                .execute(&mut *holder),
+            )
+            .await
+            .unwrap();
+        });
+
+        // A test that begins its capture before its database exists sees none of the wait.
+        let (log, _guard) = capture();
+        let started = std::time::Instant::now();
+        let db = TestDb::migrated().await;
+        assert!(
+            started.elapsed() >= Duration::from_secs(1),
+            "the migrations did not wait for the lock: has sqlx changed how it numbers it?"
+        );
+        db.drop_schema().await;
+        assert_eq!(log.text(), "");
+        release.await.unwrap();
+        base.close().await;
     }
 
     #[tokio::test]
