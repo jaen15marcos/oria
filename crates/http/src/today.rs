@@ -25,8 +25,10 @@ pub async fn today(
     let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
     let mut items = Vec::new();
 
+    // A CV added and waiting to be read is not a missing CV: only none at all, or one that
+    // could not be read, asks for another.
     let has_cv: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM documents WHERE user_id = $1 AND kind = 'cv' AND status = 'done')",
+        "SELECT EXISTS (SELECT 1 FROM documents WHERE user_id = $1 AND kind = 'cv' AND status <> 'failed')",
     )
     .bind(user.id)
     .fetch_one(&mut *transaction)
@@ -152,6 +154,25 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(kinds(&items(&state, &cookie).await), ["cv_needed"]);
+        // One that could not be read still asks for a CV; one waiting to be read does not.
+        sqlx::query(
+            "INSERT INTO documents (user_id, kind, source, size_bytes, sha256, text, status)
+             VALUES ($1, 'cv', 'pasted', 1, sha256('w'), 'w', 'failed')",
+        )
+        .bind(ada)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(kinds(&items(&state, &cookie).await), ["cv_needed"]);
+        sqlx::query(
+            "INSERT INTO documents (user_id, kind, source, size_bytes, sha256, text, status)
+             VALUES ($1, 'cv', 'pasted', 1, sha256('q'), 'q', 'queued')",
+        )
+        .bind(ada)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        assert!(items(&state, &cookie).await.is_empty());
         sqlx::query(
             "INSERT INTO documents (user_id, kind, source, size_bytes, sha256, text, status, evidence)
              VALUES ($1, 'cv', 'pasted', 1, sha256('x'), 'x', 'done', '{}')",
