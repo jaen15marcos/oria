@@ -188,12 +188,14 @@ it("says what to do when there are none, and when they cannot be loaded", async 
   );
 });
 
-it("lays the counts three to a row on a phone and six from a tablet", () => {
-  expect(css).toContain("grid-template-columns: repeat(3, minmax(0, 1fr));");
+it("gives each count the room its words need, so larger text means fewer to a row", () => {
+  expect(css).toContain(
+    "grid-template-columns: repeat(auto-fit, minmax(var(--count-width), 1fr));",
+  );
   // Figures stand under their words and rows start at the column's edge: no list indents.
   expect(css).toMatch(/\.stage-counts dd \{\s*margin: 0;/);
   expect(css).toMatch(/\.applications \{[^}]*padding: 0;\s*list-style: none;/);
-  expect(css).toMatch(
-    /@media \(min-width: 768px\) \{\s*\.stage-counts \{\s*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\);/,
-  );
+  // The stage's choice wraps under its word, and never wider than the row.
+  expect(css).toMatch(/\.stage-field \{[^}]*flex-wrap: wrap;/);
+  expect(css).toMatch(/\.stage-field select \{[^}]*max-width: 100%;/);
 });

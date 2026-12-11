@@ -90,6 +90,8 @@
 
 .home-column {
   display: grid;
+  /* The column is the screen's width at most: nothing inside can push it wider. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-32);
   max-width: var(--content);
   margin-inline: auto;

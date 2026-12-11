@@ -1,6 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NavigationBar } from "./NavigationBar";
+import css from "./NavigationBar.css?raw";
 
 type Callback = (entries: { isIntersecting: boolean }[]) => void;
 let observers: {
@@ -84,4 +85,14 @@ it("has room for one trailing action", () => {
       .getByRole("banner")
       .contains(screen.getByRole("button", { name: "Edit" })),
   ).toBe(true);
+});
+
+it("breaks a one-word title that is wider than the screen instead of running off it", () => {
+  // "Applications" at twice the text size on a narrow phone is wider than the screen.
+  expect(css).toMatch(/\.navbar-large-title \{[^}]*overflow-wrap: break-word;/);
+});
+
+it("lets a long title give way in the bar to the brand and the action beside it", () => {
+  expect(css).toContain("minmax(max-content, 1fr) minmax(0, auto)");
+  expect(css).toMatch(/\.navbar-title \{[^}]*text-overflow: ellipsis;/);
 });

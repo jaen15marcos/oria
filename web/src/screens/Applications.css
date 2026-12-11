@@ -1,7 +1,11 @@
-/* How many applications stand at each stage: six small figures, three to a row on a phone. */
+/*
+ * How many applications stand at each stage: six small figures, as many to a row as fit.
+ * The room each needs is set in the reader's own text size, so larger text gives fewer to a
+ * row instead of words running off the screen.
+ */
 .stage-counts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--count-width), 1fr));
   gap: var(--space-16) var(--space-8);
   margin: 0;
 }
@@ -16,12 +20,6 @@
   margin: 0;
   font: var(--font-title);
   letter-spacing: var(--tracking-title);
-}
-
-@media (min-width: 768px) {
-  .stage-counts {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
 }
 
 .applications {
@@ -40,6 +38,8 @@
 
 .stage-field {
   display: flex;
+  /* With large text the choice goes under its word instead of off the screen. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12);
   margin-top: var(--space-12);

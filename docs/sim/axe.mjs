@@ -65,7 +65,27 @@ for (const [width, height] of [[390, 844], [1440, 900]]) for (const scheme of ["
   // A new CV, from the settings: the form, then the box for pasted text.
   await page.getByRole("link", { name: "Add a new CV" }).click(); await page.getByRole("heading", { name: "Add a new CV" }).waitFor(); await check("a new CV");
   await page.getByRole("button", { name: "Paste the text instead" }).click(); await page.getByLabel("Your CV as text").waitFor(); await check("a new CV, pasted");
-  await page.getByRole("link", { name: "Settings" }).click(); await page.getByRole("heading", { name: "Settings" }).waitFor();
+  // The CV is read, then shown in eight formats; its editor.
+  await page.getByLabel("Your CV as text").fill("Ada Lovelace\nData Analyst, Shopify, 2022 to present\nBuilt weekly revenue dashboards in SQL and Python\nEducation: BMath, University of Waterloo, 2020\nSkills: SQL, Python, <img src=x onerror=alert(1)>");
+  await page.getByRole("button", { name: "Use this text" }).click(); await page.getByRole("heading", { name: "Settings" }).waitFor({ timeout: 20000 });
+  await page.goto(`${BASE}/cv`); await page.getByRole("heading", { name: "Choose a format" }).waitFor(); await check("your CV: eight formats");
+  await page.getByRole("button", { name: "Sidebar", exact: true }).click(); await page.getByRole("heading", { level: 2, name: "Sidebar" }).waitFor(); await check("your CV: a format in columns");
+  await page.getByRole("button", { name: "Edit", exact: true }).click(); await page.getByRole("form", { name: "Edit your CV" }).waitFor(); await check("your CV: editing");
+  // Applications: none yet, then one.
+  await page.goto(`${BASE}/applications`); await page.getByRole("heading", { name: "No applications yet" }).waitFor(); await check("applications: none");
+  await page.goto(BASE); await page.getByRole("list", { name: "Roles that fit you" }).waitFor();
+  await page.getByRole("button", { name: /^I applied:/ }).first().click(); await page.getByRole("link", { name: /^Applied:/ }).first().waitFor(); await check("home: applied");
+  await page.goto(`${BASE}/applications`); await page.getByRole("list", { name: "Your applications" }).waitFor(); await check("applications: one");
+  // The hiring side: the company, its roles, a new role with what it needs, its preview.
+  await page.goto(`${BASE}/employer`); await page.getByRole("form", { name: "Your company" }).waitFor(); await check("hiring: your company");
+  await page.getByLabel("Company name").fill(`Scan ${width} ${scheme} ${Date.now()}`); await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("link", { name: "Post a role" }).waitFor(); await check("hiring: a company being checked");
+  await page.getByRole("link", { name: "Post a role" }).click(); await page.getByRole("form", { name: "The role" }).waitFor(); await check("hiring: a new role");
+  await page.getByLabel("Job title").fill("Data Analyst"); await page.getByLabel("The role in a few sentences").fill("A young team needs an analyst.");
+  await page.getByRole("button", { name: "Save draft" }).click(); await page.getByRole("region", { name: "Before it can be published" }).waitFor(); await check("hiring: a draft and what it needs");
+  await page.getByRole("button", { name: "Preview" }).click(); await page.getByText("This is the page candidates will see.").waitFor(); await check("hiring: the candidate's page");
+  await page.goto(`${BASE}/employer`); await page.getByRole("list", { name: "Drafts roles" }).waitFor(); await check("hiring: roles by state");
+  await page.goto(`${BASE}/settings`); await page.getByRole("heading", { name: "Settings" }).waitFor();
   await page.getByRole("button", { name: "Delete account" }).click(); await page.getByRole("dialog").waitFor(); await check("delete sheet");
   await ctx.close();
 }

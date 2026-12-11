@@ -238,6 +238,12 @@ it("says so when a mark could not be saved, and leaves the list as it was", asyn
   expect(screen.getByRole("status").textContent).toBe("");
 });
 
+it("holds the screen's column to the screen's width, whatever is inside it", () => {
+  expect(css).toMatch(
+    /\.home-column \{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
+  );
+});
+
 it("sets what can be done with a role on one row, the kept one with a tick", () => {
   expect(css).toMatch(
     /\.match-actions \{\n  display: flex;\n  flex-wrap: wrap;/,

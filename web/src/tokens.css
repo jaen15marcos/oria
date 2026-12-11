@@ -231,6 +231,8 @@
   --tick-line: 1.5px;
   --tick-lift: 3px;
   --save-width: 4.25rem;
+  /* The least room one stage's count needs: it grows with the reader's text. */
+  --count-width: 5.5rem;
   /* The shape of a framed preview, where there is room for it. */
   --ratio-square: 1;
 
