@@ -15,7 +15,9 @@ function walk(dir) {
     else if (TEXT.test(name)) {
       const bytes = readFileSync(path);
       // A copy that is not smaller is not worth a file.
-      const br = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } });
+      const br = brotliCompressSync(bytes, {
+        params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+      });
       const gz = gzipSync(bytes, { level: 9 });
       if (br.length < bytes.length) writeFileSync(`${path}.br`, br);
       if (gz.length < bytes.length) writeFileSync(`${path}.gz`, gz);
@@ -25,4 +27,6 @@ function walk(dir) {
   }
 }
 walk(new URL("../dist", import.meta.url).pathname);
-console.log(`compressed copies: ${(plain / 1024).toFixed(0)} kB of text is ${(brotli / 1024).toFixed(0)} kB as Brotli`);
+console.log(
+  `compressed copies: ${(plain / 1024).toFixed(0)} kB of text is ${(brotli / 1024).toFixed(0)} kB as Brotli`,
+);
