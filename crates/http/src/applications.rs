@@ -36,6 +36,10 @@ pub const STAGES: [&str; 6] = [
     "closed",
 ];
 
+/// The most changes of stage kept for one application. No real application comes near it;
+/// without it a script could add rows for as long as it ran.
+pub const MAX_CHANGES: i64 = 200;
+
 fn switched_on(state: &AppState, user: Uuid) -> Result<(), ApiError> {
     if state.flags.current().is_enabled(FLAG, Some(user)) {
         Ok(())
@@ -151,6 +155,20 @@ pub async fn set_stage(
         ),
     };
     if let Some(application) = changed {
+        let so_far: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM application_events WHERE application_id = $1")
+                .bind(application)
+                .fetch_one(&mut *transaction)
+                .await
+                .map_err(database)?;
+        if so_far >= MAX_CHANGES {
+            // Dropping the transaction undoes the change of stage made above.
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "too_many_changes",
+                "This application has changed stage too many times for more to be kept.",
+            ));
+        }
         sqlx::query(
             "INSERT INTO application_events (application_id, user_id, stage) VALUES ($1, $2, $3)",
         )
@@ -318,7 +336,7 @@ mod tests {
         );
         assert_eq!(call(&state, &theirs, "PUT", &one, sent).await.0, 404);
 
-        // The export holds them, and deleting the account takes them with it.
+        // The export holds them.
         let (status, export) = call(&state, &cookie, "GET", "/api/v1/me/export", None).await;
         assert_eq!(status, 200);
         assert_eq!(export["applications"][0]["stage"], "offer");
@@ -328,6 +346,26 @@ mod tests {
                 .map(Vec::len),
             Some(3)
         );
+        // A script cannot add rows without end: past the limit a change is refused, and the
+        // stage stays where it was.
+        sqlx::query(
+            "INSERT INTO application_events (application_id, user_id, stage)
+             SELECT a.id, a.user_id, 'sent' FROM applications a, generate_series(1, $1)",
+        )
+        .bind(MAX_CHANGES)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        let closed = Some(json!({ "stage": "closed" }));
+        let (status, refused) = call(&state, &cookie, "PUT", &one, closed).await;
+        assert_eq!(
+            (status, refused["error"]["code"].as_str()),
+            (409, Some("too_many_changes"))
+        );
+        let (_, still) = call(&state, &cookie, "GET", all, None).await;
+        assert_eq!(still["applications"][0]["stage"], "offer");
+
+        // Deleting the account takes every row with it.
         sqlx::query("DELETE FROM users WHERE id = $1")
             .bind(ada)
             .execute(&db.admin)
