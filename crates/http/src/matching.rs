@@ -12,6 +12,7 @@ use profile::questions::{Experience, LocationMode};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Transaction};
+use std::time::Duration;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -242,8 +243,16 @@ pub struct Run {
     pub new: usize,
 }
 
-/// Runs matching for one user. Nothing happens before the profile is complete.
+/// Runs matching for one user, waiting for the model as long as it takes: the worker's way.
+/// Nothing happens before the profile is complete.
 pub async fn run_for(state: &AppState, user: Uuid) -> Result<Run, sqlx::Error> {
+    run(state, user, None).await
+}
+
+/// A run that waits for the model's reasons at most `patience` (a person is looking at the
+/// screen): past it, reasons are written from the facts, as when no model answers, and the
+/// model is asked again by a later run.
+async fn run(state: &AppState, user: Uuid, patience: Option<Duration>) -> Result<Run, sqlx::Error> {
     // One run at a time for a person in this process: two tabs, or a visit while the worker
     // runs them, would otherwise both ask the model about the same new roles. The second
     // waits, and then finds the first one's reasons kept and asks for nothing.
@@ -307,11 +316,14 @@ pub async fn run_for(state: &AppState, user: Uuid) -> Result<Run, sqlx::Error> {
         .collect();
     let person = inputs.person();
     // The model call is outside any transaction: it can take seconds.
-    let (by_model, ranked): (bool, Vec<(Uuid, Option<String>)>) = match rerank::rerank(
-        &state.ai, user, &person, &fresh,
-    )
-    .await
-    {
+    let asked = rerank::rerank(&state.ai, user, &person, &fresh);
+    let answered = match patience {
+        None => asked.await,
+        Some(patience) => tokio::time::timeout(patience, asked)
+            .await
+            .unwrap_or_else(|_| Err(ai::AiError::Failed("slower than a person waits".into()))),
+    };
+    let (by_model, ranked): (bool, Vec<(Uuid, Option<String>)>) = match answered {
         Ok(ranked) => {
             let mut ordered: Vec<(Uuid, Option<String>)> =
                 ranked.into_iter().map(|r| (r.id, Some(r.reason))).collect();
@@ -495,7 +507,9 @@ pub async fn refresh(
     user: CurrentUser,
 ) -> Result<Json<Value>, ApiError> {
     if !fresh(&state, user.id).await.map_err(database)? {
-        run_for(&state, user.id).await.map_err(database)?;
+        run(&state, user.id, Some(state.model_patience))
+            .await
+            .map_err(database)?;
     }
     list(&state, user.id).await.map(Json).map_err(database)
 }
@@ -1213,6 +1227,75 @@ pub(crate) mod tests {
         .await
         .unwrap();
         assert_eq!(titles(&post(&state, &cookie, refresh).await).len(), 2);
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn a_person_waiting_is_not_kept_for_a_slow_model_and_the_worker_asks_it_later() {
+        /// A model that answers well, after a while.
+        struct Slow(String);
+        impl ai::ModelProvider for Slow {
+            fn name(&self) -> &str {
+                "slow"
+            }
+            fn complete<'a>(
+                &'a self,
+                _: ai::Model,
+                _: &'a str,
+                _: &'a [ai::Part],
+                _: u32,
+            ) -> ai::BoxFuture<'a, Result<ai::Reply, ai::ProviderError>> {
+                Box::pin(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+                    Ok(ai::Reply {
+                        text: self.0.clone(),
+                        input_tokens: 10,
+                        output_tokens: 10,
+                    })
+                })
+            }
+        }
+        let db = TestDb::migrated().await;
+        let (cookie, ada) = signed_up(&AppState::new(db.pool.clone()), "ada@example.ca").await;
+        ready(&db, ada, "citizen_pr").await;
+        let job = posting(&db, "Data Scientist", "Wealthsimple", json!({})).await;
+        let answer = json!({ "matches": [{ "job": job, "reason": "Your churn models fit their retention work." }] });
+        let gateway = ai::Gateway::new(
+            vec![std::sync::Arc::new(Slow(answer.to_string()))
+                as std::sync::Arc<dyn ai::ModelProvider>],
+            crate::ai_ledger::DbLedger::new(db.pool.clone()),
+            crate::DEFAULT_CEILINGS,
+        );
+        let mut state = AppState::with_gateway(db.pool.clone(), gateway);
+        state.model_patience = std::time::Duration::from_millis(50);
+
+        // The person gets their match at once, with a reason written from the facts.
+        let started = std::time::Instant::now();
+        let shown = post(&state, &cookie, "/api/v1/matches/refresh").await;
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(500),
+            "{:?}",
+            started.elapsed()
+        );
+        let reason = shown["matches"][0]["reason"].as_str().unwrap().to_owned();
+        assert!(!reason.contains("churn"), "{reason}");
+        // The worker, which nobody waits for, gets the model's own reason.
+        assert!(run_for(&state, ada).await.unwrap().ran);
+        let kept: (String, bool) = sqlx::query_as(
+            "SELECT reason, by_model FROM matches WHERE user_id = $1 AND job_id = $2",
+        )
+        .bind(ada)
+        .bind(job)
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(
+            kept,
+            (
+                "Your churn models fit their retention work.".to_owned(),
+                true
+            )
+        );
         db.drop_schema().await;
     }
 }

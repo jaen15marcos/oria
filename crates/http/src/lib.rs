@@ -65,6 +65,9 @@ pub struct AppState {
     /// How long a person's matches stand before a visit works them out again
     /// (`matching::refresh`). Zero: on every visit.
     pub matches_fresh: Duration,
+    /// How long a person looking at the screen is kept waiting for the model's reasons before
+    /// they are shown reasons written from the facts instead (`matching::refresh`).
+    pub model_patience: Duration,
 }
 
 /// A lock for each person, so that one kind of work runs once at a time for them in this
@@ -113,6 +116,7 @@ impl AppState {
             runs: std::sync::Arc::default(),
             limits: std::sync::Arc::default(),
             matches_fresh: Duration::ZERO,
+            model_patience: Duration::from_secs(10),
         }
     }
 }
