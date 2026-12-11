@@ -355,3 +355,44 @@ it("writes a name that ends in s with the apostrophe alone", () => {
     "RBC Royal Bank of Canada Branches'",
   );
 });
+
+it("puts what waits on the person above the roles, and leaves out the roles themselves", async () => {
+  server({
+    "GET /api/v1/today": () => ({
+      status: 200,
+      body: {
+        items: [
+          {
+            kind: "approve",
+            text: "Your CV for Data Analyst at Shopify is written. Check it and approve it.",
+            href: "/matches/j9/cv",
+          },
+          { kind: "look", text: "1 role to look at", href: "/" },
+        ],
+      },
+    }),
+    "POST /api/v1/matches/refresh": () => ({
+      status: 200,
+      body: { ran_at: null, matches: [match] },
+    }),
+  });
+  render(<Home features={["tailoring"]} />);
+  const waiting = await screen.findByRole("region", { name: "What needs you" });
+  const link = within(waiting).getByRole("link", {
+    name: "Your CV for Data Analyst at Shopify is written. Check it and approve it.",
+  });
+  expect(link.getAttribute("href")).toBe("/matches/j9/cv");
+  expect(within(waiting).queryByText("1 role to look at")).toBeNull();
+});
+
+it("shows the roles without it when what waits cannot be had", async () => {
+  server({
+    "POST /api/v1/matches/refresh": () => ({
+      status: 200,
+      body: { ran_at: null, matches: [match] },
+    }),
+  });
+  render(<Home />);
+  await screen.findByText("Your churn models fit their retention work.");
+  expect(screen.queryByRole("region", { name: "What needs you" })).toBeNull();
+});

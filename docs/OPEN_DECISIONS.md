@@ -1,6 +1,6 @@
 # Decisions that are still open
 
-Every decision that waits for the owner, in one place, as of 2026-12-11 (41 rows; D-15 and D-17 were settled that day and say how; D-39 and D-40 came from the load tests). Each row says what is in place until you decide, so nothing is blocked that does not have to be. "Blocks" names the steps of `docs/ROADMAP.md` that cannot be finished without the answer. Numbers after # are rows of `docs/decisions/LOG.md`. When you answer one, tell the agent in the session or write the answer in `docs/OWNER_ANSWERS.md`; the agent then removes the row here and records the answer in the log.
+Every decision that waits for the owner, in one place, as of 2026-12-11 (42 rows; D-15 and D-17 were settled that day and say how; D-39 and D-40 came from the load tests). Each row says what is in place until you decide, so nothing is blocked that does not have to be. "Blocks" names the steps of `docs/ROADMAP.md` that cannot be finished without the answer. Numbers after # are rows of `docs/decisions/LOG.md`. When you answer one, tell the agent in the session or write the answer in `docs/OWNER_ANSWERS.md`; the agent then removes the row here and records the answer in the log.
 
 ## Product and money
 
@@ -62,6 +62,7 @@ Every decision that waits for the owner, in one place, as of 2026-12-11 (41 rows
 | D-36 | Paid plans for employers: featured or sponsored roles, subscriptions | Every posting is free. The `plan` column (free, featured, sponsored) is in place and unused | spec 15 | |
 | D-38 | What an employer may see about candidates | A count of the candidates a posting is aimed at, never below ten and never a name. No search of candidates (spec M5 plans an anonymised one) | `employers::reach` | |
 | D-41 | The employer side is on for everyone. Spec 4 puts the employer portal behind `billing.employers.enabled`, off by default; you asked for employers to post roles on 2026-12-11, and section 12 ties that flag to charging employers, which nothing does | On, with no flag: postings are free and shown only after you verify the person by hand (D-32). Putting it behind a flag is one migration and a check in `employers.rs` | spec 4, 12, LOG #117 | |
+| D-42 | Live updates (spec 3.9: "status changes arrive by server-sent events; do not poll") need a stream crate that spec section 8 does not list: `futures-core` (already built into oria through axum and sqlx) or `tokio-stream`. May one be added and pinned? | The screens load what they show when opened; nothing updates by itself | spec 3.9, 8, LOG #118 | 40 |
 
 ## Sources of postings
 

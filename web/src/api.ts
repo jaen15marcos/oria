@@ -437,6 +437,17 @@ export const STAGES = [
 export type Stage = (typeof STAGES)[number][0];
 
 /** One application: the role, where it stands, and when each change was made. */
+/** Something that waits on the person, with where to go for it (step 40). */
+export type TodayItem = {
+  kind: "cv_needed" | "approve" | "follow_up" | "look";
+  text: string;
+  href: string;
+};
+
+export const today = {
+  get: () => api<{ items: TodayItem[] }>("/api/v1/today"),
+};
+
 /** One line of a CV written for a role, beside the lines of the person's own CV it rests on. */
 export type PreparedLine = {
   heading: string;

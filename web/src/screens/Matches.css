@@ -110,3 +110,41 @@
   letter-spacing: var(--tracking-subheadline);
   color: var(--color-secondary-text);
 }
+
+/*
+ * What waits on the person, above the roles: a few plain links in a fine frame, the same
+ * black as the text. Shown only when something waits.
+ */
+.today {
+  display: grid;
+  gap: var(--space-8);
+  margin-bottom: var(--space-32);
+  padding: var(--space-16);
+  border: var(--pixel) solid var(--color-separator-strong);
+  border-radius: var(--radius-card);
+}
+
+.today-title {
+  font: var(--font-headline);
+  letter-spacing: var(--tracking-headline);
+}
+
+.today-list {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-list a {
+  display: inline-block;
+  min-height: var(--target);
+  padding: var(--space-8) 0;
+  overflow-wrap: anywhere;
+  color: inherit;
+  font: var(--font-body);
+  letter-spacing: var(--tracking-body);
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
+}
