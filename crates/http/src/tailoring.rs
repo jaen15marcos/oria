@@ -107,7 +107,11 @@ async fn newest(
     else {
         return Ok(None);
     };
-    let cv: Option<TailoredCv> = content.and_then(|content| serde_json::from_value(content).ok());
+    // Lines are shown beside the CV they were written from; once the person's CV or answers
+    // changed, that CV may be gone, so none are shown and a new one is offered instead.
+    let cv: Option<TailoredCv> = content
+        .filter(|_| version == now)
+        .and_then(|content| serde_json::from_value(content).ok());
     let shown = match &cv {
         Some(cv) => evidence_of(transaction, user)
             .await?
@@ -476,7 +480,10 @@ async fn write(
                 Err(Failure::NotNow(AiError::Unavailable | AiError::OverBudget(_))) => {
                     Outcome::Later { counted: false }
                 }
-                Err(Failure::NotNow(_)) if attempts >= MOST_ATTEMPTS => Outcome::Failed(GAVE_UP),
+                Err(Failure::NotNow(_)) if attempts >= MOST_ATTEMPTS => {
+                    tracing::warn!(alert = true, tailored = %id, "a tailored CV was given up after five failed attempts");
+                    Outcome::Failed(GAVE_UP)
+                }
                 Err(Failure::NotNow(_)) => Outcome::Later { counted: true },
             }
         } else {
@@ -1081,6 +1088,23 @@ mod tests {
                 .contains("Google"),
             "{body}"
         );
+        // A name hidden inside a word of the line is not in it: "R" is not in "revenue".
+        let (status, body) = call_with(
+            &state,
+            &cookie,
+            "PUT",
+            &line(3),
+            json!({"text": "Built weekly revenue dashboards in SQL, Python and R"}),
+        )
+        .await;
+        assert_eq!(status, 422, "{body}");
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("\u{201c}R\u{201d}"),
+            "{body}"
+        );
         let long = "a".repeat(301);
         for refused in ["", "Built <b>dashboards</b>", "See www.example.com", &long] {
             let (status, _) =
@@ -1172,6 +1196,7 @@ mod tests {
         .await;
         assert_eq!(shown.1["prepared"]["approved"], false);
         assert_eq!(shown.1["prepared"]["lines"][0]["from"], json!([]));
+        let prepared = format!("/api/v1/matches/{job}/prepared");
 
         // Written for answers that have since changed, or not written yet: nothing to approve.
         sqlx::query("UPDATE profiles SET version = version + 1 WHERE user_id = $1")
@@ -1184,6 +1209,10 @@ mod tests {
             (status, body["error"]["code"].as_str()),
             (409, Some("out_of_date"))
         );
+        // Its lines are not shown beside a CV that may no longer be the one they came from.
+        let shown = call(&state, &cookie, "GET", &prepared).await.1;
+        assert_eq!(shown["prepared"]["current"], false);
+        assert_eq!(shown["prepared"]["lines"], Value::Null);
         let (other, _) = queue(&db, ada, "Business Analyst").await;
         let (status, body) = call(
             &state,

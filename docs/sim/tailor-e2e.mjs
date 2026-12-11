@@ -4,7 +4,8 @@
 // prints PERSON <email>). `prepare <n>`: asks for a tailored CV for match n, waits up to 30 s
 // and prints RESULT with what it became and JOB <id>. Restart the stand-in model in another
 // mode (good, hostile, error) between prepares to see each outcome.
-// Usage: node tailor-e2e.mjs <base> setup | node tailor-e2e.mjs <base> prepare <n>
+// Usage: node tailor-e2e.mjs <base> setup | node tailor-e2e.mjs <base> prepare <n> [expected]
+// With an expected status (ready, failed, queued), it exits 1 when the result is another.
 import { readFileSync, writeFileSync } from "node:fs";
 const BASE = process.argv[2] ?? "http://127.0.0.1:8080";
 const PHASE = process.argv[3] ?? "setup";
@@ -33,6 +34,11 @@ if (PHASE === "prepare") {
   }
   console.log("RESULT", JSON.stringify({ id: last?.id, status: last?.status, problem: last?.problem }));
   console.log("JOB", match);
+  const expected = process.argv[5];
+  if (expected && last?.status !== expected) {
+    console.log(`FAIL expected ${expected}, got ${last?.status}`);
+    process.exit(1);
+  }
   process.exit(0);
 }
 const email = `tailor-${Date.now()}@example.com`;
