@@ -141,15 +141,19 @@ it("puts an answer in words under its title, whole, with the chevron beside both
         href="/settings/answers/2"
         stacked
       />
-      <GroupedListRow title="Email" detail="ada@example.ca" />
+      <GroupedListRow title="Email" detail="ada@example.ca" stacked />
+      <GroupedListRow title="Version" detail="1.0" />
     </GroupedList>,
   );
   const link = screen.getByRole("link", {
     name: "Work status Citizen or permanent resident",
   });
   expect(link.className).toBe("grouped-row grouped-row-stacked");
-  // A fact that is not a link keeps the one-line row.
+  // A fact that is the person's own is stacked too; any other row keeps one line.
   expect(screen.getByText("Email").closest("li")?.className).toBe(
+    "grouped-row grouped-row-stacked",
+  );
+  expect(screen.getByText("Version").closest("li")?.className).toBe(
     "grouped-row",
   );
   const rule = (selector: string) => {

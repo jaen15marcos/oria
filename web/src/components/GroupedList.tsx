@@ -42,8 +42,8 @@ export type GroupedListRowProps = {
   /** A row that navigates: the whole row is a link and shows a chevron. */
   href?: string;
   /**
-   * With `href`: the detail is a sentence of the person's own (an answer in words), so it
-   * sits under the title, whole, and is never cut short.
+   * The detail is the person's own (an answer in words, their email address), so it sits
+   * under the title, whole, and is never cut short. Not for rows that act in place.
    */
   stacked?: boolean;
   /** With `href`: the link saves a file instead of opening a screen, and shows no chevron. */
@@ -110,7 +110,11 @@ export function GroupedListRow({
       </li>
     );
   }
-  return <li className="grouped-row">{content}</li>;
+  return (
+    <li className={stacked ? "grouped-row grouped-row-stacked" : "grouped-row"}>
+      {content}
+    </li>
+  );
 }
 
 /** A row that turns one thing on or off, in place: the whole row is the switch's label. */

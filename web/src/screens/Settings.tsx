@@ -93,7 +93,7 @@ export function Settings({
           </p>
         )}
         <GroupedList header="Account">
-          <GroupedListRow title="Email" detail={user.email} />
+          <GroupedListRow title="Email" detail={user.email} stacked />
         </GroupedList>
         <GroupedList
           header="Your answers"

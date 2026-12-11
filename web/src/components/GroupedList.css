@@ -131,7 +131,7 @@ label.grouped-row {
   color: var(--color-secondary-text);
 }
 
-/* A long value (an email address) is cut with an ellipsis: the title always stays whole. */
+/* A long value on a one-line row is cut with an ellipsis: the title always stays whole. */
 .grouped-detail {
   min-width: 0;
   overflow: hidden;
@@ -139,8 +139,9 @@ label.grouped-row {
   white-space: nowrap;
 }
 
-/* An answer in the person's own words is never cut: it sits under its title, on as many
-   lines as it needs, at any width and any text size. The chevron stays beside both. */
+/* What is the person's own (an answer in words, their email address) is never cut: it sits
+   under its title, on as many lines as it needs, at any width and any text size. The
+   chevron, when there is one, stays beside both. */
 .grouped-row-stacked {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
