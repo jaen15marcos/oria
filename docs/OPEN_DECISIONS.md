@@ -1,6 +1,6 @@
 # Decisions that are still open
 
-Every decision that waits for the owner, in one place, as of 2026-12-11 (38 rows; D-15 and D-17 were settled that day and say how). Each row says what is in place until you decide, so nothing is blocked that does not have to be. "Blocks" names the steps of `docs/ROADMAP.md` that cannot be finished without the answer. Numbers after # are rows of `docs/decisions/LOG.md`. When you answer one, tell the agent in the session or write the answer in `docs/OWNER_ANSWERS.md`; the agent then removes the row here and records the answer in the log.
+Every decision that waits for the owner, in one place, as of 2026-12-11 (40 rows; D-15 and D-17 were settled that day and say how; D-39 and D-40 came from the load tests). Each row says what is in place until you decide, so nothing is blocked that does not have to be. "Blocks" names the steps of `docs/ROADMAP.md` that cannot be finished without the answer. Numbers after # are rows of `docs/decisions/LOG.md`. When you answer one, tell the agent in the session or write the answer in `docs/OWNER_ANSWERS.md`; the agent then removes the row here and records the answer in the log.
 
 ## Product and money
 
@@ -78,4 +78,6 @@ Every decision that waits for the owner, in one place, as of 2026-12-11 (38 rows
 | D-18 | How many sign-ups and uploads one network address may make, and which balancer's header to trust for the address | No limit in the product; the model ceilings cap the cost of a flood | `docs/OWNER_ACTIONS.md` 7 | 43 |
 | D-19 | The email provider and a sending domain with SPF, DKIM and DMARC | Emails wait in the `emails` table as "held"; none is sent | #73 | 44 |
 | D-29 | Hosting: two instances behind a balancer, and a database user that is neither a superuser nor able to bypass row-level security | Runs locally only | spec 6.4, #56 | Launch |
+| D-39 | Each web instance's database connections (`APP_DATABASE_MAX_CONNECTIONS`, 20) and how long a request waits for one (`APP_DATABASE_WAIT_SECONDS`, 5 s), against the database's own limit | 20 and 5 s: two instances, the worker and an operator stay near half of PostgreSQL's default 100 | `docs/LOAD.md` | |
+| D-40 | Refreshing matches works every candidate out again on each home visit. Skip it when nothing changed, at the price of a new posting reaching people up to a few minutes later? | Worked out every time: right at once, the costliest call (57 ms vs 35 ms for a read at 50 at a time) | `docs/LOAD.md` | |
 | D-30 | Give the agents' GitHub token "Actions: read", so they can see CI results | They cannot | | |
