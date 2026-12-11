@@ -1,6 +1,6 @@
 # What is kept, and what leaves
 
-The facts, read from the code on 2026-12-11 (migrations 0001 to 0019), for whoever writes the privacy policy and for anyone who asks "what do you hold about me?". It is not the policy itself: that is the owner's to write (`docs/OPEN_DECISIONS.md`, D-05). When a migration adds personal data, add it here in the same change. The idea of this page comes from dossier's privacy page (`docs/decisions/LOG.md` #93).
+The facts, read from the code on 2026-12-11 (migrations 0001 to 0020), for whoever writes the privacy policy and for anyone who asks "what do you hold about me?". It is not the policy itself: that is the owner's to write (`docs/OPEN_DECISIONS.md`, D-05). When a migration adds personal data, add it here in the same change. The idea of this page comes from dossier's privacy page (`docs/decisions/LOG.md` #93).
 
 ## What is kept
 
@@ -13,6 +13,7 @@ The facts, read from the code on 2026-12-11 (migrations 0001 to 0019), for whoev
 | Each CV: the file as uploaded, its name and size, the text read from it, and the structured reading (experience, education, skills, projects) | `documents` | The account is deleted. An older CV is kept when a new one is added (D-07) |
 | Evidence lines taken from the newest CV | `evidence_items` | Replaced by the next CV; the account is deleted |
 | Matches: which roles were offered, the reason given, when; whether the person kept a role or turned it down | `matches`, `match_runs` | The account is deleted. A role turned down is kept so it is not offered again |
+| Tailored CVs asked for: which role, for which version of the answers, how far it is, and (once written) its lines. Behind a flag that is off: none exist yet | `tailored_cvs` | The account is deleted |
 | Emails to the person: kind, subject, text, whether held or sent | `emails` | The account is deleted |
 | Each model call made for the person: which task, which model, token counts, cost, time taken, whether it worked. Never the prompt or the answer | `model_calls` | Kept after the account is deleted, with the link to the person removed (cost records) |
 | Feature flags switched on for one person | `feature_flag_users` | The account is deleted |
@@ -22,7 +23,7 @@ Logs are structured lines with a request ID, the path, the status and the time t
 
 ## What deleting removes
 
-- **Delete account** (Settings, by typing the email address) removes the account and, with it, the sessions, the answers, every CV with its file and text, the evidence, the matches, the emails and the flags, at once. The model-call records stay without the person's ID. Failed sign-ins for the address are cleared.
+- **Delete account** (Settings, by typing the email address) removes the account and, with it, the sessions, the answers, every CV with its file and text, the evidence, the matches, the tailored CVs, the emails and the flags, at once. The model-call records stay without the person's ID. Failed sign-ins for the address are cleared.
 - **Download my data** gives one file with all of the above.
 - Database backups, once the owner sets them up, will hold deleted data until they expire (D-09).
 

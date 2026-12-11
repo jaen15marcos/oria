@@ -21,6 +21,7 @@ pub mod profile;
 pub mod reference;
 pub mod reminders;
 pub mod request;
+pub mod tailoring;
 pub mod worker;
 
 use std::any::Any;
@@ -126,6 +127,8 @@ fn routes(state: AppState) -> Router {
         .route("/api/v1/matches", get(matching::show))
         .route("/api/v1/matches/refresh", post(matching::refresh))
         .route("/api/v1/matches/{id}/mark", put(matching::mark))
+        .route("/api/v1/matches/{id}/prepare", post(tailoring::prepare))
+        .route("/api/v1/matches/{id}/prepared", get(tailoring::prepared))
         .route("/api/v1/me/email", put(reminders::choice))
         .route("/api/v1/me/export", get(data_rights::export))
         .route("/api/v1/reference/roles", get(reference::roles))
