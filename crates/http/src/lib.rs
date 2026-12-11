@@ -122,10 +122,21 @@ impl AppState {
 /// path under `/assets` does not, because a page sent where a script was asked for would be
 /// kept as one (`cache`).
 pub fn router(static_dir: &Path, state: AppState) -> Router {
-    let pages = ServeDir::new(static_dir).fallback(ServeFile::new(static_dir.join("index.html")));
+    // The build leaves a Brotli and a gzip copy beside each text file (`web/scripts/compress.mjs`);
+    // a browser that accepts one is sent it. Nothing is compressed per request.
+    let index = ServeFile::new(static_dir.join("index.html"))
+        .precompressed_br()
+        .precompressed_gzip();
+    let pages = ServeDir::new(static_dir)
+        .precompressed_br()
+        .precompressed_gzip()
+        .fallback(index);
     // A directory here is a 404, not a redirect: inside `nest_service` the path has lost its
     // `/assets`, so the redirect `ServeDir` would build points outside it.
-    let assets = ServeDir::new(static_dir.join("assets")).append_index_html_on_directories(false);
+    let assets = ServeDir::new(static_dir.join("assets"))
+        .precompressed_br()
+        .precompressed_gzip()
+        .append_index_html_on_directories(false);
     let front_end = Router::new()
         .nest_service("/assets", assets)
         .fallback_service(pages)
@@ -462,6 +473,59 @@ mod tests {
         let response = get(app, "/").await;
         assert_eq!(response.status(), StatusCode::OK);
         assert!(body_text(response).await.contains("front end"));
+    }
+
+    #[tokio::test]
+    async fn static_files_a_compressed_copy_is_sent_to_a_browser_that_accepts_it() {
+        let dir = static_dir("compressed");
+        // The build's copies; their bytes need not be real Brotli for this test.
+        std::fs::write(dir.join("assets/app.js.br"), "brotli copy").unwrap();
+        std::fs::write(dir.join("assets/app.js.gz"), "gzip copy").unwrap();
+        std::fs::write(dir.join("index.html.br"), "brotli page").unwrap();
+        let app = router(&dir, no_database());
+        let ask = |path: &str, accepts: Option<&str>| {
+            use crate::test_support::send;
+            use axum::body::Body;
+            let mut request = axum::http::Request::get(path);
+            if let Some(accepts) = accepts {
+                request = request.header(header::ACCEPT_ENCODING, accepts);
+            }
+            send(app.clone(), request.body(Body::empty()).unwrap())
+        };
+        for (accepts, encoding, body) in [
+            (Some("gzip, deflate, br"), Some("br"), "brotli copy"),
+            (Some("gzip"), Some("gzip"), "gzip copy"),
+            (None, None, "console.log('asset')"),
+        ] {
+            let response = ask("/assets/app.js", accepts).await;
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                response
+                    .headers()
+                    .get(header::CONTENT_ENCODING)
+                    .map(|value| value.to_str().unwrap()),
+                encoding
+            );
+            // The same kind of file, kept as long, and caches told the answer depends on it.
+            assert_eq!(response.headers()[header::CONTENT_TYPE], "text/javascript");
+            assert_eq!(response.headers()[header::CACHE_CONTROL], cache::IMMUTABLE);
+            if encoding.is_some() {
+                assert!(
+                    response.headers()[header::VARY]
+                        .to_str()
+                        .unwrap()
+                        .to_lowercase()
+                        .contains("accept-encoding")
+                );
+            }
+            assert_eq!(body_text(response).await, body);
+        }
+        // The page itself, also when reached by a path only the browser knows.
+        for path in ["/", "/applications"] {
+            let response = ask(path, Some("br")).await;
+            assert_eq!(response.headers()[header::CONTENT_ENCODING], "br");
+            assert_eq!(body_text(response).await, "brotli page");
+        }
     }
 
     #[tokio::test]

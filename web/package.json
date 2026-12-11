@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
-    "build": "vite build",
+    "build": "vite build && node scripts/compress.mjs",
     "preview": "vite preview --port 5173 --strictPort",
     "format": "prettier --check .",
     "lint": "eslint --max-warnings 0 .",
