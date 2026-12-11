@@ -62,6 +62,9 @@ pub struct AppState {
     pub runs: std::sync::Arc<PerPerson>,
     /// Sign-ups and CV uploads from one network address in the last hour (`limits`).
     pub limits: std::sync::Arc<limits::Limits>,
+    /// How long a person's matches stand before a visit works them out again
+    /// (`matching::refresh`). Zero: on every visit.
+    pub matches_fresh: Duration,
 }
 
 /// A lock for each person, so that one kind of work runs once at a time for them in this
@@ -109,6 +112,7 @@ impl AppState {
             extractor: None,
             runs: std::sync::Arc::default(),
             limits: std::sync::Arc::default(),
+            matches_fresh: Duration::ZERO,
         }
     }
 }
@@ -288,6 +292,7 @@ async fn serve(config: &Config) -> Result<(), String> {
     let pool = db::sized_pool(&config.database_url, config.pool_size())?;
     let mut state = AppState::with_gateway(pool.clone(), worker::gateway(pool, &config.models));
     state.extractor = std::env::current_exe().ok();
+    state.matches_fresh = Duration::from_secs(config.matches_fresh_seconds);
     let proxies = limits::trusted(&config.trusted_proxies)?;
     state.limits = std::sync::Arc::new(limits::Limits::new(
         config.sign_ups_per_address_hour,
@@ -514,6 +519,7 @@ mod tests {
             flags_refresh_seconds: std::num::NonZeroU64::MIN,
             database_max_connections: std::num::NonZeroU32::new(20).unwrap(),
             database_wait_seconds: std::num::NonZeroU64::new(5).unwrap(),
+            matches_fresh_seconds: 300,
             sign_ups_per_address_hour: 10,
             uploads_per_address_hour: 30,
             trusted_proxies: String::new(),

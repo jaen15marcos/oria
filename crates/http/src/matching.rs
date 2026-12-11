@@ -464,13 +464,39 @@ pub async fn show(
     list(&state, user.id).await.map(Json).map_err(database)
 }
 
-/// `POST /api/v1/matches/refresh`: runs matching now (skipped when nothing changed) and
-/// answers the matches. The completion screen calls it (spec 3.3, "then the first matches").
+/// Whether the person's matches were worked out for their answers as they are now, within
+/// the time they stand for (`AppState::matches_fresh`).
+async fn fresh(state: &AppState, user: Uuid) -> Result<bool, sqlx::Error> {
+    if state.matches_fresh.is_zero() {
+        return Ok(false);
+    }
+    let mut transaction = db::as_user(&state.pool, user).await?;
+    let fresh = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM match_runs r JOIN profiles p ON p.user_id = r.user_id
+                        WHERE r.user_id = $1 AND r.profile_version = p.version
+                          AND r.ran_at > now() - make_interval(secs => $2))",
+    )
+    .bind(user)
+    .bind(state.matches_fresh.as_secs_f64())
+    .fetch_one(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(fresh)
+}
+
+/// `POST /api/v1/matches/refresh`: the person's matches, worked out now unless they were
+/// worked out moments ago for the same answers. The home screen calls it on every visit and
+/// working them out is the costliest thing the server does (docs/LOAD.md), so a run stands
+/// for a few minutes: a role published in that time shows on the next visit after it. New
+/// answers or a new CV change the profile's version and are worked out at once; a closed
+/// role, and what the person keeps or turns down, are read fresh by `list` every time.
 pub async fn refresh(
     State(state): State<AppState>,
     user: CurrentUser,
 ) -> Result<Json<Value>, ApiError> {
-    run_for(&state, user.id).await.map_err(database)?;
+    if !fresh(&state, user.id).await.map_err(database)? {
+        run_for(&state, user.id).await.map_err(database)?;
+    }
     list(&state, user.id).await.map(Json).map_err(database)
 }
 
@@ -1117,6 +1143,76 @@ pub(crate) mod tests {
             .await
             .unwrap();
         assert!(due(&db.pool).await.unwrap().is_empty());
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn matches_stand_for_a_while_but_new_answers_and_closed_roles_show_at_once() {
+        let db = TestDb::migrated().await;
+        let mut state = AppState::new(db.pool.clone());
+        state.matches_fresh = std::time::Duration::from_secs(300);
+        let (cookie, ada) = signed_up(&state, "ada@example.ca").await;
+        ready(&db, ada, "citizen_pr").await;
+        let first = posting(&db, "Data Scientist", "Wealthsimple", json!({})).await;
+        let titles = |body: &Value| -> Vec<String> {
+            body["matches"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| m["title"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let runs = || async {
+            let ran: Option<String> =
+                sqlx::query_scalar("SELECT ran_at::text FROM match_runs WHERE user_id = $1")
+                    .bind(ada)
+                    .fetch_optional(&db.admin)
+                    .await
+                    .unwrap();
+            ran
+        };
+        let refresh = "/api/v1/matches/refresh";
+        assert_eq!(
+            titles(&post(&state, &cookie, refresh).await),
+            ["Data Scientist"]
+        );
+        let ran = runs().await;
+
+        // A role published a moment later: the run just made stands, and is not made again.
+        posting(&db, "Data Scientist, Growth", "Mistplay", json!({})).await;
+        assert_eq!(
+            titles(&post(&state, &cookie, refresh).await),
+            ["Data Scientist"]
+        );
+        assert_eq!(runs().await, ran);
+        // A role that closes leaves the list at once all the same.
+        sqlx::query("UPDATE jobs SET closed_at = now() WHERE id = $1")
+            .bind(first)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        assert!(titles(&post(&state, &cookie, refresh).await).is_empty());
+        // New answers are worked out at once: the role published since is found.
+        sqlx::query("UPDATE profiles SET version = version + 1 WHERE user_id = $1")
+            .bind(ada)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        assert_eq!(
+            titles(&post(&state, &cookie, refresh).await),
+            ["Data Scientist, Growth"]
+        );
+        assert_ne!(runs().await, ran);
+        // And once the time is over, a visit works them out again.
+        posting(&db, "Data Scientist, Risk", "Faire", json!({})).await;
+        sqlx::query(
+            "UPDATE match_runs SET ran_at = now() - interval '6 minutes' WHERE user_id = $1",
+        )
+        .bind(ada)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(titles(&post(&state, &cookie, refresh).await).len(), 2);
         db.drop_schema().await;
     }
 }

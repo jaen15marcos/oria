@@ -32,6 +32,12 @@ pub struct Config {
     /// (`APP_DATABASE_WAIT_SECONDS`).
     #[serde(default = "default_database_wait_seconds")]
     pub database_wait_seconds: NonZeroU64,
+    /// How long a person's matches stand before a visit to the home screen works them out
+    /// again (`APP_MATCHES_FRESH_SECONDS`, 300; 0 is on every visit). The price is that a
+    /// newly published role can reach a person that much later; a closed role, their own
+    /// answers and what they keep or turn down always show at once.
+    #[serde(default = "default_matches_fresh_seconds")]
+    pub matches_fresh_seconds: u64,
     /// Sign-ups one network address may make in an hour (`APP_SIGN_UPS_PER_ADDRESS_HOUR`,
     /// 10; 0 is no limit). See `limits` for how the address is told.
     #[serde(default = "default_sign_ups_per_address_hour")]
@@ -51,6 +57,10 @@ pub struct Config {
 
 fn default_database_max_connections() -> NonZeroU32 {
     NonZeroU32::new(crate::db::PoolSize::default().connections).expect("the default is not zero")
+}
+
+fn default_matches_fresh_seconds() -> u64 {
+    300
 }
 
 fn default_sign_ups_per_address_hour() -> usize {
@@ -259,6 +269,7 @@ mod tests {
         assert_eq!(config.static_dir, static_dir("config-loads"));
         assert_eq!(config.database_url.expose_secret(), URL);
         assert_eq!(config.flags_refresh_seconds.get(), 30);
+        assert_eq!(config.matches_fresh_seconds, 300);
 
         let config = load("config-refresh", &[("flags_refresh_seconds", "5")]).unwrap();
         assert_eq!(config.flags_refresh_seconds.get(), 5);
