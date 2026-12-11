@@ -22,6 +22,7 @@
 - #117, the employer side has no flag although spec 4 names `billing.employers.enabled` (D-41); someone claiming a company others act for sees only their own drafts until you verify them.
 - #118, live updates (server-sent events) need a stream crate not in spec section 8 (D-42); until then screens show what was there when they opened.
 - #119, 10 sign-ups and 30 CV uploads an hour per network address; behind a balancer nothing is limited until you name it in `APP_TRUSTED_PROXIES` (item 7 below).
+- #120 to #122, decided for you as you asked (the sandbox pass of 2026-12-11): sign-ins limited to 30 an hour per address; a person's old CVs are deleted (the newest three and the newest read are kept); matches stand for five minutes (`APP_MATCHES_FRESH_SECONDS`); a visit waits ten seconds at most for the model. Each is one setting or constant to change.
 
 ## Things only you can do
 

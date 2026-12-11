@@ -42,6 +42,6 @@ Logs are structured lines with a request ID, the path, the status and the time t
 | A company's own website | When the owner adds a company by name | A request for its careers page, to find its board. Nothing about any person |
 | An email provider | Not yet: no email is sent until one is set up (D-19) | Then: the person's address and the email's text |
 
-Network addresses are not stored: each server keeps, in memory and for one hour, the times an address signed up or added a CV, to apply the limit on both (LOG #119).
+Network addresses are not stored: each server keeps, in memory and for one hour, the times an address signed up, signed in or added a CV, to apply the limit on each, and how many connections it holds now (LOG #119, #120). A person's CV files are kept only for the newest three they added and the newest one read; older ones are deleted when a new one is added. In the browser, besides the session cookie, one word in its storage (`oria.signed-in`) says that someone was signed in when it was last used, so the next visit loads sooner; it holds nothing about them.
 
 Nothing is sent to an analytics service, an advertising network or a font host: the page loads nothing from another origin.
