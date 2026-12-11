@@ -9,6 +9,10 @@
 //! balancer's own address would stop every sign-up at once. That case is logged once.
 //!
 //! Counts are kept in memory, per server: with two servers an address gets the limit at each.
+//! An IPv6 address is counted by its /64, the block one connection is usually given. At most
+//! 100,000 addresses are remembered; when that many are in the hour (a flood), the ones whose
+//! hour is over are dropped at most once a minute, and a new address is refused until there is
+//! room: a doubt is a no.
 
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
@@ -27,8 +31,10 @@ use crate::error::ApiError;
 
 /// How long an attempt counts against its address.
 const WINDOW: Duration = Duration::from_secs(60 * 60);
-/// Addresses remembered at most; past it, those with nothing left in the window are dropped.
+/// Addresses remembered at most.
 const MOST_ADDRESSES: usize = 100_000;
+/// How often, at most, a full list is looked through for addresses whose hour is over.
+const SWEEP: Duration = Duration::from_secs(60);
 
 /// What is limited, each with its own count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -124,16 +130,30 @@ pub fn client(peer: IpAddr, forwarded: Option<&str>, proxies: &[Net]) -> Option<
             .take_while(Option::is_some)
             .flatten()
             .map(|hop| hop.to_canonical())
-            .find(|hop| !trusted(*hop));
+            .find(|hop| !trusted(*hop))
+            // A private hop nobody named (a proxy inside the network) stands for many callers.
+            .filter(|hop| !private(*hop));
     }
     (!private(peer)).then(|| peer.to_canonical())
 }
+
+/// What a count is kept under: the address, or for IPv6 its /64.
+fn bucket(address: IpAddr) -> IpAddr {
+    match address.to_canonical() {
+        IpAddr::V6(v6) => IpAddr::V6((u128::from(v6) & !u128::from(u64::MAX)).into()),
+        v4 => v4,
+    }
+}
+
+type Seen = HashMap<(Action, IpAddr), VecDeque<Instant>>;
 
 /// The attempts of each address in the last hour, and the most each action allows.
 pub struct Limits {
     most: HashMap<Action, usize>,
     proxies: Vec<Net>,
-    seen: Mutex<HashMap<(Action, IpAddr), VecDeque<Instant>>>,
+    /// The counts, and when the full list was last looked through.
+    seen: Mutex<(Seen, Option<Instant>)>,
+    room: usize,
     warned: AtomicBool,
 }
 
@@ -151,8 +171,16 @@ impl Limits {
             most: HashMap::from([(Action::SignUp, sign_ups), (Action::Upload, uploads)]),
             proxies,
             seen: Mutex::default(),
+            room: MOST_ADDRESSES,
             warned: AtomicBool::new(false),
         }
+    }
+
+    /// The same limits, remembering at most `addresses` addresses.
+    #[cfg(test)]
+    fn with_room(mut self, addresses: usize) -> Self {
+        self.room = addresses;
+        self
     }
 
     /// Counts an attempt at `now`; when the address has had its share, `Err` with how long
@@ -162,18 +190,28 @@ impl Limits {
         if most == 0 {
             return Ok(());
         }
-        let mut seen = self
+        let address = bucket(address);
+        let mut guard = self
             .seen
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if seen.len() > MOST_ADDRESSES {
-            seen.retain(|_, times| {
-                times
-                    .back()
-                    .is_some_and(|last| now.duration_since(*last) < WINDOW)
-            });
+        let (seen, swept) = &mut *guard;
+        let key = (action, address);
+        if seen.len() >= self.room && !seen.contains_key(&key) {
+            // Full: drop the addresses whose hour is over, but look through at most once a minute.
+            if swept.is_none_or(|last| now.duration_since(last) >= SWEEP) {
+                seen.retain(|_, times| {
+                    times
+                        .back()
+                        .is_some_and(|last| now.duration_since(*last) < WINDOW)
+                });
+                *swept = Some(now);
+            }
+            if seen.len() >= self.room {
+                return Err(SWEEP);
+            }
         }
-        let times = seen.entry((action, address)).or_default();
+        let times = seen.entry(key).or_default();
         while times
             .front()
             .is_some_and(|first| now.duration_since(*first) >= WINDOW)
@@ -298,6 +336,12 @@ mod tests {
             client(ip("10.0.0.5"), Some("203.0.113.7, unknown"), &ours),
             None
         );
+        // A private hop nobody named, behind the named balancer: many callers, so unknown.
+        let named = trusted("192.0.2.10").unwrap();
+        assert_eq!(
+            client(ip("192.0.2.10"), Some("203.0.113.9, 10.1.2.3"), &named),
+            None
+        );
         // IPv6, and an IPv4 address written as IPv6.
         let six = trusted("2001:db8::/32").unwrap();
         assert_eq!(
@@ -323,6 +367,32 @@ mod tests {
     }
 
     #[test]
+    fn a_full_list_refuses_new_addresses_until_an_hour_frees_room() {
+        let limits = Limits::new(10, 10, Vec::new()).with_room(3);
+        let start = Instant::now();
+        for n in 1..=3 {
+            let address = ip(&format!("203.0.113.{n}"));
+            assert_eq!(limits.attempt(Action::SignUp, address, start), Ok(()));
+        }
+        // Full of addresses still in their hour: a new one is refused, a known one counted.
+        assert_eq!(
+            limits.attempt(Action::SignUp, ip("203.0.113.4"), start),
+            Err(SWEEP)
+        );
+        assert_eq!(
+            limits.attempt(Action::SignUp, ip("203.0.113.1"), start),
+            Ok(())
+        );
+        // An hour on, the list is looked through once and there is room again.
+        let later = start + WINDOW + SWEEP;
+        assert_eq!(
+            limits.attempt(Action::SignUp, ip("203.0.113.4"), later),
+            Ok(())
+        );
+        assert_eq!(limits.seen.lock().unwrap().0.len(), 1);
+    }
+
+    #[test]
     fn an_address_has_its_share_an_hour_and_each_action_its_own() {
         let limits = Limits::new(10, 2, Vec::new());
         let (one, other) = (ip("203.0.113.7"), ip("198.51.100.1"));
@@ -339,6 +409,20 @@ mod tests {
         assert_eq!(limits.attempt(Action::Upload, one, start), Ok(()));
         // An hour after the first, there is room again.
         assert_eq!(limits.attempt(Action::SignUp, one, start + WINDOW), Ok(()));
+        // One IPv6 connection's /64 is one address, however many addresses it uses.
+        let six = Limits::new(2, 2, Vec::new());
+        for n in 1..=2 {
+            let address = ip(&format!("2001:db8:1:2::{n}"));
+            assert_eq!(six.attempt(Action::SignUp, address, start), Ok(()));
+        }
+        assert!(
+            six.attempt(Action::SignUp, ip("2001:db8:1:2::99"), start)
+                .is_err()
+        );
+        assert_eq!(
+            six.attempt(Action::SignUp, ip("2001:db8:1:3::1"), start),
+            Ok(())
+        );
         // A limit of 0 is none.
         let off = Limits::new(0, 0, Vec::new());
         for _ in 0..100 {
