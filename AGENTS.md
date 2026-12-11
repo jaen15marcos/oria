@@ -6,7 +6,7 @@ The full specification is `docs/BUILD_SPEC.md`. This file holds only what cannot
 
 A Canadian job-search agent. A candidate answers ten questions, adds a CV, and gets an agent that finds live roles daily, prepares a tailored and fact-checked application for each, and submits it. A second portal lets employers search anonymised candidates. Beta: Tech, Finance and Accounting roles only.
 
-Three things matter most, in this order: the code is correct and safe, the front end looks and feels as if Apple designed it, and you stop cleanly when the credit budget runs out.
+Three things matter most, in this order: the code is correct and safe, the front end meets the design standard of `docs/OWNER_DESIGN_NOTES.md` (the owner's reference, measured), and you stop cleanly when the credit budget runs out.
 
 ## Crate map
 

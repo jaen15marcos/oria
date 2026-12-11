@@ -19,8 +19,12 @@ async function overflow(page, persona, where) {
   if (wide) note(persona, `horizontal scroll at ${where}`);
 }
 
+// From the first page, as a new visitor arrives: its one action leads to sign-up.
 async function signUp(page, email) {
-  await page.goto(`${BASE}/sign-up`);
+  await page.goto(BASE);
+  await page.getByRole("heading", { level: 1, name: "The world is for the brave." }).waitFor();
+  await overflow(page, "visitor", "the first page");
+  await page.getByRole("link", { name: "Create your account" }).first().click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("a long enough password");
   await page.getByLabel("I am 16 or older").check();
@@ -78,7 +82,7 @@ async function waitStep(page, n) {
   await page.getByText(/Finding your first matches|No open roles fit yet|Here is what/).first().waitFor();
   await page.waitForTimeout(800);
   const first = await page.locator(".match").count();
-  note(persona, `first matches on the completion screen: ${first}; seconds from sign-up page: ${((Date.now() - started) / 1000).toFixed(1)}`);
+  note(persona, `first matches on the completion screen: ${first}; seconds from the first page: ${((Date.now() - started) / 1000).toFixed(1)}`);
   await overflow(page, persona, "completion");
   await page.screenshot({ path: "/tmp/sim/shots/grad-done.png", fullPage: true });
   await page.getByRole("button", { name: "Continue" }).click();
@@ -98,6 +102,8 @@ async function waitStep(page, n) {
   await page.keyboard.press("Tab");
   const firstFocus = await page.evaluate(() => document.activeElement?.getAttribute("name") ?? document.activeElement?.tagName);
   note(persona, `first Tab lands on: ${firstFocus}`);
+  // The product's name comes first (the way back to the first page); the form follows it.
+  for (let n = 0; n < 3 && (await page.evaluate(() => document.activeElement?.getAttribute("name"))) !== "email"; n += 1) await page.keyboard.press("Tab");
   await page.keyboard.type(`keys${Date.now()}@example.ca`);
   await page.keyboard.press("Tab");
   await page.keyboard.type("a long enough password");
@@ -131,7 +137,7 @@ async function waitStep(page, n) {
   note(persona, `empty sign-up says: ${await page.locator(".field-message").first().textContent()}`);
   const email = `confused${Date.now()}@example.ca`;
   await page.goto(BASE);
-  await page.getByRole("link", { name: "Create an account" }).click();
+  await page.getByRole("link", { name: "Create your account" }).first().click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("a long enough password");
   await page.getByLabel("I am 16 or older").check();

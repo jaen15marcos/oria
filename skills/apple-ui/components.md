@@ -2,6 +2,8 @@
 
 The first components of spec 10.3. Each is built once in `web/src/components/`, shown in the component gallery in every state, and used everywhere. Every recipe: tokens only, 44 by 44 targets, visible focus ring in `tint`, works by keyboard, has an accessible name, light and dark.
 
+**Changed by the owner's notes** (`docs/OWNER_DESIGN_NOTES.md`, sections 4 and 5, which win over the recipes below): bars are 64 tall and solid, with no blur; the large title is weight 500 at the notes' sizes; the primary button is the inverse of the page and the secondary a raised grey pill, with a large size for a hero and a small one for a bar; a chosen option row, the chosen segment and a switch that is on are the inverse of the page too; a question stands on the page itself, set from the left, with no card around it; a list of matches is rows under fine lines, not cards; the tablet width is 768. Behaviour (keyboard, focus, names, states) is unchanged.
+
 | Component | Recipe |
 |---|---|
 | Large-title navigation bar | Large title (34/41) in the content, collapsing on scroll into a headline (17/25 semibold) centred in a translucent bar with a hairline separator. One trailing action at most. Reduced motion: switch without animating |

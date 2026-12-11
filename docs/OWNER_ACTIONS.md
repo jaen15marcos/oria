@@ -16,7 +16,8 @@ Only what needs a human: accounts, passwords, payments, legal text, design taste
 - #72, the minimum age is 16 ("I am 16 or older"); check consent rules for 16 and 17 year-olds where you launch.
 - #79, PDFs are read to text by `unpdf` in a limited child process; the model reads the whole PDF only when that fails.
 - #83, your answers: a summary every two weeks (to people seen in the last 3 days; none when nothing new was found), and deleting an account by typing its email address.
-- #86, the product's name shows as "oria" on the sign-in screens (`web/src/brand.ts`) until you fix the name.
+- #86, the product's name shows as "oria" on the first page and the sign-in screens (`web/src/brand.ts`) until you fix the name.
+- #89 to #91, the look you asked for (lumalabs.ai as the reference, on the first page and in the app). Choices made for you: the typeface is Schibsted Grotesk, an open-licence face close to the reference's Graphik, which would need a paid licence; the hero headline is "The world is for the brave." and the closing line is your second brand line; the pictures are the product's own screens with invented employers; the page says nothing about applying, prices or employers, because those are not built. Every sentence of the first page is in `web/src/site/Landing.tsx`: change any of them.
 
 ## Things only you can do
 
@@ -29,3 +30,4 @@ Only what needs a human: accounts, passwords, payments, legal text, design taste
 7. Before strangers can sign up: a limit on sign-ups and uploads per network address at the balancer. Each account can spend up to US$0.50 a day on the model, and the product stops at US$50 a month, so a flood of fake accounts cannot cost more than that, but it could use the month's budget up.
 8. Wider coverage (#78): an Adzuna developer key (`APP_ADZUNA_APP_ID`, `APP_ADZUNA_APP_KEY`) and their agreement for commercial use; and a yes or no on reading Workday career sites (banks, telecoms, retailers).
 9. Run one build loop at a time (`pgrep -fl "claude -p"` before starting `build.sh`).
+10. Before the first page is shown to strangers: a privacy policy and terms of use (legal text is yours to write or commission). The footer has no links to them yet because they do not exist; it gains a "Legal" column the day they do. Also decide whether the page may name how many employers are read, and any social links.

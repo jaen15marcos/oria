@@ -19,6 +19,16 @@ for (const [width, height] of [[390, 844], [1440, 900]]) for (const scheme of ["
   };
   const step = (k) => page.getByRole("heading", { name: new RegExp(`^Step ${k} of 10`) }).waitFor();
   const next = () => page.getByRole("button", { name: "Continue" }).click();
+  // The first page: as it opens, with everything revealed, each step of the demo, and (on a
+  // phone) the menu open.
+  await page.goto(BASE); await page.getByRole("heading", { level: 1, name: "The world is for the brave." }).waitFor();
+  await page.waitForTimeout(1600); // its one entrance has played: a button is not measured mid-fade
+  await check("first page");
+  const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+  for (let y = 0; y < tall; y += height / 2) { await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y); await page.waitForTimeout(150); }
+  await page.waitForTimeout(900); await check("first page, all shown");
+  for (const name of ["Your CV", "Matches"]) { await page.getByRole("radio", { name }).click(); await page.waitForTimeout(900); await check(`first page, ${name}`); }
+  if (width < 768) { await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" })); await page.getByRole("button", { name: "Open the menu" }).click(); await check("first page, menu open"); await page.keyboard.press("Escape"); }
   await page.goto(`${BASE}/sign-in`); await page.getByLabel("Email").waitFor(); await check("sign-in");
   await page.getByRole("button", { name: "Sign in" }).click(); await check("sign-in error");
   await page.goto(`${BASE}/sign-up`);
