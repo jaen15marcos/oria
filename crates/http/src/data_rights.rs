@@ -41,6 +41,8 @@ const EXPORT: &str = "SELECT json_build_object(
     'emails', coalesce((SELECT json_agg(json_build_object('kind', kind, 'subject', subject, 'body', body,
                 'status', status, 'created_at', created_at) ORDER BY created_at) FROM emails WHERE user_id = $1), '[]'),
     'model_calls', coalesce((SELECT json_agg(to_jsonb(c) - 'user_id') FROM model_calls c WHERE c.user_id = $1), '[]'),
+    'model_spend', coalesce((SELECT json_agg(json_build_object('day', starts, 'cost_usd', cost_usd) ORDER BY starts)
+                FROM model_spend WHERE user_id = $1), '[]'),
     'match_runs', coalesce((SELECT json_agg(json_build_object('profile_version', profile_version, 'ran_at', ran_at)
                 ORDER BY ran_at) FROM match_runs WHERE user_id = $1), '[]'),
     'sessions', coalesce((SELECT json_agg(json_build_object('created_at', created_at, 'expires_at', expires_at)

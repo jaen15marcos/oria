@@ -19,6 +19,7 @@ The facts, read from the code on 2026-12-11 (migrations 0001 to 0025), for whoev
 | Applications: which role, the stage the person says it is at, and the date of every change of stage. Behind a flag that is off: none exist yet | `applications`, `application_events` | The account is deleted |
 | Emails to the person: kind, subject, text, whether held or sent | `emails` | The account is deleted |
 | Each model call made for the person: which task, which model, token counts, cost, time taken, whether it worked. Never the prompt or the answer | `model_calls` | Kept after the account is deleted, with the link to the person removed (cost records) |
+| What the model cost for the person each day, a running total kept beside the record of calls so the daily ceiling can be checked quickly | `model_spend` | The account is deleted (the product's monthly total, which names nobody, stays) |
 | Feature flags switched on for one person | `feature_flag_users` | The account is deleted |
 | Job postings, job boards and companies: public information about employers, nothing about a person | `jobs`, `job_boards`, `companies` | A posting is marked closed when its board stops listing it; rows are not removed (D-08) |
 

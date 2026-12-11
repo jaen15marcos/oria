@@ -39,19 +39,43 @@ impl DbLedger {
         .bind(call.outcome)
         .execute(&mut *transaction)
         .await?;
+        // The running totals, in the same transaction, the person's day first and then the
+        // product's month: every call takes the two in that order, so none waits on another
+        // in a circle.
+        sqlx::query(
+            "INSERT INTO model_spend (period, starts, user_id, cost_usd)
+             SELECT 'day', (now() AT TIME ZONE 'UTC')::date, u.id, $2::float8::numeric(12, 6)
+             FROM users u WHERE u.id = $1
+             ON CONFLICT (period, starts, user_id)
+             DO UPDATE SET cost_usd = model_spend.cost_usd + EXCLUDED.cost_usd, updated_at = now()",
+        )
+        .bind(call.user)
+        .bind(call.cost_usd)
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query(
+            "INSERT INTO model_spend (period, starts, user_id, cost_usd)
+             VALUES ('month', date_trunc('month', now() AT TIME ZONE 'UTC')::date, NULL,
+                     $1::float8::numeric(12, 6))
+             ON CONFLICT (period, starts, user_id)
+             DO UPDATE SET cost_usd = model_spend.cost_usd + EXCLUDED.cost_usd, updated_at = now()",
+        )
+        .bind(call.cost_usd)
+        .execute(&mut *transaction)
+        .await?;
         transaction.commit().await
     }
 
     async fn read(&self, user: Option<Uuid>) -> Result<Spent, sqlx::Error> {
         let mut transaction = db::as_system(&self.pool).await?;
+        // Two lookups in the running totals (migration 0028), not a sum over the month.
         let (user_today, product_month): (f64, f64) = sqlx::query_as(
             "SELECT
-               coalesce(sum(cost_usd) FILTER (
-                 WHERE user_id = $1 AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'), 0)::float8,
-               coalesce(sum(cost_usd) FILTER (
-                 WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'), 0)::float8
-             FROM model_calls
-             WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
+               coalesce((SELECT cost_usd FROM model_spend WHERE period = 'day'
+                           AND starts = (now() AT TIME ZONE 'UTC')::date AND user_id = $1), 0)::float8,
+               coalesce((SELECT cost_usd FROM model_spend WHERE period = 'month'
+                           AND starts = date_trunc('month', now() AT TIME ZONE 'UTC')::date
+                           AND user_id IS NULL), 0)::float8",
         )
         .bind(user)
         .fetch_one(&mut *transaction)
@@ -198,6 +222,51 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(kept, 5);
+        db.drop_schema().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn many_calls_at_once_add_up_exactly_and_the_totals_match_the_record() {
+        let db = TestDb::migrated().await;
+        let people: Vec<Uuid> = (0..5).map(|_| Uuid::now_v7()).collect();
+        for (n, id) in people.iter().enumerate() {
+            sqlx::query("INSERT INTO users (id, email, password_hash) VALUES ($1, $2, '')")
+                .bind(id)
+                .bind(format!("p{n}@example.ca"))
+                .execute(&db.admin)
+                .await
+                .unwrap();
+        }
+        let ledger = DbLedger::new(db.pool.clone());
+        let mut calls = tokio::task::JoinSet::new();
+        for n in 0..60 {
+            let (ledger, user) = (ledger.clone(), people[n % people.len()]);
+            calls.spawn(async move { ledger.record(call(Some(user), 0.01)).await });
+        }
+        while let Some(done) = calls.join_next().await {
+            done.unwrap();
+        }
+        for user in &people {
+            let spent = ledger.spent(Some(*user)).await;
+            assert!((spent.user_today - 0.12).abs() < 1e-9, "{spent:?}");
+            assert!((spent.product_month - 0.6).abs() < 1e-9, "{spent:?}");
+        }
+        // The totals are what the record says, to the cent.
+        let (record, totals): (f64, f64) = sqlx::query_as(
+            "SELECT (SELECT sum(cost_usd)::float8 FROM model_calls),
+                    (SELECT sum(cost_usd)::float8 FROM model_spend WHERE period = 'month')",
+        )
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert!((record - totals).abs() < 1e-9, "{record} {totals}");
+        // A person deleted: their day goes with them, the product's month stays.
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(people[0])
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        assert!((ledger.spent(None).await.product_month - 0.6).abs() < 1e-9);
         db.drop_schema().await;
     }
 
