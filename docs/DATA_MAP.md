@@ -25,7 +25,7 @@ Logs are structured lines with a request ID, the path, the status and the time t
 ## What deleting removes
 
 - **Delete account** (Settings, by typing the email address) removes the account and, with it, the sessions, the answers, every CV with its file and text, the evidence, the matches, the tailored CVs, the emails and the flags, at once. The model-call records stay without the person's ID. Failed sign-ins for the address are cleared.
-- **Download my data** gives one file with all of the above.
+- **Download my data** gives one file with all of the above: every table that holds something about the person is read (a test fails when a new one is not), down to when they signed in, when matching ran and any feature switched on for them alone. Never the password hash or a sign-in token.
 - Database backups, once the owner sets them up, will hold deleted data until they expire (D-09).
 
 ## What leaves the server

@@ -35,7 +35,14 @@ const EXPORT: &str = "SELECT json_build_object(
                 FROM applications a JOIN jobs j ON j.id = a.job_id WHERE a.user_id = $1), '[]'),
     'emails', coalesce((SELECT json_agg(json_build_object('kind', kind, 'subject', subject, 'body', body,
                 'status', status, 'created_at', created_at) ORDER BY created_at) FROM emails WHERE user_id = $1), '[]'),
-    'model_calls', coalesce((SELECT json_agg(to_jsonb(c) - 'user_id') FROM model_calls c WHERE c.user_id = $1), '[]')
+    'model_calls', coalesce((SELECT json_agg(to_jsonb(c) - 'user_id') FROM model_calls c WHERE c.user_id = $1), '[]'),
+    'match_runs', coalesce((SELECT json_agg(json_build_object('profile_version', profile_version, 'ran_at', ran_at)
+                ORDER BY ran_at) FROM match_runs WHERE user_id = $1), '[]'),
+    'sessions', coalesce((SELECT json_agg(json_build_object('created_at', created_at, 'expires_at', expires_at)
+                ORDER BY created_at) FROM sessions WHERE user_id = $1), '[]'),
+    'feature_flags', coalesce((SELECT json_agg(json_build_object('key', f.key, 'enabled', u.enabled,
+                'created_at', u.created_at) ORDER BY f.key)
+                FROM feature_flag_users u JOIN feature_flags f ON f.id = u.flag_id WHERE u.user_id = $1), '[]')
 )::text";
 
 /// `GET /api/v1/me/export`: a download of everything held about the person.
@@ -70,6 +77,7 @@ mod tests {
     use axum::http::{Request, header};
     use serde_json::json;
 
+    use super::EXPORT;
     use crate::AppState;
     use crate::db::tests::TestDb;
     use crate::matching::tests::{ready, signed_up};
@@ -104,6 +112,21 @@ mod tests {
         let (_, grace_id) = signed_up(&state, "grace@example.ca").await;
         ready(&db, ada_id, "citizen_pr").await;
         ready(&db, grace_id, "citizen_pr").await;
+        sqlx::query(
+            "INSERT INTO match_runs (user_id, profile_version, jobs_key) VALUES ($1, 1, 'k')",
+        )
+        .bind(ada_id)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO feature_flag_users (flag_id, user_id, enabled)
+             SELECT id, $1, true FROM feature_flags WHERE key = 'tailoring'",
+        )
+        .bind(ada_id)
+        .execute(&db.admin)
+        .await
+        .unwrap();
 
         let response = export(&state, &ada).await;
         assert_eq!(response.status(), 200);
@@ -122,13 +145,51 @@ mod tests {
             data["documents"][0]["evidence"]["skills"],
             json!(["Python", "SQL"])
         );
+        // When they signed in (never the token), when matching ran, and a feature switched
+        // on for them alone.
+        assert_eq!(data["sessions"].as_array().unwrap().len(), 1);
+        assert!(data["sessions"][0]["expires_at"].is_string());
+        assert_eq!(data["match_runs"][0]["profile_version"], 1);
+        assert_eq!(
+            data["feature_flags"],
+            json!([{ "key": "tailoring", "enabled": true, "created_at": data["feature_flags"][0]["created_at"] }])
+        );
         let text = data.to_string();
         assert!(
             !text.contains("grace@example.ca")
                 && !text.contains("argon2")
                 && !text.contains("password")
+                && !text.contains("token")
         );
         assert_eq!(export(&state, "__Host-session=nope").await.status(), 401);
+        db.drop_schema().await;
+    }
+
+    /// Every table that holds something about a person is named in `docs/DATA_MAP.md` and
+    /// read by the export. A migration that adds one fails here until both are done.
+    #[tokio::test]
+    async fn every_table_about_a_person_is_in_the_data_map_and_in_the_export() {
+        const MAP: &str = include_str!("../../../docs/DATA_MAP.md");
+        let db = TestDb::migrated().await;
+        let mut tables: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT table_name::text FROM information_schema.columns
+             WHERE table_schema = current_schema() AND column_name = 'user_id' ORDER BY 1",
+        )
+        .fetch_all(&db.admin)
+        .await
+        .unwrap();
+        tables.push("users".to_owned());
+        assert!(tables.len() >= 13, "{tables:?}");
+        for table in &tables {
+            assert!(
+                MAP.contains(&format!("`{table}`")),
+                "docs/DATA_MAP.md does not name `{table}`"
+            );
+            assert!(
+                EXPORT.contains(&format!("FROM {table} ")),
+                "the export does not read `{table}`"
+            );
+        }
         db.drop_schema().await;
     }
 
