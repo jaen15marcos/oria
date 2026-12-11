@@ -418,5 +418,68 @@ const NASTY = ["'; DROP TABLE users;--", '" OR 1=1 --', "\\", "%_%", "<script>al
   check(kept <= 4, "CVs added at the same moment do not pile up either", `${kept} kept`);
 }
 
+// ---- Round 4: every route that takes a body, sent 1,500 bodies of the wrong shape
+{
+  // A small deterministic generator: the same bodies on every run.
+  let seed = 7;
+  const roll = (sides) => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed % sides;
+  };
+  const ODD = [null, true, false, 0, -1, 1.5, 2 ** 53, "", "a", " ", "é😀", "0", "null", [], {}, [[]], [null], { a: { b: [] } }, "x".repeat(5000), Array.from({ length: 300 }, () => "y"), JSON.parse("[".repeat(60) + "]".repeat(60))];
+  const mangle = (value) => {
+    if (roll(4) === 0) return ODD[roll(ODD.length)];
+    if (Array.isArray(value)) return value.map(mangle);
+    if (value && typeof value === "object") {
+      const out = {};
+      for (const [key, inner] of Object.entries(value)) if (roll(8) !== 0) out[key] = mangle(inner);
+      if (roll(6) === 0) out[`extra${roll(9)}`] = ODD[roll(ODD.length)];
+      return out;
+    }
+    return value;
+  };
+  const fuzzer = await person("fuzzer");
+  const company = (await call(fuzzer, "POST", "/api/v1/employer/companies", { name: `Fuzz ${RUN}` })).json?.companies?.[0];
+  const posting = (await call(fuzzer, "POST", `/api/v1/employer/companies/${company.id}/postings`, { title: "Role" })).json?.posting;
+  const job = fuzzer.matches[0];
+  const ROUTES = [
+    ["POST", "/api/v1/auth/sign-up", { email: "f@example.ca", password: PASSWORD, age_confirmed: true }],
+    ["POST", "/api/v1/auth/sign-in", { email: fuzzer.email, password: PASSWORD }],
+    ["PUT", "/api/v1/profile/answers/1", { value: "now" }],
+    ["PUT", "/api/v1/profile/answers/3", { roles: ["data-scientist"], waitlist: "x" }],
+    ["PUT", "/api/v1/profile/answers/5", { mode: "city", city: "toronto-on" }],
+    ["PUT", "/api/v1/profile/answers/6", { kind: "startup", companies: ["Faire"] }],
+    ["PUT", "/api/v1/profile/answers/7", { floor: 60000 }],
+    ["PUT", "/api/v1/profile/answers/9", { value: 5 }],
+    ["PUT", "/api/v1/profile/answers/10", { later: true }],
+    ["POST", "/api/v1/profile/cv/text", { text: "Ada\nData Analyst, Shopify" }],
+    ["PUT", "/api/v1/cv", { format: "classic", contact: { name: "Ada", email: "a@b.ca", phone: "", location: "", link: "" }, content: { summary: "s", skills: ["SQL"], experience: [{ employer: "Shopify", title: "Analyst", start: "2022", end: "present", lines: ["Built"] }], education: [{ institution: "Waterloo", credential: "BMath", year: "2020" }], projects: [{ name: "p", lines: ["l"] }] } }],
+    ["PUT", `/api/v1/matches/${job}/mark`, { mark: "saved" }],
+    ["PUT", `/api/v1/applications/${job}`, { stage: "sent" }],
+    ["POST", `/api/v1/matches/${job}/prepare`, {}],
+    ["PUT", `/api/v1/matches/${job}/prepared/lines/0`, { text: "Built dashboards" }],
+    ["PUT", "/api/v1/me/email", { reminders: true }],
+    ["POST", "/api/v1/employer/companies", { name: "Fuzz Co", website: "https://example.ca", description: "d" }],
+    ["PUT", `/api/v1/employer/companies/${company.id}`, { website: "https://example.ca", description: "d" }],
+    ["POST", `/api/v1/employer/companies/${company.id}/postings`, { title: "Role" }],
+    ["PUT", `/api/v1/employer/postings/${posting.id}`, { title: "Role", employment_type: "full_time", workplace: "remote", location: "", vacancies: 1, overview: "o", responsibilities: ["r"], required: ["q"], pay_min: 1, pay_max: 2, currency: "CAD", apply_by: "link", apply_to: "https://example.ca", questions: ["q"], audience: { roles: ["data-analyst"], levels: ["mid"], cities: ["toronto-on"] } }],
+    ["POST", `/api/v1/employer/postings/${posting.id}/status`, { status: "published" }],
+  ];
+  const faults = [];
+  let sent = 0;
+  for (let round = 0; round < 72; round++) {
+    const batch = ROUTES.map(([method, path, body]) => {
+      const mangled = mangle(body);
+      sent += 1;
+      return call({ ...fuzzer, address: address() }, method, path, mangled).then((r) => {
+        if (r.status >= 500 && r.status !== 503) faults.push(`${method} ${path} ${JSON.stringify(mangled).slice(0, 120)} -> ${r.status}`);
+        else if (r.status >= 400 && r.status !== 503 && !safeError(r)) faults.push(`${method} ${path} -> ${r.status} without the error shape: ${r.text.slice(0, 80)}`);
+      });
+    });
+    await Promise.all(batch);
+  }
+  check(faults.length === 0, `${sent} bodies of the wrong shape on ${ROUTES.length} routes: no fault, every refusal in the error shape`, faults.slice(0, 4).join(" || "));
+}
+
 console.log(`${probes} probes, ${findings} findings`);
 process.exit(findings ? 1 : 0);
