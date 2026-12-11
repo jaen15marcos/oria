@@ -423,6 +423,19 @@ mod tests {
         let (_, still) = call(&state, &cookie, "GET", "/api/v1/cv", None).await;
         assert_eq!(still, edited);
 
+        // A zero byte cannot be kept in text or in JSON: said as the sender's mistake, not a fault.
+        for body in [
+            json!({ "contact": { "name": "Ada\u{0}Lovelace" } }),
+            json!({ "content": { "skills": ["SQL\u{0}"] } }),
+        ] {
+            let (status, refused) = put(body.clone()).await;
+            assert_eq!(
+                (status, refused["error"]["code"].as_str()),
+                (422, Some("invalid_text")),
+                "{body}"
+            );
+        }
+
         // The download holds the person's edit, word for word.
         assert_ne!(edited["cv"]["content"], evidence());
         let (_, export) = call(&state, &cookie, "GET", "/api/v1/me/export", None).await;

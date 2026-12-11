@@ -443,6 +443,15 @@ pub(crate) fn database(error: sqlx::Error) -> ApiError {
         );
         return ApiError::busy();
     }
+    // PostgreSQL holds no zero byte in text (22021) or in JSON (22P05): what was sent cannot be
+    // kept, which is the sender's mistake and not a fault of ours.
+    if matches!(sqlstate(&error), Some("22021" | "22P05")) {
+        return ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_text",
+            "The text has a character that cannot be kept. Remove it and try again.",
+        );
+    }
     tracing::error!(
         kind = database_error_kind(&error),
         "a database query failed"
