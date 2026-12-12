@@ -19,7 +19,7 @@ Every decision that waits for the owner, in one place, as of 2026-12-11 (42 rows
 |---|---|---|---|---|
 | D-05 | A privacy policy and terms of use; the fee-waiver text; the list of provinces | None. The first page's footer has no legal links. The facts a policy needs are in `docs/DATA_MAP.md` | spec 12, 15.5, #94 | Showing the first page to strangers; 41 |
 | D-06 | The address for reports of security problems | `SECURITY.md` points to a private GitHub advisory | #94 | |
-| D-07 | Keep a person's older CVs when they add a new one? | All are kept until the account is deleted; only the newest is used | `docs/DATA_MAP.md` | |
+| D-07 | Keep a person's older CVs when they add a new one? | The newest three and the newest one that was read are kept; older ones are deleted when a CV is added (LOG #120, `cv::KEPT`); only the newest is used | `docs/DATA_MAP.md` | |
 | D-08 | Remove closed postings after some time? | Kept, marked closed | `docs/DATA_MAP.md` | |
 | D-09 | Backups: how often, kept how long, and in which country the data lives | None set up (nothing is deployed) | spec 7.10 | Launch |
 | D-10 | The minimum age (16) and the consent rules for 16 and 17 year-olds where you launch | "I am 16 or older" at sign-up | #72 | Launch |

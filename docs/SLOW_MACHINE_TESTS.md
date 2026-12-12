@@ -1,0 +1,10 @@
+# Test changes made for the owner's laptop
+
+The owner's Mac is slower than the machines the tests were first written on, and two tests failed there while nothing in the product was wrong. Both were changed so they no longer depend on the machine's speed. The owner plans to revert them later; this note says what each one changed and how to undo it. Add a row here whenever a test is changed for the same reason.
+
+| # | Date | Commit on `main` | Test | What failed on the Mac | What changed | To revert |
+|---|---|---|---|---|---|---|
+| 1 | 2026-12-11 | `1428491` | `flags_loader_is_off_before_the_first_load_and_keeps_the_last_good_set` (and every test that captures a log) | The test expects an empty log. On the Mac, waiting for the migrations' lock took 1.3 s, past sqlx's one-second "slow statement" threshold, and sqlx's warning landed in the captured log | `TestDb::empty`, `migrated` and `drop_schema` in `crates/http/src/db.rs` run their own work through `quietly(...)`, with nothing listening to the log. A test holds the lock for 1.5 s to prove it (LOG #99, lesson 21) | `git revert 1428491`, or remove the `quietly(...)` wrappers and the test that holds the lock |
+| 2 | 2026-12-12 | `d9c448e` | `accounts::tests::a_request_that_gets_no_database_connection_in_time_is_answered_busy` | `PoolTimedOut` at line 708: the test's one-connection pool waited 200 ms, and that wait also covered opening the connection the test holds. Opening one took longer on the Mac | The test's pool waits 1 s, the held connection is asked for up to ten times, and the request must be answered within 5 s instead of 2 s (`crates/http/src/accounts.rs`) | `git revert d9c448e` |
+
+Neither change touches the product: production waits 5 s for a connection (`APP_DATABASE_WAIT_SECONDS`) and logs as before. Both also hold on a fast machine, so reverting them buys nothing on a fast one and brings the failures back on a slow one or a busy CI runner. Checked in the sandbox: with every new database connection made 0.3 s slower to open, all 273 Rust tests pass.
