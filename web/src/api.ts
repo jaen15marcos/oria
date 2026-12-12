@@ -439,6 +439,7 @@ export type EmployerCompany = {
   description: string | null;
   /** The person's own standing: pending until oria has checked the claim. */
   status: "pending" | "verified";
+  role: "admin" | "recruiter";
   verified: boolean;
   postings: {
     id: string;
@@ -496,7 +497,42 @@ export const emails = {
     }),
 };
 
+/** Who acts for a company, and an admin's open invitation links. */
+export type CompanyPeople = {
+  members: { email: string; role: "admin" | "recruiter"; status: string }[];
+  invites: { id: string; role: "admin" | "recruiter"; expires_on: string }[];
+};
+
+/** A new invitation; `token` is shown this once. */
+export type Invite = {
+  id: string;
+  role: "admin" | "recruiter";
+  expires_on: string;
+  token: string;
+};
+
 export const employer = {
+  people: (company: string) =>
+    api<{ people: CompanyPeople }>(
+      `/api/v1/employer/companies/${encodeURIComponent(company)}/people`,
+    ).then((body) => body.people),
+  invite: (company: string, role: "admin" | "recruiter") =>
+    api<{ invite: Invite }>(
+      `/api/v1/employer/companies/${encodeURIComponent(company)}/invites`,
+      { method: "POST", body: { role } },
+    ).then((body) => body.invite),
+  withdraw: (invite: string) =>
+    api<undefined>(`/api/v1/employer/invites/${encodeURIComponent(invite)}`, {
+      method: "DELETE",
+    }),
+  joining: (token: string) =>
+    api<{ invite: { company: string; role: "admin" | "recruiter" } }>(
+      `/api/v1/employer/join/${encodeURIComponent(token)}`,
+    ).then((body) => body.invite),
+  join: (token: string) =>
+    api<Companies>(`/api/v1/employer/join/${encodeURIComponent(token)}`, {
+      method: "POST",
+    }).then((body) => body.companies),
   overview: () =>
     api<Companies>("/api/v1/employer").then((body) => body.companies),
   createCompany: (company: {

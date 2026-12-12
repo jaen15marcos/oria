@@ -52,6 +52,11 @@ const PostingEditor = lazy(() =>
 const JobPage = lazy(() =>
   import("./screens/JobPage").then((module) => ({ default: module.JobPage })),
 );
+const JoinCompany = lazy(() =>
+  import("./screens/JoinCompany").then((module) => ({
+    default: module.JoinCompany,
+  })),
+);
 // Opened from the foot of an email, signed in or out: loaded only then.
 const StopEmails = lazy(() =>
   import("./screens/StopEmails").then((module) => ({
@@ -239,10 +244,17 @@ function SignedIn({
   // The hiring side: the person's companies, a new role for one, or a role being edited.
   const editing = /^\/employer\/(new|postings)\/([\w-]+)$/.exec(path);
   const job = /^\/jobs\/([\w-]+)$/.exec(path);
-  if (path === "/employer" || editing || job) {
+  const joining = /^\/employer\/join\/([\w-]+)$/.exec(path);
+  if (path === "/employer" || editing || job || joining) {
     return (
       <Suspense fallback={<main aria-busy="true" />}>
-        {job ? (
+        {joining ? (
+          <JoinCompany
+            key={path}
+            token={joining[1] as string}
+            features={features}
+          />
+        ) : job ? (
           <JobPage key={path} id={job[1] as string} features={features} />
         ) : editing ? (
           <PostingEditor

@@ -14,6 +14,7 @@ import { Link, navigate } from "../router";
 import { Frame } from "./Frame";
 import "./Employer.css";
 import "./Forms.css";
+import { CompanyPeople } from "./CompanyPeople";
 
 const GROUPS: [PostingStatus, string][] = [
   ["published", "Open"],
@@ -234,6 +235,12 @@ export function Employer({ features }: { features: string[] }) {
                 </div>
               );
             })}
+            {company.verified && (
+              <CompanyPeople
+                company={company.id}
+                admin={company.role === "admin"}
+              />
+            )}
           </section>
         ))
       )}

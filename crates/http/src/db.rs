@@ -36,6 +36,8 @@ pub enum OneAtATime {
     Postings = 4,
     /// Reporting a posting: the person's limit for the day is counted under it.
     Reports = 5,
+    /// Making a link to invite a colleague (keyed by the company): its open links are counted under it.
+    Invites = 6,
 }
 
 /// Waits until no other transaction is doing `work` for `owner` (a person, or a company for

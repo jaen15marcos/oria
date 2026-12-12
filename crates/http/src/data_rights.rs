@@ -32,6 +32,11 @@ const EXPORT: &str = "SELECT json_build_object(
     'postings_written', coalesce((SELECT json_agg(json_build_object('company', c.name, 'title', p.title,
                 'status', p.status, 'created_at', p.created_at) ORDER BY p.created_at)
                 FROM employer_postings p JOIN companies c ON c.id = p.company_id WHERE p.created_by = $1), '[]'),
+    'company_invites', coalesce((SELECT json_agg(json_build_object('company', c.name, 'role', i.role,
+                'made_by_you', i.created_by IS NOT DISTINCT FROM $1, 'created_at', i.created_at,
+                'used_at', i.used_at) ORDER BY i.created_at)
+                FROM company_invites i JOIN companies c ON c.id = i.company_id
+                WHERE i.created_by = $1 OR i.used_by = $1), '[]'),
     'cv', (SELECT json_build_object('format', format, 'contact', contact, 'content', content,
                 'updated_at', updated_at) FROM cvs WHERE user_id = $1),
     'tailored_cvs', coalesce((SELECT json_agg(json_build_object('title', j.title, 'employer', j.employer,

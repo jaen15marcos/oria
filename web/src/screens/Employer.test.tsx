@@ -9,7 +9,9 @@ import type { ReactElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/Toast";
 import { Employer } from "./Employer";
+import { CompanyPeople } from "./CompanyPeople";
 import { JobPage } from "./JobPage";
+import { JoinCompany } from "./JoinCompany";
 import { PostingEditor } from "./PostingEditor";
 
 const render = (screen: ReactElement) =>
@@ -55,6 +57,7 @@ const company = {
   website: "https://northwind.example",
   description: "We trade.",
   status: "verified",
+  role: "admin",
   verified: true,
   postings: [
     posting("published", "Data Scientist", "p1"),
@@ -185,6 +188,10 @@ it("lists a company's roles by state, with how each is doing and what can be don
       status: 200,
       body: { companies: [company] },
     }),
+    "GET /api/v1/employer/companies/c1/people": () => ({
+      status: 200,
+      body: { people: { members: [], invites: [] } },
+    }),
     "POST /api/v1/employer/postings/p1/status": () => ({
       status: 200,
       body: record({ status: "paused" }),
@@ -212,7 +219,7 @@ it("lists a company's roles by state, with how each is doing and what can be don
     within(section)
       .getAllByRole("heading", { level: 3 })
       .map((heading) => heading.textContent),
-  ).toEqual(["Open (1)", "Drafts (1)", "Paused (1)", "Closed (1)"]);
+  ).toEqual(["Open (1)", "Drafts (1)", "Paused (1)", "Closed (1)", "People"]);
   const open = within(section).getByRole("list", { name: "Open roles" });
   expect(open.textContent).toContain(
     "12 views · 3 said they applied · last day 2027-01-31",
@@ -839,4 +846,125 @@ it("offers no report on an employer's own draft", async () => {
   expect(
     screen.queryByRole("button", { name: "Report this posting" }),
   ).toBeNull();
+});
+
+it("lets an admin make an invitation link shown once, and withdraw it", async () => {
+  const people = {
+    members: [
+      { email: "ada@northwind.example", role: "admin", status: "verified" },
+    ],
+    invites: [] as { id: string; role: string; expires_on: string }[],
+  };
+  const calls = server({
+    "GET /api/v1/employer/companies/c1/people": () => ({
+      status: 200,
+      body: { people },
+    }),
+    "POST /api/v1/employer/companies/c1/invites": () => {
+      people.invites = [{ id: "i1", role: "admin", expires_on: "2026-12-19" }];
+      return {
+        status: 201,
+        body: {
+          invite: {
+            id: "i1",
+            role: "admin",
+            expires_on: "2026-12-19",
+            token: "a".repeat(64),
+          },
+        },
+      };
+    },
+    "DELETE /api/v1/employer/invites/i1": () => {
+      people.invites = [];
+      return { status: 204 };
+    },
+  });
+  render(<CompanyPeople company="c1" admin />);
+  await screen.findByText("ada@northwind.example · Admin");
+  fireEvent.change(screen.getByLabelText("Invite a colleague as"), {
+    target: { value: "admin" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Make an invitation link" }),
+  );
+  const link = (await screen.findByLabelText(
+    /Send this link to your colleague/,
+  )) as HTMLInputElement;
+  expect(link.value).toBe(
+    `${window.location.origin}/employer/join/${"a".repeat(64)}`,
+  );
+  expect(calls.find((call) => call.key.endsWith("/invites"))?.body).toEqual({
+    role: "admin",
+  });
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Withdraw the admin invitation open until 2026-12-19",
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByLabelText(/Send this link/)).toBeNull(),
+  );
+  expect(screen.queryByRole("list", { name: "Open invitations" })).toBeNull();
+});
+
+it("shows a recruiter the people but no way to invite", async () => {
+  server({
+    "GET /api/v1/employer/companies/c1/people": () => ({
+      status: 200,
+      body: {
+        people: {
+          members: [
+            {
+              email: "ada@northwind.example",
+              role: "admin",
+              status: "verified",
+            },
+            {
+              email: "bob@northwind.example",
+              role: "recruiter",
+              status: "verified",
+            },
+          ],
+          invites: [],
+        },
+      },
+    }),
+  });
+  render(<CompanyPeople company="c1" admin={false} />);
+  await screen.findByText("bob@northwind.example · Recruiter");
+  expect(screen.queryByLabelText("Invite a colleague as")).toBeNull();
+});
+
+it("joins a company by a colleague's link, and says when a link does not work", async () => {
+  const calls = server({
+    "GET /api/v1/employer/join/t1": () => ({
+      status: 200,
+      body: { invite: { company: "Northwind Traders", role: "recruiter" } },
+    }),
+    "POST /api/v1/employer/join/t1": () => ({
+      status: 200,
+      body: { companies: [] },
+    }),
+  });
+  const first = render(<JoinCompany token="t1" features={[]} />);
+  expect(
+    (await screen.findByText(/A colleague invited you/)).textContent,
+  ).toContain("Northwind Traders as a recruiter");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Join Northwind Traders" }),
+  );
+  await waitFor(() => expect(window.location.pathname).toBe("/employer"));
+  expect(calls.map((call) => call.key)).toContain(
+    "POST /api/v1/employer/join/t1",
+  );
+  first.unmount();
+
+  server({
+    "GET /api/v1/employer/join/t2": () => ({
+      status: 404,
+      body: { error: { code: "not_found", message: "Not found." } },
+    }),
+  });
+  render(<JoinCompany token="t2" features={[]} />);
+  await screen.findByText("This invitation does not work");
 });

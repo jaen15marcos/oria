@@ -27,7 +27,7 @@ use crate::db;
 use crate::error::ApiError;
 
 /// The most companies one person may ask to act for: a real recruiter has one or two.
-const MAX_COMPANIES: i64 = 3;
+pub(crate) const MAX_COMPANIES: i64 = 3;
 /// The most postings one company may hold, drafts and closed ones included.
 const MAX_POSTINGS: i64 = 200;
 /// A count of candidates below this is not said: a small number can point at a person.
@@ -37,7 +37,7 @@ fn refused(code: &'static str, message: impl Into<String>) -> ApiError {
     ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, code, &message.into())
 }
 
-type Tx = Transaction<'static, Postgres>;
+pub(crate) type Tx = Transaction<'static, Postgres>;
 /// A posting with its company, as `public_job` reads it.
 type PublicRow = (
     Uuid,
@@ -53,7 +53,7 @@ type PublicRow = (
 
 /// The person's membership of a company: `(role, status)`. A stranger and a refused member
 /// get 404, as if the company's hiring side did not exist.
-async fn member(
+pub(crate) async fn member(
     transaction: &mut Tx,
     company: Uuid,
     user: Uuid,
@@ -80,7 +80,7 @@ async fn today(transaction: &mut Tx) -> Result<String, ApiError> {
 }
 
 /// Everything the person manages: their companies, each with its postings and how they do.
-async fn everything(transaction: &mut Tx, user: Uuid) -> Result<Value, ApiError> {
+pub(crate) async fn everything(transaction: &mut Tx, user: Uuid) -> Result<Value, ApiError> {
     let companies: Value = sqlx::query_scalar(
         "SELECT coalesce(jsonb_agg(jsonb_build_object(
             'id', c.id, 'name', c.name, 'slug', c.slug, 'website', c.website,

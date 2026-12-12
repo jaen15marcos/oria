@@ -18,6 +18,7 @@ pub mod extract;
 pub mod flags;
 pub mod headers;
 pub mod health;
+pub mod invites;
 pub mod jobs_index;
 pub mod limits;
 pub mod logging;
@@ -41,7 +42,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get, post, put};
+use axum::routing::{any, delete, get, post, put};
 use axum::serve::{Listener, ListenerExt};
 use tokio::signal::unix::{SignalKind, signal};
 use tower_http::catch_panic::CatchPanicLayer;
@@ -240,6 +241,19 @@ fn routes(state: AppState) -> Router {
             "/api/v1/employer/postings/{id}/reach",
             get(employers::reach),
         )
+        .route(
+            "/api/v1/employer/companies/{id}/people",
+            get(invites::people),
+        )
+        .route(
+            "/api/v1/employer/companies/{id}/invites",
+            post(invites::invite),
+        )
+        .route("/api/v1/employer/invites/{id}", delete(invites::withdraw))
+        .route(
+            "/api/v1/employer/join/{token}",
+            get(invites::joining).post(invites::join),
+        )
         .route("/api/v1/jobs/{id}", get(employers::public_job))
         .route("/api/v1/jobs/{id}/report", post(reports::report))
         .route("/api/v1/applications", get(applications::list))
@@ -422,7 +436,8 @@ mod test_support {
     }
 
     /// One signed-in request as a browser on this origin would send it, through the whole
-    /// router: the status and the JSON body. The helper every route's tests share.
+    /// router: the status and the JSON body (null for an answer with none, such as 204). The
+    /// helper every route's tests share.
     pub async fn call(
         state: &AppState,
         cookie: &str,
@@ -445,7 +460,16 @@ mod test_support {
             request,
         )
         .await;
-        (response.status().as_u16(), body_json(response).await)
+        let status = response.status().as_u16();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body = if bytes.is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::from_slice(&bytes).expect("a JSON body")
+        };
+        (status, body)
     }
 
     /// A state whose database is a port nobody listens on. No connection is tried until a
