@@ -42,10 +42,12 @@ async function page(request) {
       "text/html",
     );
     if (response.ok && html) {
+      // A copy with the server's own headers (the content security policy and the rest),
+      // but not the address it was fetched from.
       const body = await response.clone().text();
       await keep(
         SHELL,
-        new Response(body, { headers: { "content-type": "text/html" } }),
+        new Response(body, { status: 200, headers: response.headers }),
       );
     }
     return response;

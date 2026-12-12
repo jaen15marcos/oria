@@ -92,7 +92,11 @@ it("opens a page from the network, and from the kept shell when offline", async 
           headers: { "content-type": "application/json" },
         })
       : new Response("<html>new build</html>", {
-          headers: { "content-type": "text/html; charset=utf-8" },
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "content-security-policy": "default-src 'none'; script-src 'self'",
+            "x-frame-options": "DENY",
+          },
         });
   });
   expect(await (await worker.ask(page("/jobs/1")))?.text()).toBe(
@@ -101,9 +105,13 @@ it("opens a page from the network, and from the kept shell when offline", async 
   expect([...worker.kept.keys()]).toEqual([`${ORIGIN}/`]);
   await worker.ask(page("/healthz"));
   online = false;
-  expect(await (await worker.ask(page("/settings")))?.text()).toBe(
-    "<html>new build</html>",
+  const offline = await worker.ask(page("/settings"));
+  expect(await offline?.text()).toBe("<html>new build</html>");
+  // Opened from the cache, the page keeps the server's security headers.
+  expect(offline?.headers.get("content-security-policy")).toBe(
+    "default-src 'none'; script-src 'self'",
   );
+  expect(offline?.headers.get("x-frame-options")).toBe("DENY");
 });
 
 it("keeps a hashed file the first time and lets the oldest go past eighty", async () => {

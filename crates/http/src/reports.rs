@@ -134,8 +134,14 @@ pub async fn listed(pool: &sqlx::PgPool) -> Result<Vec<String>, sqlx::Error> {
     transaction.commit().await?;
     let mut lines = Vec::new();
     for (title, employer, url, people, reasons, written) in rows {
+        // Every part is cleaned: a role's title, employer and link come from employers and job
+        // boards, and an escape sequence in one could rewrite the lines around it.
         lines.push(format!(
-            "{people} reported {title} at {employer} ({reasons}): {url}"
+            "{people} reported {} at {} ({}): {}",
+            clean(&title),
+            clean(&employer),
+            clean(&reasons),
+            clean(&url)
         ));
         lines.extend(
             written
@@ -266,6 +272,17 @@ mod tests {
                 "    The pay is not [2J what the page says.".to_owned(),
             ]
         );
+        // A title that would erase its own line in the operator's terminal prints as text.
+        sqlx::query("UPDATE jobs SET title = 'Analyst' || chr(27) || '[2K' || chr(13), employer = 'North' || chr(7) || 'wind'")
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        let line = listed(&db.pool).await.unwrap().remove(0);
+        assert_eq!(
+            line,
+            "2 reported Analyst [2K  at North wind (misleading, scam): https://example.invalid/job"
+        );
+        assert!(!line.chars().any(char::is_control));
         // Never who reported it.
         assert!(!lines.join("\n").contains('@'));
         db.drop_schema().await;
