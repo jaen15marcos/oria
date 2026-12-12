@@ -40,3 +40,4 @@
 12. Look at your own CV in the eight formats (Your CV) and say which you would not offer; read the ten phrases in `crates/employer/src/posting.rs` with someone who knows human rights law (D-31).
 13. **Before many people use it**: set each web instance's `APP_DATABASE_MAX_CONNECTIONS` so that all instances, the worker (it uses 20) and an operator stay under the database's connection limit; run one or two workers (one leads, the other stands by). `docs/LOAD.md` says how the load test is run and what it measured.
 14. Two tests were changed so they pass on your laptop (it is slower than the machines they were written on). `docs/SLOW_MACHINE_TESTS.md` lists them, with the commit to revert for each.
+15. New commands for you: `app reports` lists the postings people reported (nothing is taken down by itself: decide what happens to a role many report, D-43), and `app numbers [days]` prints the funnel, interviews per application sent, and where sign-ups came from.
