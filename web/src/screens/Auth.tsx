@@ -4,6 +4,7 @@ import { Button } from "../components/Button";
 import { TextField } from "../components/TextField";
 import { Link } from "../router";
 import { BRAND } from "../brand";
+import { HEARD_FROM, channel, type HeardFrom } from "../channel";
 import "./Auth.css";
 
 export type AuthMode = "sign-in" | "sign-up";
@@ -58,6 +59,7 @@ export function Auth({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [oldEnough, setOldEnough] = useState(false);
+  const [heardFrom, setHeardFrom] = useState<HeardFrom | "">("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{
     field?: "email" | "password" | "age";
@@ -93,7 +95,13 @@ export function Auth({
       const user =
         mode === "sign-in"
           ? await account.signIn(email, password)
-          : await account.signUp(email, password, oldEnough);
+          : await account.signUp(
+              email,
+              password,
+              oldEnough,
+              channel(),
+              heardFrom || null,
+            );
       onSignedIn(user);
     } catch (error) {
       const failure =
@@ -172,6 +180,31 @@ export function Auth({
                 {problem.message}
               </p>
             )}
+          </div>
+        )}
+        {mode === "sign-up" && (
+          <div className="field">
+            <label className="field-label" htmlFor="heard-from">
+              Where did you hear about {BRAND}? (optional)
+            </label>
+            <select
+              id="heard-from"
+              name="heard-from"
+              className="auth-select"
+              value={heardFrom}
+              onChange={(event) =>
+                setHeardFrom(event.target.value as HeardFrom | "")
+              }
+            >
+              <option value="">Choose one, or leave it</option>
+              {(Object.entries(HEARD_FROM) as [HeardFrom, string][]).map(
+                ([key, words]) => (
+                  <option key={key} value={key}>
+                    {words}
+                  </option>
+                ),
+              )}
+            </select>
           </div>
         )}
         {problem && problem.field === undefined && (

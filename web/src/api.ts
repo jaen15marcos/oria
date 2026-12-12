@@ -149,10 +149,23 @@ export const account = {
     })
       .then(changed(true))
       .then(signedIn),
-  signUp: (email: string, password: string, ageConfirmed: boolean) =>
+  /** `channel` and `heardFrom` say where the person came from (spec 13); both optional. */
+  signUp: (
+    email: string,
+    password: string,
+    ageConfirmed: boolean,
+    channel: string | null = null,
+    heardFrom: string | null = null,
+  ) =>
     api<Session>("/api/v1/auth/sign-up", {
       method: "POST",
-      body: { email, password, age_confirmed: ageConfirmed },
+      body: {
+        email,
+        password,
+        age_confirmed: ageConfirmed,
+        channel,
+        heard_from: heardFrom,
+      },
     })
       .then(changed(true))
       .then(signedIn),

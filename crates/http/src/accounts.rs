@@ -47,6 +47,31 @@ pub struct SignUp {
     /// work.
     #[serde(default)]
     age_confirmed: bool,
+    /// The tag of the link the person arrived by (spec 13). Kept only when it is a short tag;
+    /// anything else is dropped, never refused.
+    #[serde(default)]
+    channel: Option<String>,
+    /// Their answer to "where did you hear about oria?", one of [`HEARD_FROM`]; optional.
+    #[serde(default)]
+    heard_from: Option<String>,
+}
+
+/// The answers to "where did you hear about oria?" (spec 13). The same list is in the check
+/// of migration 0033.
+pub const HEARD_FROM: [&str; 7] = [
+    "search", "friend", "linkedin", "social", "school", "news", "other",
+];
+
+/// A link's tag as it is kept: lower case, 1 to 40 letters, digits, `-` or `_`; `None` for
+/// anything else, so a tag never stops a sign-up.
+fn channel_tag(tag: Option<&str>) -> Option<String> {
+    let tag = tag?.trim().to_ascii_lowercase();
+    (!tag.is_empty()
+        && tag.len() <= 40
+        && tag
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'))
+    .then_some(tag)
 }
 
 /// The signed-in user, from the session cookie. A handler that takes it answers 401 to anyone
@@ -107,15 +132,24 @@ pub async fn sign_up(
             "Confirm that you are 16 or older to create an account.",
         ));
     }
+    let channel = channel_tag(credentials.channel.as_deref());
+    let heard_from = credentials
+        .heard_from
+        .as_deref()
+        .filter(|answer| HEARD_FROM.contains(answer))
+        .map(str::to_owned);
     let hash = blocking(move || auth::hash_password(&credentials.password)).await?;
     // The account and its first session are made together, or neither is.
     let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
     let created: Option<(Uuid, String)> = sqlx::query_as(
-        "INSERT INTO users (email, password_hash, age_confirmed_at) VALUES ($1, $2, now())
+        "INSERT INTO users (email, password_hash, age_confirmed_at, channel, heard_from)
+         VALUES ($1, $2, now(), $3, $4)
          ON CONFLICT (email) DO NOTHING RETURNING id, role",
     )
     .bind(&email)
     .bind(&hash)
+    .bind(&channel)
+    .bind(&heard_from)
     .fetch_optional(&mut *transaction)
     .await
     .map_err(database)?;
@@ -841,6 +875,51 @@ mod tests {
             .unwrap();
         assert_eq!(kept, auth::session_token_hash(token).to_vec());
         assert_ne!(kept, token.as_bytes());
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn sign_up_keeps_where_the_person_came_from_and_never_refuses_for_it() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        for (email, channel, heard) in [
+            ("a@example.ca", json!("Newsletter-Dec"), json!("friend")),
+            // Not a tag, or not an answer on the list: dropped, and the account is made.
+            ("b@example.ca", json!("<script>"), json!("a billboard")),
+            ("c@example.ca", json!("x".repeat(41)), json!(7)),
+            ("d@example.ca", json!(null), json!(null)),
+        ] {
+            let mut body = sign_up_body(email, PASSWORD);
+            body["channel"] = channel;
+            if heard.is_string() || heard.is_null() {
+                body["heard_from"] = heard;
+            }
+            let response = send(app(state.clone()), post("/api/v1/auth/sign-up", body, None)).await;
+            assert_eq!(response.status(), StatusCode::CREATED, "{email}");
+        }
+        // A wrongly shaped answer is a malformed body, as any wrong type is.
+        let mut body = sign_up_body("e@example.ca", PASSWORD);
+        body["heard_from"] = json!(7);
+        let response = send(app(state.clone()), post("/api/v1/auth/sign-up", body, None)).await;
+        assert!(response.status().is_client_error());
+        let kept: Vec<(String, Option<String>, Option<String>)> =
+            sqlx::query_as("SELECT email, channel, heard_from FROM users ORDER BY email")
+                .fetch_all(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!(
+            kept,
+            [
+                (
+                    "a@example.ca".into(),
+                    Some("newsletter-dec".into()),
+                    Some("friend".into())
+                ),
+                ("b@example.ca".into(), None, None),
+                ("c@example.ca".into(), None, None),
+                ("d@example.ca".into(), None, None),
+            ]
+        );
         db.drop_schema().await;
     }
 

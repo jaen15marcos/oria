@@ -105,6 +105,9 @@ describe("api", () => {
       email: "a@b.ca",
       password: "long enough!",
       age_confirmed: true,
+      // Where the person came from: nothing known, so nothing said.
+      channel: null,
+      heard_from: null,
     });
     expect(error).toMatchObject({
       status: 409,

@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { rememberChannel } from "./channel";
 import { ToastProvider } from "./components/Toast";
 import { Link, navigate } from "./router";
 
@@ -265,19 +266,29 @@ describe("App", () => {
       status: 500,
       body: { error: { code: "internal", message: "Something broke." } },
     };
-    server({
+    const calls = server({
       "GET /api/v1/me": signedOut,
       "POST /api/v1/auth/sign-up": { status: 201, body: { user: ada } },
       "POST /api/v1/auth/sign-out": () => out,
     });
+    // Arrived by a tagged link earlier in this visit (main.tsx keeps the tag).
+    rememberChannel("?ref=campus-fair");
     window.history.replaceState(null, "", "/sign-up");
     show();
     await screen.findByRole("heading", { name: "Create your account" });
     type(/email/i, "ada@example.ca");
     type(/password/i, "a long enough password");
     fireEvent.click(screen.getByLabelText("I am 16 or older"));
+    fireEvent.change(
+      screen.getByLabelText("Where did you hear about oria? (optional)"),
+      { target: { value: "friend" } },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     await screen.findByRole("heading", { name: "Your matches" });
+    expect(
+      calls.find((call) => call.key === "POST /api/v1/auth/sign-up")?.body,
+    ).toMatchObject({ channel: "campus-fair", heard_from: "friend" });
+    sessionStorage.clear();
 
     // The account is one tap away, not on the matches screen.
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();

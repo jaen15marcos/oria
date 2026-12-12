@@ -15,7 +15,8 @@ use crate::error::ApiError;
 const EXPORT: &str = "SELECT json_build_object(
     'exported_at', now(),
     'account', (SELECT json_build_object('email', email, 'role', role, 'created_at', created_at,
-                'age_confirmed_at', age_confirmed_at, 'last_seen_at', last_seen_at) FROM users WHERE id = $1),
+                'age_confirmed_at', age_confirmed_at, 'last_seen_at', last_seen_at,
+                'channel', channel, 'heard_from', heard_from) FROM users WHERE id = $1),
     'profile', (SELECT to_jsonb(p) - 'user_id' FROM profiles p WHERE p.user_id = $1),
     'documents', coalesce((SELECT json_agg(json_build_object('filename', filename, 'source', source,
                 'size_bytes', size_bytes, 'status', status, 'text', text, 'evidence', evidence,

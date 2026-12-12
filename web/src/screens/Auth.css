@@ -103,3 +103,16 @@
   margin: 0;
   accent-color: var(--color-tint);
 }
+
+/* The one optional question of the sign-up: a native choice, as wide as the fields. */
+.auth-select {
+  min-height: var(--field);
+  width: 100%;
+  padding: 0 var(--space-16);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--field-surface, var(--color-surface));
+  font: var(--font-body);
+  letter-spacing: var(--tracking-body);
+  color: var(--color-label);
+}

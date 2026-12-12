@@ -6,11 +6,11 @@ The facts, read from the code on 2026-12-11 (migrations 0001 to 0028), for whoev
 
 | What | Where | Kept until |
 |---|---|---|
-| The account: email address, a hash of the password (never the password), when the account was made and last used, the "I am 16 or older" confirmation | `users` | The account is deleted |
+| The account: email address, a hash of the password (never the password), when the account was made and last used, the "I am 16 or older" confirmation; the tag of the link the person arrived by and their answer to "where did you hear about oria?", when given | `users` | The account is deleted |
 | Sessions: a hash of each sign-in token and when it ends | `sessions` | 30 days, sign-out, or the account is deleted |
 | Failed sign-ins: the email address tried and when | `sign_in_failures` | A successful sign-in to that address, the next failed attempt once 15 minutes have passed, or the account is deleted |
 | The ten answers: stage of the search, work status in Canada, roles, experience, city or remote, kind of employer and up to five named companies, pay aimed for, how the agent should work, applications a week; whether emails are wanted; a waitlist note | `profiles` | Changed by the person, or the account is deleted |
-| Each CV: the file as uploaded, its name and size, the text read from it, and the structured reading (experience, education, skills, projects) | `documents` | The account is deleted. An older CV is kept when a new one is added (D-07) |
+| Each CV: the file as uploaded, its name and size, the text read from it, and the structured reading (experience, education, skills, projects) | `documents` | The account is deleted. When a CV is added, all but the newest three and the newest one read are deleted (D-07) |
 | Evidence lines taken from the newest CV | `evidence_items` | Replaced by the next CV; the account is deleted |
 | Matches: which roles were offered, the reason given, when; whether the person kept a role or turned it down | `matches`, `match_runs` | The account is deleted. A role turned down is kept so it is not offered again |
 | The person's own CV as a document: the format they chose of the eight, the name and contact details that head the page, and the content when they have edited it (otherwise it is the evidence above, as read) | `cvs` | The account is deleted |
