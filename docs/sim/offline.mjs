@@ -31,3 +31,7 @@ console.log(JSON.stringify({
   errors,
 }));
 await browser.close();
+// Fails when an API answer was kept, the shell was not, or nothing opened offline.
+const failed = kept.some((p) => p.startsWith("/api/")) || !kept.includes("/") || !heading;
+console.log(failed ? "FAIL" : "every check passed");
+process.exit(failed ? 1 : 0);

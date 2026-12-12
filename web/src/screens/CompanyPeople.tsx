@@ -81,7 +81,6 @@ export function CompanyPeople({
             <li key={member.email} className="employer-row">
               <p>
                 {member.email} · {ROLE[member.role]}
-                {member.status === "pending" ? " · waiting for oria" : ""}
               </p>
             </li>
           ))}

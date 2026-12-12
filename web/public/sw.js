@@ -30,11 +30,24 @@ async function keep(request, response) {
   }
 }
 
-/** A page: the network first, so a new build shows at once; the kept shell when offline. */
+/**
+ * A page: the network first, so a new build shows at once; the kept shell when offline. Only
+ * the app's own page is kept (HTML), as a fresh copy that does not remember the address it
+ * came from: opening /healthz in a tab does not replace it, and a stop or join link is not kept.
+ */
 async function page(request) {
   try {
     const response = await fetch(request);
-    if (response.ok) await keep(SHELL, response.clone());
+    const html = (response.headers.get("content-type") ?? "").startsWith(
+      "text/html",
+    );
+    if (response.ok && html) {
+      const body = await response.clone().text();
+      await keep(
+        SHELL,
+        new Response(body, { headers: { "content-type": "text/html" } }),
+      );
+    }
     return response;
   } catch {
     return (await caches.match(SHELL)) ?? Response.error();

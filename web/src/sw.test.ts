@@ -84,14 +84,22 @@ it("never answers the API, a change, or another site: those go to the network un
 
 it("opens a page from the network, and from the kept shell when offline", async () => {
   let online = true;
-  const worker = load(async () => {
+  const worker = load(async (request) => {
     if (!online) throw new TypeError("offline");
-    return new Response("<html>new build</html>");
+    // A tab opened on /healthz answers JSON: it must not become the shell.
+    return request.url.endsWith("/healthz")
+      ? new Response('{"status":"ok"}', {
+          headers: { "content-type": "application/json" },
+        })
+      : new Response("<html>new build</html>", {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
   });
   expect(await (await worker.ask(page("/jobs/1")))?.text()).toBe(
     "<html>new build</html>",
   );
   expect([...worker.kept.keys()]).toEqual([`${ORIGIN}/`]);
+  await worker.ask(page("/healthz"));
   online = false;
   expect(await (await worker.ask(page("/settings")))?.text()).toBe(
     "<html>new build</html>",

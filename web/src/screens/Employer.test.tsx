@@ -815,7 +815,7 @@ it("lets a candidate report a published role, and says nothing is told to the em
     },
   );
   fireEvent.click(send);
-  await screen.findByText(/The employer is not told who sent it\./);
+  await screen.findByText(/Nothing is sent to the employer\./);
   expect(calls.find((call) => call.key.endsWith("/report"))?.body).toEqual({
     reason: "scam",
     details: "Asks for a fee.",

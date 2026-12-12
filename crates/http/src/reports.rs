@@ -24,6 +24,13 @@ const PER_DAY: i64 = 20;
 /// The most a person may write about what is wrong.
 const DETAILS: usize = 1_000;
 
+/// The words with every control character (line breaks, escape sequences) made a space.
+fn clean(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
 /// `POST /api/v1/jobs/{id}/report` with `{"reason": .., "details": ..}`. `id` is the role's
 /// id (`jobs.id`) or, for a role an employer posted here, the posting's own id, as the role
 /// page uses. A person reports a role once; reporting it again changes their report.
@@ -41,9 +48,11 @@ pub async fn report(
             "Choose what is wrong with the posting.",
         ));
     }
-    let details = match &body["details"] {
-        Value::Null => "",
-        Value::String(text) => text.trim(),
+    let details: String = match &body["details"] {
+        Value::Null => String::new(),
+        // Control characters are dropped: the words are printed in the operator's terminal,
+        // where an escape sequence could rewrite or hide the lines above (`app reports`).
+        Value::String(text) => clean(text.trim()),
         _ => {
             return Err(ApiError::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -101,7 +110,7 @@ pub async fn report(
     .bind(user.id)
     .bind(job)
     .bind(reason)
-    .bind(details)
+    .bind(&details)
     .execute(&mut *transaction)
     .await
     .map_err(database)?;
@@ -131,7 +140,8 @@ pub async fn listed(pool: &sqlx::PgPool) -> Result<Vec<String>, sqlx::Error> {
         lines.extend(
             written
                 .iter()
-                .map(|text| format!("    {}", text.replace('\n', " "))),
+                // Clean at intake; cleaned again here, for a row written another way.
+                .map(|text| format!("    {}", clean(text))),
         );
     }
     Ok(lines)
@@ -205,7 +215,12 @@ mod tests {
         // Reported twice by Ada: one report, the second word kept. Bob's is his own.
         for (cookie, reason, details) in [
             (&ada, "scam", "Asks for a fee to apply."),
-            (&ada, "misleading", " The pay is not what the page says. "),
+            // An escape sequence that would clear the operator's screen is dropped.
+            (
+                &ada,
+                "misleading",
+                " The pay is not\u{1b}[2J what the page says.\r ",
+            ),
             (&bob, "scam", ""),
         ] {
             let (status, answer) = call(
@@ -228,7 +243,7 @@ mod tests {
             [
                 (
                     "misleading".into(),
-                    "The pay is not what the page says.".into()
+                    "The pay is not [2J what the page says.".into()
                 ),
                 ("scam".into(), String::new())
             ]
@@ -248,7 +263,7 @@ mod tests {
             lines,
             [
                 "2 reported Data Analyst at Northwind (misleading, scam): https://example.invalid/job".to_owned(),
-                "    The pay is not what the page says.".to_owned(),
+                "    The pay is not [2J what the page says.".to_owned(),
             ]
         );
         // Never who reported it.

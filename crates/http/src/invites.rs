@@ -63,7 +63,8 @@ async fn people_of(transaction: &mut Tx, company: Uuid, admin: bool) -> Result<V
            'members', (SELECT coalesce(jsonb_agg(jsonb_build_object(
                 'email', u.email, 'role', m.role, 'status', m.status) ORDER BY m.created_at, u.email), '[]')
               FROM company_members m JOIN users u ON u.id = m.user_id
-              WHERE m.company_id = $1 AND m.status <> 'refused'),
+              -- Colleagues only: a claim oria has not checked shows no one's address.
+              WHERE m.company_id = $1 AND m.status = 'verified'),
            'invites', CASE WHEN $2 THEN (SELECT coalesce(jsonb_agg(jsonb_build_object(
                 'id', i.id, 'role', i.role,
                 'expires_on', to_char(i.expires_at AT TIME ZONE 'America/Toronto', 'YYYY-MM-DD'))
@@ -533,6 +534,137 @@ mod tests {
             .unwrap();
         let (bob, _) = signed_up(&state, "bob@example.ca").await;
         assert_eq!(status(&state, &bob, "POST", &join, None).await.0, 404);
+        db.drop_schema().await;
+    }
+
+    #[tokio::test]
+    async fn every_kind_of_person_on_every_route_and_the_limit_of_three_companies() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (ada, company) = verified_admin(&db, &state).await;
+        let invites = format!("/api/v1/employer/companies/{company}/invites");
+        let people = format!("/api/v1/employer/companies/{company}/people");
+        let (_, made) = status(
+            &state,
+            &ada,
+            "POST",
+            &invites,
+            Some(json!({ "role": "recruiter" })),
+        )
+        .await;
+        let token = made["invite"]["token"].as_str().unwrap().to_owned();
+        let withdraw = format!(
+            "/api/v1/employer/invites/{}",
+            made["invite"]["id"].as_str().unwrap()
+        );
+        let join = format!("/api/v1/employer/join/{token}");
+
+        // Pam claims the company and is still pending; Rex claimed it and oria refused him.
+        let (pam, _) = signed_up(&state, "pam@example.ca").await;
+        let (rex, _) = signed_up(&state, "rex@example.ca").await;
+        for cookie in [&pam, &rex] {
+            let (code, _) = status(
+                &state,
+                cookie,
+                "POST",
+                "/api/v1/employer/companies",
+                Some(json!({ "name": "Northwind Traders" })),
+            )
+            .await;
+            assert_eq!(code, 201);
+        }
+        assert!(
+            decide(&db.pool, "northwind-traders", "rex@example.ca", false)
+                .await
+                .unwrap()
+        );
+        // Neither sees the people, invites or withdraws; Pam's address is not shown to Ada.
+        for cookie in [&pam, &rex] {
+            assert_eq!(status(&state, cookie, "GET", &people, None).await.0, 404);
+            assert_ne!(
+                status(
+                    &state,
+                    cookie,
+                    "POST",
+                    &invites,
+                    Some(json!({ "role": "admin" }))
+                )
+                .await
+                .0,
+                201
+            );
+            assert_eq!(
+                status(&state, cookie, "DELETE", &withdraw, None).await.0,
+                404
+            );
+        }
+        let (_, seen) = status(&state, &ada, "GET", &people, None).await;
+        assert_eq!(
+            seen["people"]["members"].as_array().unwrap().len(),
+            1,
+            "{seen}"
+        );
+        // A refused claim stays refused: a colleague's link does not overrule oria.
+        assert_eq!(status(&state, &rex, "POST", &join, None).await.0, 404);
+        // Signed out: nothing on any route.
+        for (method, path) in [
+            ("GET", &people),
+            ("POST", &invites),
+            ("DELETE", &withdraw),
+            ("POST", &join),
+        ] {
+            assert_eq!(
+                status(&state, "", method, path, None).await.0,
+                401,
+                "{method} {path}"
+            );
+        }
+        // The link still works, once, for a pending claimant: Pam becomes a verified recruiter.
+        let (code, joined) = status(&state, &pam, "POST", &join, None).await;
+        assert_eq!(code, 200, "{joined}");
+        let row: (String, String) = sqlx::query_as(
+            "SELECT m.role, m.status FROM company_members m JOIN users u ON u.id = m.user_id WHERE u.email = 'pam@example.ca'",
+        )
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+        assert_eq!(row, ("recruiter".to_owned(), "verified".to_owned()));
+
+        // Someone who already acts for three companies cannot join a fourth by a link.
+        let (kim, _) = signed_up(&state, "kim@example.ca").await;
+        for name in ["One Co", "Two Co", "Three Co"] {
+            assert_eq!(
+                status(
+                    &state,
+                    &kim,
+                    "POST",
+                    "/api/v1/employer/companies",
+                    Some(json!({ "name": name }))
+                )
+                .await
+                .0,
+                201
+            );
+        }
+        let (_, another) = status(
+            &state,
+            &ada,
+            "POST",
+            &invites,
+            Some(json!({ "role": "recruiter" })),
+        )
+        .await;
+        let fourth = format!(
+            "/api/v1/employer/join/{}",
+            another["invite"]["token"].as_str().unwrap()
+        );
+        let (code, body) = status(&state, &kim, "POST", &fourth, None).await;
+        assert_eq!(
+            (code, body["error"]["code"].as_str()),
+            (409, Some("too_many_companies"))
+        );
+        // And the link was not used up by the refusal.
+        assert_eq!(status(&state, &kim, "GET", &fourth, None).await.0, 200);
         db.drop_schema().await;
     }
 

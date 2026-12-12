@@ -7,3 +7,6 @@
 /.env
 /.claude/settings.json.bak
 /.claude/.cc-writes
+
+# TypeScript's build cache, written by tsc -b.
+*.tsbuildinfo

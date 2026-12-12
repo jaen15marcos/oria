@@ -27,9 +27,10 @@ const LEVELS = [
 ] as const;
 
 const lines = (text: string) => text.split("\n");
+/** The digits typed, as a number; none (letters only, or nothing) is no number, not 0. */
 const number = (text: string) => {
-  const value = Number(text.replace(/[^\d]/g, ""));
-  return text.trim() === "" || Number.isNaN(value) ? null : value;
+  const digits = text.replace(/[^\d]/g, "");
+  return digits === "" ? null : Number(digits);
 };
 
 function Area({

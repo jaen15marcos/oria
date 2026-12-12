@@ -237,6 +237,9 @@ impl Posting {
             (low, high) if low.max(high).is_some_and(|pay| pay > 5_000_000) => {
                 found.push(problem("pay_max", "Give the pay for one year."));
             }
+            (Some(0), _) | (_, Some(0)) => {
+                found.push(problem("pay_min", "Give the pay for a year, more than $0."));
+            }
             // A role page carries its pay (spec 4), as Ontario's postings must.
             (None, _) | (_, None) => found.push(problem(
                 "pay_min",
@@ -684,6 +687,8 @@ mod tests {
         assert_eq!(gaps(|p| p.pay_min = None), ["pay_min"]);
         assert_eq!(gaps(|p| p.pay_max = None), ["pay_min"]);
         assert_eq!(gaps(|p| p.pay_max = Some(80_000)), Vec::<&str>::new());
+        // Letters typed into the pay become nothing, not a pay of $0.
+        assert_eq!(gaps(|p| p.pay_min = Some(0)), ["pay_min"]);
         assert_eq!(gaps(|p| p.existing_vacancy = None), ["existing_vacancy"]);
         // "No" is an answer: a posting that gathers people for later roles may be published.
         assert_eq!(

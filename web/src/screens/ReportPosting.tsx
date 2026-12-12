@@ -52,8 +52,8 @@ export function ReportPosting({ job }: { job: string }) {
         {sent ? (
           <div className="form-group">
             <p className="posting-text" role="status">
-              Thank you. Someone at oria reads every report. The employer is not
-              told who sent it.
+              Thank you. Someone at oria reads every report. Nothing is sent to
+              the employer.
             </p>
             <Button variant="primary" onClick={() => setOpen(false)}>
               Done
