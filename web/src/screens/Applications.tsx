@@ -10,6 +10,7 @@ import {
 } from "../api";
 import { EmptyState } from "../components/EmptyState";
 import { Skeleton } from "../components/Skeleton";
+import { funnel, share } from "../funnel";
 import { navigate } from "../router";
 import { Frame } from "./Frame";
 import "./Applications.css";
@@ -20,6 +21,27 @@ const day = new Intl.DateTimeFormat("en-CA", {
 });
 const word = (stage: Stage) =>
   STAGES.find(([key]) => key === stage)?.[1] ?? stage;
+
+/**
+ * The person's own rates (spec 3.9), the one that matters most first (spec 13): how many
+ * applications they sent led to an interview. Counts, and a share only once there are
+ * enough to mean something; nothing before the first one is sent.
+ */
+function Rates({ list }: { list: Application[] }) {
+  const { sent, replied, interview, offer } = funnel(list);
+  if (sent === 0) return null;
+  const offers =
+    offer === 0 ? "" : ` and ${offer} ${offer === 1 ? "an offer" : "offers"}`;
+  return (
+    <section className="rates" aria-label="How your applications went">
+      <p className="rates-figure">{share(interview, sent)}</p>
+      <p className="rates-words">
+        {sent === 1 ? "application" : "applications"} you sent led to an
+        interview. {replied} had a reply{offers}.
+      </p>
+    </section>
+  );
+}
 
 /**
  * The person's applications: how many stand at each stage, then each one with its stage,
@@ -72,6 +94,7 @@ export function Applications({ features }: { features: string[] }) {
         />
       ) : (
         <>
+          <Rates list={list} />
           <dl className="stage-counts" aria-label="Applications by stage">
             {STAGES.map(([key, label]) => (
               <div key={key}>

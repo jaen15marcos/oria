@@ -85,6 +85,12 @@ it("shows each application with its stage and dates, and how many stand at each 
   expect(
     (screen.getByLabelText("Stage: Data Analyst") as HTMLSelectElement).value,
   ).toBe("interview");
+  // The person's own rate, from the dates: both were sent, one led to an interview (and so
+  // was replied to); too few for a share.
+  expect(
+    screen.getByRole("region", { name: "How your applications went" })
+      .textContent,
+  ).toBe("1 of 2applications you sent led to an interview. 1 had a reply.");
   // The counts name all six stages, in order.
   const counts = screen.getByLabelText("Applications by stage");
   expect(
@@ -198,4 +204,26 @@ it("gives each count the room its words need, so larger text means fewer to a ro
   // The stage's choice wraps under its word, and never wider than the row.
   expect(css).toMatch(/\.stage-field \{[^}]*flex-wrap: wrap;/);
   expect(css).toMatch(/\.stage-field select \{[^}]*max-width: 100%;/);
+});
+
+it("says no rate before the first application is sent", async () => {
+  server({
+    "GET /api/v1/applications": () => ({
+      status: 200,
+      body: {
+        applications: [
+          {
+            ...one,
+            stage: "prepared",
+            history: [{ stage: "prepared", at: "2026-12-11T15:00:00Z" }],
+          },
+        ],
+      },
+    }),
+  });
+  render(<Applications features={["applications"]} />);
+  await screen.findByRole("list", { name: "Your applications" });
+  expect(
+    screen.queryByRole("region", { name: "How your applications went" }),
+  ).toBeNull();
 });
