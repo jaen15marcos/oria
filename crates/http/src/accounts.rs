@@ -699,13 +699,23 @@ mod tests {
         let (cookie, _) =
             crate::matching::tests::signed_up(&AppState::new(db.pool.clone()), "ada@example.ca")
                 .await;
-        // One connection, held: nothing else can get one.
+        // One connection, held: nothing else can get one. The pool's wait also covers opening
+        // that first connection, and on a busy machine opening one can take longer than a
+        // short wait: so the wait is a second, and the connection is asked for until it is
+        // open, or the test fails in its own setup before it has tested anything.
         let options = (*db.pool.connect_options()).clone();
         let small = sqlx::postgres::PgPoolOptions::new()
             .max_connections(1)
-            .acquire_timeout(std::time::Duration::from_millis(200))
+            .acquire_timeout(std::time::Duration::from_secs(1))
             .connect_lazy_with(options);
-        let held = small.acquire().await.unwrap();
+        let mut held = None;
+        for _ in 0..10 {
+            if let Ok(connection) = small.acquire().await {
+                held = Some(connection);
+                break;
+            }
+        }
+        let held = held.expect("the test database opened no connection in ten seconds");
         let (log, _guard) = capture();
         let request = axum::http::Request::get("/api/v1/matches")
             .header(header::COOKIE, cookie.clone())
@@ -717,7 +727,8 @@ mod tests {
             request,
         )
         .await;
-        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        // Told after the pool's wait, not left hanging.
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
         assert_eq!(response.status(), 503);
         assert_eq!(response.headers()[header::RETRY_AFTER], "5");
         let body = body_json(response).await;
