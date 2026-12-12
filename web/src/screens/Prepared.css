@@ -157,18 +157,22 @@
   .navbar-large-title,
   .main-nav,
   .toast-region,
+  .home-column > :not(.prepared),
   .prepared > :not(.prepared-approve),
   .prepared-approve > :not(.prepared-kit),
   .prepared-kit > :not(.prepared-print) {
     display: none;
   }
 
+  /* Block, and stretched: a box sized to its content would give the sheet, which sizes its
+     type from its own width, no width at all, and nothing would print. */
   .home,
   .home-column,
   .prepared,
   .prepared-approve,
   .prepared-kit {
     display: block;
+    justify-items: normal;
     max-width: none;
     min-height: 0;
     margin: 0;

@@ -30,3 +30,4 @@ Rules learned the hard way. Read at the start of every session; add one line whe
 26. A test of a process-wide limit uses a limit of its own: other tests share the process and take turns from the real one.
 27. A permission is checked on every action that needs it, not on the first one only: a pending membership could edit and close a company's live roles because only publishing asked whether it was verified. A test signs in as each kind of member and tries every route.
 28. A reader of a published standard (robots.txt, JSON-LD) is tested against the standard's own cases, one by one, not against a reading of it: a prefix rule that looked cautious allowed five things RFC 9309 refuses.
+29. A printed page is checked by reading the PDF back, not by asking whether its elements are visible: the tailored CV's sheet sizes its type from its own width, sat in a box sized to its content, had no width, and printed nothing, while every test and the "visible" check passed.
