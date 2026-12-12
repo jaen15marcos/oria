@@ -59,6 +59,8 @@ async fn listed(
                     'stage', a.stage,
                     -- The posting has closed since: the application is still the person's.
                     'posting_open', j.closed_at IS NULL,
+                    -- The lines of the CV the person sent, when it was one oria prepared.
+                    'sent_cv', a.sent_cv,
                     'history', (SELECT jsonb_agg(jsonb_build_object('stage', e.stage, 'at',
                                     to_char(e.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'))
                                     ORDER BY e.at, e.id)
@@ -85,6 +87,103 @@ pub async fn list(
     Ok(Json(body))
 }
 
+/// Says the person's application for `job` stands at `stage`, keeping the change as a row of
+/// its own; answers the application's id. The first time, the role has to be one of the
+/// person's matches that they did not turn down (404 otherwise); saying the same stage twice
+/// adds nothing.
+pub(crate) async fn record(
+    transaction: &mut Transaction<'static, Postgres>,
+    user: Uuid,
+    job: Uuid,
+    stage: &str,
+) -> Result<Uuid, ApiError> {
+    let allowed: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM applications WHERE user_id = $1 AND job_id = $2)
+             OR EXISTS (SELECT 1 FROM matches WHERE user_id = $1 AND job_id = $2
+                        AND reason IS NOT NULL AND dismissed_at IS NULL)",
+    )
+    .bind(user)
+    .bind(job)
+    .fetch_one(&mut **transaction)
+    .await
+    .map_err(database)?;
+    if !allowed {
+        return Err(ApiError::not_found());
+    }
+    // The first time, the row is made. Several tabs at once: one insert makes it, the others
+    // wait for that one and then do nothing, so there is one application whatever happens.
+    let made: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO applications (user_id, job_id, stage) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, job_id) DO NOTHING RETURNING id",
+    )
+    .bind(user)
+    .bind(job)
+    .bind(stage)
+    .fetch_optional(&mut **transaction)
+    .await
+    .map_err(database)?;
+    let changed = match made {
+        Some(id) => Some(id),
+        None => {
+            // It was there: locked, so two changes at once are kept one after the other.
+            let (id, was): (Uuid, String) = sqlx::query_as(
+                "SELECT id, stage FROM applications WHERE user_id = $1 AND job_id = $2 FOR UPDATE",
+            )
+            .bind(user)
+            .bind(job)
+            .fetch_one(&mut **transaction)
+            .await
+            .map_err(database)?;
+            if was == stage {
+                None
+            } else {
+                sqlx::query("UPDATE applications SET stage = $2 WHERE id = $1")
+                    .bind(id)
+                    .bind(stage)
+                    .execute(&mut **transaction)
+                    .await
+                    .map_err(database)?;
+                Some(id)
+            }
+        }
+    };
+    if let Some(application) = changed {
+        let so_far: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM application_events WHERE application_id = $1")
+                .bind(application)
+                .fetch_one(&mut **transaction)
+                .await
+                .map_err(database)?;
+        if so_far >= MAX_CHANGES {
+            // Dropping the transaction undoes the change of stage made above.
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "too_many_changes",
+                "This application has changed stage too many times for more to be kept.",
+            ));
+        }
+        sqlx::query(
+            // The moment the change is made, after any wait for the lock: `now()` would be
+            // when the request began, and a tab that waited would sort before the change it
+            // followed.
+            "INSERT INTO application_events (application_id, user_id, stage, at)
+             VALUES ($1, $2, $3, clock_timestamp())",
+        )
+        .bind(application)
+        .bind(user)
+        .bind(stage)
+        .execute(&mut **transaction)
+        .await
+        .map_err(database)?;
+    }
+    sqlx::query_scalar("SELECT id FROM applications WHERE user_id = $1 AND job_id = $2")
+        .bind(user)
+        .bind(job)
+        .fetch_one(&mut **transaction)
+        .await
+        .map_err(database)
+}
+
 /// `PUT /api/v1/applications/{id}` with `{"stage": "prepared" | "sent" | "replied" |
 /// "interview" | "offer" | "closed"}`: says where the application for this role stands, and
 /// answers the list. The first time, the role has to be one of the person's matches that
@@ -108,85 +207,7 @@ pub async fn set_stage(
             )
         })?;
     let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
-    let allowed: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM applications WHERE user_id = $1 AND job_id = $2)
-             OR EXISTS (SELECT 1 FROM matches WHERE user_id = $1 AND job_id = $2
-                        AND reason IS NOT NULL AND dismissed_at IS NULL)",
-    )
-    .bind(user.id)
-    .bind(job)
-    .fetch_one(&mut *transaction)
-    .await
-    .map_err(database)?;
-    if !allowed {
-        return Err(ApiError::not_found());
-    }
-    // The first time, the row is made. Several tabs at once: one insert makes it, the others
-    // wait for that one and then do nothing, so there is one application whatever happens.
-    let made: Option<Uuid> = sqlx::query_scalar(
-        "INSERT INTO applications (user_id, job_id, stage) VALUES ($1, $2, $3)
-         ON CONFLICT (user_id, job_id) DO NOTHING RETURNING id",
-    )
-    .bind(user.id)
-    .bind(job)
-    .bind(stage)
-    .fetch_optional(&mut *transaction)
-    .await
-    .map_err(database)?;
-    let changed = match made {
-        Some(id) => Some(id),
-        None => {
-            // It was there: locked, so two changes at once are kept one after the other.
-            let (id, was): (Uuid, String) = sqlx::query_as(
-                "SELECT id, stage FROM applications WHERE user_id = $1 AND job_id = $2 FOR UPDATE",
-            )
-            .bind(user.id)
-            .bind(job)
-            .fetch_one(&mut *transaction)
-            .await
-            .map_err(database)?;
-            if was == stage {
-                None
-            } else {
-                sqlx::query("UPDATE applications SET stage = $2 WHERE id = $1")
-                    .bind(id)
-                    .bind(stage)
-                    .execute(&mut *transaction)
-                    .await
-                    .map_err(database)?;
-                Some(id)
-            }
-        }
-    };
-    if let Some(application) = changed {
-        let so_far: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM application_events WHERE application_id = $1")
-                .bind(application)
-                .fetch_one(&mut *transaction)
-                .await
-                .map_err(database)?;
-        if so_far >= MAX_CHANGES {
-            // Dropping the transaction undoes the change of stage made above.
-            return Err(ApiError::new(
-                StatusCode::CONFLICT,
-                "too_many_changes",
-                "This application has changed stage too many times for more to be kept.",
-            ));
-        }
-        sqlx::query(
-            // The moment the change is made, after any wait for the lock: `now()` would be
-            // when the request began, and a tab that waited would sort before the change it
-            // followed.
-            "INSERT INTO application_events (application_id, user_id, stage, at)
-             VALUES ($1, $2, $3, clock_timestamp())",
-        )
-        .bind(application)
-        .bind(user.id)
-        .bind(stage)
-        .execute(&mut *transaction)
-        .await
-        .map_err(database)?;
-    }
+    record(&mut transaction, user.id, job, stage).await?;
     let body = listed(&mut transaction, user.id).await.map_err(database)?;
     transaction.commit().await.map_err(database)?;
     Ok(Json(body))

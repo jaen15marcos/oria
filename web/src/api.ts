@@ -561,7 +561,10 @@ export type Prepared = {
   /** False once the person's answers or CV changed after it was asked for. */
   current: boolean;
   approved: boolean;
-  role: { title: string; employer: string };
+  /** `apply_at`: where the person applies, when a safe link is known. */
+  role: { title: string; employer: string; apply_at: string | null };
+  /** The person said they sent this CV (the apply kit). */
+  sent: boolean;
   lines: PreparedLine[] | null;
 };
 
@@ -582,6 +585,11 @@ export const prepared = {
       method: "PUT",
       body: { text },
     }),
+  /** The person says they sent the approved CV; oria records it and sends nothing. */
+  sent: (job: string) =>
+    api<{ prepared: Prepared }>(`${preparedPath(job)}/sent`, {
+      method: "POST",
+    }),
   approve: (job: string) =>
     api<{ prepared: Prepared }>(`${preparedPath(job)}/approve`, {
       method: "POST",
@@ -596,6 +604,10 @@ export type Application = {
   stage: Stage;
   posting_open: boolean;
   history: { stage: Stage; at: string }[];
+  /** The lines of the CV sent, when it was one oria prepared. */
+  sent_cv: {
+    sections: { heading: string; claims: { text: string }[] }[];
+  } | null;
 };
 
 export const applications = {

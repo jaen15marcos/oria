@@ -42,7 +42,12 @@ const written: Shown = {
   problem: null,
   current: true,
   approved: false,
-  role: { title: "Data Analyst", employer: "Wealthsimple" },
+  role: {
+    title: "Data Analyst",
+    employer: "Wealthsimple",
+    apply_at: "https://jobs.example/wealthsimple/analyst",
+  },
+  sent: false,
   lines: [
     {
       heading: "Experience",
@@ -162,14 +167,14 @@ it("keeps a line changed only to what the CV says, and approves the whole", asyn
   expect(screen.queryByLabelText("This line, in your words")).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Approve this CV" }));
-  expect((await screen.findByRole("status")).textContent).toBe(
-    "Approved. This is the CV to send for this role.",
-  );
+  await screen.findByRole("heading", { name: "Approved. Send it yourself" });
   expect(calls.map((call) => call.key)).toEqual([
     ASK,
     "PUT /api/v1/matches/j1/prepared/lines/1",
     "PUT /api/v1/matches/j1/prepared/lines/1",
     "POST /api/v1/matches/j1/prepared/approve",
+    // The kit heads the printed CV with the person's own name and contact details.
+    "GET /api/v1/cv",
   ]);
 });
 
@@ -249,4 +254,80 @@ it("puts the CV's own line beside the role's from 768 wide, and only where they 
   expect(css).toMatch(
     /@media \(min-width: 768px\) \{\s*\.prepared-line \{\s*grid-template-columns: minmax\(0, 3fr\) minmax\(0, 2fr\);/,
   );
+});
+
+it("once approved, gives the kit: print it, apply on the employer's site, say it was sent", async () => {
+  let shown: Shown = { ...written, approved: true };
+  const calls = server({
+    [ASK]: () => as(shown),
+    "GET /api/v1/cv": () => ({
+      status: 200,
+      body: {
+        cv: {
+          format: "classic",
+          contact: {
+            name: "Ada Lovelace",
+            email: "ada@example.ca",
+            phone: "",
+            location: "Toronto, ON",
+            link: "",
+          },
+          content: {},
+          edited: false,
+        },
+      },
+    }),
+    "POST /api/v1/matches/j1/prepared/sent": () => {
+      shown = { ...shown, sent: true };
+      return as(shown);
+    },
+  });
+  const print = vi.fn();
+  vi.stubGlobal("print", print);
+  render(<Prepared job="j1" features={["tailoring"]} />);
+  const kit = await screen.findByRole("region", {
+    name: "Approved. Send it yourself",
+  });
+  fireEvent.click(
+    within(kit).getByRole("button", { name: "Print or save as PDF" }),
+  );
+  expect(print).toHaveBeenCalledOnce();
+  // The printed page: the person's name and details, then the approved lines and nothing else.
+  const sheet = await screen.findByLabelText("Your CV for this role");
+  await within(sheet).findByText("Ada Lovelace");
+  expect(sheet.textContent).toContain("ada@example.ca");
+  expect(sheet.textContent).toContain(
+    "Built weekly revenue dashboards for the business in SQL and Python",
+  );
+  expect(sheet.textContent).not.toContain("Changed");
+  expect(sheet.textContent).not.toContain("Your CV");
+  const apply = within(kit).getByRole("link", {
+    name: "Apply on Wealthsimple's site",
+  });
+  expect(apply.getAttribute("href")).toBe(
+    "https://jobs.example/wealthsimple/analyst",
+  );
+  expect(apply.getAttribute("rel")).toBe("noopener noreferrer");
+  fireEvent.click(within(kit).getByRole("button", { name: "I sent it" }));
+  expect((await within(kit).findByRole("status")).textContent).toContain(
+    "You sent this CV. It is with your applications.",
+  );
+  expect(calls.filter((call) => call.key.endsWith("/sent"))).toHaveLength(1);
+});
+
+it("offers no link to apply when none is safe to show", async () => {
+  server({
+    [ASK]: () =>
+      as({
+        ...written,
+        approved: true,
+        role: { ...written.role, apply_at: null },
+      }),
+  });
+  render(<Prepared job="j1" features={["tailoring"]} />);
+  const kit = await screen.findByRole("region", {
+    name: "Approved. Send it yourself",
+  });
+  expect(within(kit).queryByRole("link")).toBeNull();
+  expect(within(kit).getByRole("button", { name: "I sent it" })).toBeTruthy();
 });

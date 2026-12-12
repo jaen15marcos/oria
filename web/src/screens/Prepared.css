@@ -123,3 +123,62 @@
   gap: var(--space-16);
   justify-items: start;
 }
+
+/* The apply kit: three steps, each a button or a link, one under the other. */
+.prepared-kit {
+  display: grid;
+  gap: var(--space-12);
+  justify-items: start;
+}
+
+.prepared-kit-steps {
+  display: grid;
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The printed CV is drawn only on paper. */
+.prepared-print {
+  display: none;
+}
+
+/*
+ * Printing the approved CV: the page is the sheet and nothing else. The paper's margins
+ * come from the @page rule in tokens.css, so the sheet gives up its padding.
+ */
+@media print {
+  body {
+    background: var(--color-paper);
+  }
+
+  .navbar,
+  .navbar-large-title,
+  .main-nav,
+  .toast-region,
+  .prepared > :not(.prepared-approve),
+  .prepared-approve > :not(.prepared-kit),
+  .prepared-kit > :not(.prepared-print) {
+    display: none;
+  }
+
+  .home,
+  .home-column,
+  .prepared,
+  .prepared-approve,
+  .prepared-kit {
+    display: block;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .prepared-print {
+    display: block;
+    aspect-ratio: auto;
+    padding: 0;
+  }
+}

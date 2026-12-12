@@ -247,6 +247,7 @@ fn routes(state: AppState) -> Router {
             "/api/v1/matches/{id}/prepared/approve",
             post(tailoring::approve),
         )
+        .route("/api/v1/matches/{id}/prepared/sent", post(tailoring::sent))
         .route("/api/v1/me/email", put(reminders::choice))
         .route("/api/v1/me/export", get(data_rights::export))
         .route("/api/v1/reference/roles", get(reference::roles))

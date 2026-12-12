@@ -127,6 +127,21 @@ export function Applications({ features }: { features: string[] }) {
                     ))}
                   </select>
                 </label>
+                {one.sent_cv && (
+                  <details className="application-cv">
+                    <summary>The CV you sent</summary>
+                    {one.sent_cv.sections.map((section, index) => (
+                      <section key={index}>
+                        <h3 className="part-heading">{section.heading}</h3>
+                        <ul>
+                          {section.claims.map((claim, n) => (
+                            <li key={n}>{claim.text}</li>
+                          ))}
+                        </ul>
+                      </section>
+                    ))}
+                  </details>
+                )}
                 <p className="application-history">
                   {one.history
                     .map(

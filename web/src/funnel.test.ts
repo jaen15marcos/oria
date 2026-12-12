@@ -8,6 +8,7 @@ const one = (...stages: Stage[]): Application => ({
   employer: "Northwind",
   stage: stages[stages.length - 1] ?? "prepared",
   posting_open: true,
+  sent_cv: null,
   history: stages.map((stage, day) => ({
     stage,
     at: `2026-12-${String(day + 1).padStart(2, "0")}T09:00:00Z`,

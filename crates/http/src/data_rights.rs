@@ -38,7 +38,7 @@ const EXPORT: &str = "SELECT json_build_object(
                 'created_at', t.created_at) ORDER BY t.created_at)
                 FROM tailored_cvs t JOIN jobs j ON j.id = t.job_id WHERE t.user_id = $1), '[]'),
     'applications', coalesce((SELECT json_agg(json_build_object('title', j.title, 'employer', j.employer,
-                'stage', a.stage, 'created_at', a.created_at,
+                'stage', a.stage, 'created_at', a.created_at, 'sent_cv', a.sent_cv,
                 'history', (SELECT json_agg(json_build_object('stage', e.stage, 'at', e.at) ORDER BY e.at, e.id)
                             FROM application_events e WHERE e.application_id = a.id)) ORDER BY a.created_at)
                 FROM applications a JOIN jobs j ON j.id = a.job_id WHERE a.user_id = $1), '[]'),

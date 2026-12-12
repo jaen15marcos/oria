@@ -41,7 +41,7 @@ fn switched_on(state: &AppState, user: Uuid) -> Result<(), ApiError> {
 }
 
 type Row = (Uuid, String, Option<String>, i32, String);
-type Shown = (Option<Value>, bool, String, String);
+type Shown = (Option<Value>, bool, String, String, String, bool);
 
 /// The evidence of the person's newest read CV: what a tailored CV rests on.
 async fn evidence_of(
@@ -89,7 +89,9 @@ async fn newest(
     let row: Option<(Row, i32, Shown)> = sqlx::query_as(
         "SELECT (t.id, t.status, t.problem, t.profile_version,
                  to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')),
-                p.version, (t.content, t.approved_at IS NOT NULL, j.title, j.employer)
+                p.version, (t.content, t.approved_at IS NOT NULL, j.title, j.employer, j.url,
+                            EXISTS (SELECT 1 FROM applications a WHERE a.user_id = t.user_id
+                                    AND a.job_id = t.job_id AND a.sent_cv IS NOT NULL))
          FROM tailored_cvs t JOIN profiles p ON p.user_id = t.user_id
          JOIN jobs j ON j.id = t.job_id
          WHERE t.user_id = $1 AND t.job_id = $2
@@ -102,7 +104,7 @@ async fn newest(
     let Some((
         (id, status, problem, version, created_at),
         now,
-        (content, approved, title, employer),
+        (content, approved, title, employer, url, sent),
     )) = row
     else {
         return Ok(None);
@@ -123,7 +125,12 @@ async fn newest(
             "id": id, "status": status, "problem": problem,
             // False once the answers or the CV changed after it was asked for.
             "current": version == now, "created_at": created_at,
-            "approved": approved, "role": { "title": title, "employer": employer },
+            "approved": approved,
+            // Where the person applies: the employer's own page, or the role's page here for
+            // one posted on oria. A link that could mislead is not offered (spec 11).
+            "role": { "title": title, "employer": employer, "apply_at": apply_at(&url) },
+            // Whether the person said they sent this CV (the apply kit, step 38).
+            "sent": sent,
             "lines": shown,
         }
     })))
@@ -344,6 +351,75 @@ pub async fn approve(
     }
     sqlx::query("UPDATE tailored_cvs SET approved_at = now() WHERE id = $1")
         .bind(id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(database)?;
+    let body = newest(&mut transaction, user.id, job)
+        .await
+        .map_err(database)?
+        .ok_or_else(ApiError::not_found)?;
+    transaction.commit().await.map_err(database)?;
+    Ok(Json(body))
+}
+
+/// The link where the person applies for a role, if one may be shown: the employer's own
+/// `https://` page, or the role's page here for a role posted on oria.
+fn apply_at(url: &str) -> Option<&str> {
+    let here = url
+        .strip_prefix("/jobs/")
+        .is_some_and(|id| Uuid::parse_str(id).is_ok());
+    (here || employer::posting::is_public_link(url)).then_some(url)
+}
+
+/// `POST /api/v1/matches/{id}/prepared/sent`: the person says they sent the approved CV
+/// (the apply kit, step 38). oria sends nothing: this only records it. The application moves
+/// to "sent" unless it was already further on, and keeps a copy of the CV's lines as they
+/// were approved, so later edits do not change what was sent (spec 3.9). 409 `not_approved`
+/// before the CV is approved; 404 while applications are off for the person.
+pub async fn sent(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(job): Path<Uuid>,
+) -> Result<Json<Value>, ApiError> {
+    switched_on(&state, user.id)?;
+    if !state
+        .flags
+        .current()
+        .is_enabled(crate::applications::FLAG, Some(user.id))
+    {
+        return Err(ApiError::not_found());
+    }
+    let mut transaction = db::as_user(&state.pool, user.id).await.map_err(database)?;
+    let (id, cv) = changeable(&mut transaction, user.id, job).await?;
+    let approved: bool =
+        sqlx::query_scalar("SELECT approved_at IS NOT NULL FROM tailored_cvs WHERE id = $1")
+            .bind(id)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(database)?;
+    if !approved {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "not_approved",
+            "Approve this CV before you send it.",
+        ));
+    }
+    let stage: Option<String> = sqlx::query_scalar(
+        "SELECT stage FROM applications WHERE user_id = $1 AND job_id = $2 FOR UPDATE",
+    )
+    .bind(user.id)
+    .bind(job)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(database)?;
+    // Saying it was sent never moves back an application the person moved further on.
+    if matches!(stage.as_deref(), None | Some("prepared")) {
+        crate::applications::record(&mut transaction, user.id, job, "sent").await?;
+    }
+    sqlx::query("UPDATE applications SET sent_cv = $3 WHERE user_id = $1 AND job_id = $2")
+        .bind(user.id)
+        .bind(job)
+        .bind(json!(cv))
         .execute(&mut *transaction)
         .await
         .map_err(database)?;
@@ -1010,7 +1086,7 @@ mod tests {
         assert_eq!(shown["approved"], false);
         assert_eq!(
             shown["role"],
-            json!({"title": "Data Analyst", "employer": "Wealthsimple"})
+            json!({"title": "Data Analyst", "employer": "Wealthsimple", "apply_at": "https://example.invalid/job"})
         );
         let lines = shown["lines"].as_array().unwrap();
         assert_eq!(lines.len(), 7);
@@ -1132,6 +1208,119 @@ mod tests {
         .await;
         assert_eq!(status, 404);
         assert_eq!(call(&state, &theirs, "POST", &approve).await.0, 404);
+        db.drop_schema().await;
+    }
+
+    #[test]
+    fn a_role_is_applied_for_only_at_a_link_that_cannot_mislead() {
+        let here = format!("/jobs/{}", Uuid::now_v7());
+        assert_eq!(apply_at(&here), Some(here.as_str()));
+        assert_eq!(
+            apply_at("https://boards.greenhouse.io/x/jobs/1"),
+            Some("https://boards.greenhouse.io/x/jobs/1")
+        );
+        for misleading in [
+            "http://example.ca/job",
+            "javascript:alert(1)",
+            "https://shopify.com@evil.example/job",
+            "/jobs/not-an-id",
+            "//evil.example/job",
+            "",
+        ] {
+            assert_eq!(apply_at(misleading), None, "{misleading}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_kit_records_the_approved_cv_as_sent_and_never_moves_an_application_back() {
+        let db = TestDb::migrated().await;
+        let (state, cookie, ada, job) = written(&db).await;
+        sqlx::query(
+            "INSERT INTO matches (user_id, job_id, profile_version, rank, reason) VALUES ($1, $2, 1, 0, 'Fits.')",
+        )
+        .bind(ada)
+        .bind(job)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        let view = format!("/api/v1/matches/{job}/prepared");
+        let sent = format!("/api/v1/matches/{job}/prepared/sent");
+
+        // Where to apply is the employer's own page; nothing is sent yet, and an unapproved
+        // CV cannot be said to be.
+        let (_, shown) = call(&state, &cookie, "GET", &view).await;
+        assert_eq!(
+            shown["prepared"]["role"]["apply_at"],
+            "https://example.invalid/job"
+        );
+        assert_eq!(shown["prepared"]["sent"], false);
+        let (status, body) = call(&state, &cookie, "POST", &sent).await;
+        assert_eq!(
+            (status, body["error"]["code"].as_str()),
+            (409, Some("not_approved"))
+        );
+        let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM applications")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+        assert_eq!(stored, 0);
+
+        // Approved, then sent: the application is "sent" with a copy of the lines approved.
+        let (status, _) = call(&state, &cookie, "POST", &format!("{view}/approve")).await;
+        assert_eq!(status, 200);
+        let (status, body) = call(&state, &cookie, "POST", &sent).await;
+        assert_eq!((status, &body["prepared"]["sent"]), (200, &json!(true)));
+        let kept = || async {
+            sqlx::query_as::<_, (String, Value, Value, i64)>(
+                "SELECT a.stage, a.sent_cv, t.content,
+                        (SELECT count(*) FROM application_events e WHERE e.application_id = a.id)
+                 FROM applications a JOIN tailored_cvs t ON t.user_id = a.user_id AND t.job_id = a.job_id",
+            )
+            .fetch_one(&db.admin)
+            .await
+            .unwrap()
+        };
+        let (stage, copy, content, changes) = kept().await;
+        assert_eq!((stage.as_str(), changes), ("sent", 1));
+        assert_eq!(copy, content);
+
+        // What was sent stays what was sent when the tailored CV changes later.
+        sqlx::query("UPDATE tailored_cvs SET content = '{\"sections\": []}'")
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        assert_eq!(kept().await.1, copy);
+        sqlx::query("UPDATE tailored_cvs SET content = $1")
+            .bind(&content)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+
+        // Moved on to an interview, then said to be sent again: it stays at the interview.
+        let (status, _) = call_with(
+            &state,
+            &cookie,
+            "PUT",
+            &format!("/api/v1/applications/{job}"),
+            json!({ "stage": "interview" }),
+        )
+        .await;
+        assert_eq!(status, 200);
+        let (status, _) = call(&state, &cookie, "POST", &sent).await;
+        assert_eq!(status, 200);
+        let (stage, _, _, changes) = kept().await;
+        assert_eq!((stage.as_str(), changes), ("interview", 2));
+
+        // The list of applications carries the copy; with applications off there is no kit.
+        let (_, list) = call(&state, &cookie, "GET", "/api/v1/applications").await;
+        assert_eq!(list["applications"][0]["sent_cv"], copy);
+        sqlx::query("UPDATE feature_flags SET enabled = false WHERE key = 'applications'")
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        assert!(state.flags.refresh(&db.admin).await);
+        let (status, _) = call(&state, &cookie, "POST", &sent).await;
+        assert_eq!(status, 404);
         db.drop_schema().await;
     }
 

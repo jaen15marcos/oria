@@ -16,6 +16,7 @@ const one = {
   stage: "sent",
   posting_open: true,
   history: [{ stage: "sent", at: "2026-12-11T15:00:00Z" }],
+  sent_cv: null,
 };
 
 function server(
@@ -68,6 +69,14 @@ it("shows each application with its stage and dates, and how many stand at each 
               { stage: "sent", at: "2026-12-01T15:00:00Z" },
               { stage: "interview", at: "2026-12-09T15:00:00Z" },
             ],
+            sent_cv: {
+              sections: [
+                {
+                  heading: "Experience",
+                  claims: [{ text: "Built revenue dashboards in SQL" }],
+                },
+              ],
+            },
           },
         ],
       },
@@ -75,13 +84,24 @@ it("shows each application with its stage and dates, and how many stand at each 
   });
   render(<Applications features={["applications"]} />);
   const list = await screen.findByRole("list", { name: "Your applications" });
-  const rows = within(list).getAllByRole("listitem");
+  // One row an application: the lines of a CV sent are lists of their own inside a row.
+  const rows = within(list)
+    .getAllByRole("listitem")
+    .filter((row) => row.parentElement === list);
   expect(rows).toHaveLength(2);
   expect(rows[0]?.textContent).toContain("Data ScientistWealthsimple");
   expect(rows[0]?.textContent).toContain("Applied Dec 11");
   // A posting that has closed is said to be; the application is still the person's.
   expect(rows[1]?.textContent).toContain("Shopify · The posting has closed");
   expect(rows[1]?.textContent).toContain("Applied Dec 1 · Interview Dec 9");
+  // The exact CV sent, when oria prepared it; none for the one sent another way.
+  expect(
+    within(rows[1] as HTMLElement).getByText("The CV you sent"),
+  ).toBeTruthy();
+  expect(rows[1]?.textContent).toContain("Built revenue dashboards in SQL");
+  expect(
+    within(rows[0] as HTMLElement).queryByText("The CV you sent"),
+  ).toBeNull();
   expect(
     (screen.getByLabelText("Stage: Data Analyst") as HTMLSelectElement).value,
   ).toBe("interview");

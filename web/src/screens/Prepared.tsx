@@ -2,14 +2,17 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import {
   ApiError,
   UNREACHABLE,
+  ownCv,
   prepared as preparedApi,
+  type CvContact,
   type Prepared as Shown,
   type PreparedLine,
 } from "../api";
 import { Button } from "../components/Button";
 import { Skeleton } from "../components/Skeleton";
-import { Link } from "../router";
+import { Link, navigate } from "../router";
 import { Frame } from "./Frame";
+import "../cv/CvSheet.css";
 import "./Forms.css";
 import "./Prepared.css";
 
@@ -221,9 +224,7 @@ function ChangeView({
       )}
       <div className="prepared-approve">
         {shown.approved ? (
-          <p role="status" className="prepared-approved">
-            Approved. This is the CV to send for this role.
-          </p>
+          <Kit job={job} shown={shown} sections={sections} onShown={onShown} />
         ) : (
           <>
             <Button
@@ -242,6 +243,150 @@ function ChangeView({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The apply kit (step 38): the approved CV to print or save, where to apply, and a way to
+ * say it was sent. oria sends nothing: the person sends it, and says so.
+ */
+function Kit({
+  job,
+  shown,
+  sections,
+  onShown,
+}: {
+  job: string;
+  shown: Shown;
+  sections: { heading: string; lines: [PreparedLine, number][] }[];
+  onShown: (next: Shown) => void;
+}) {
+  const heading = useId();
+  const [contact, setContact] = useState<CvContact>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const { apply_at: at, employer } = shown.role;
+
+  // The name and contact details that head the person's own CV head this one too.
+  useEffect(() => {
+    let current = true;
+    ownCv
+      .get()
+      .then((cv) => current && setContact(cv.contact))
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  async function sent() {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      onShown((await preparedApi.sent(job)).prepared);
+    } catch (error) {
+      setProblem(said(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const details = contact
+    ? [contact.email, contact.phone, contact.location, contact.link].filter(
+        Boolean,
+      )
+    : [];
+  return (
+    <section className="prepared-kit" aria-labelledby={heading}>
+      <h2 className="part-heading" id={heading}>
+        Approved. Send it yourself
+      </h2>
+      <p className="note-text">
+        oria sends nothing on your behalf. These are the three steps.
+      </p>
+      <ol className="prepared-kit-steps">
+        <li>
+          <Button variant="secondary" onClick={() => window.print()}>
+            Print or save as PDF
+          </Button>
+        </li>
+        {at && (
+          <li>
+            {at.startsWith("/") ? (
+              <Link className="button button-secondary" to={at}>
+                Apply on {employer}&apos;s page
+              </Link>
+            ) : (
+              <a
+                className="button button-secondary"
+                href={at}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Apply on {employer}&apos;s site
+              </a>
+            )}
+          </li>
+        )}
+        <li>
+          {shown.sent ? (
+            <p role="status" className="prepared-approved">
+              You sent this CV. It is with your applications.{" "}
+              <Button variant="plain" onClick={() => navigate("/applications")}>
+                See your applications
+              </Button>
+            </p>
+          ) : (
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => void sent()}
+            >
+              I sent it
+            </Button>
+          )}
+        </li>
+      </ol>
+      {problem && (
+        <p className="home-problem" role="alert">
+          {problem}
+        </p>
+      )}
+      {/* What is printed: one column, real text, standard headings (spec 3.7), on the
+          paper of the Plain format. Shown only when printing. */}
+      <div className="prepared-print cv-page">
+        <div className="cv">
+          <article
+            className="cv-body cv-plain"
+            aria-label="Your CV for this role"
+          >
+            <header className="cv-head">
+              {contact?.name && <h2 className="cv-name">{contact.name}</h2>}
+              {details.length > 0 && (
+                <p className="cv-contact">
+                  {details.map((detail) => (
+                    <span key={detail}>{detail}</span>
+                  ))}
+                </p>
+              )}
+            </header>
+            {sections.map((section) => (
+              <section
+                key={`${section.heading}-${section.lines[0]?.[1]}`}
+                className="cv-section"
+              >
+                <h3 className="cv-heading">{section.heading}</h3>
+                <ul className="cv-lines">
+                  {section.lines.map(([line, n]) => (
+                    <li key={n}>{line.text}</li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </article>
+        </div>
+      </div>
+    </section>
   );
 }
 
