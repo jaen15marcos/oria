@@ -91,7 +91,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1440, 900]
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByText("Built the weekly revenue dashboards in SQL and Python").waitFor();
   await page.getByRole("button", { name: "Approve this CV" }).click();
-  await page.getByText("Approved. This is the CV to send for this role.").waitFor();
+  await page.getByRole("heading", { name: "Approved. Send it yourself" }).waitFor();
   await look(page, "390-approved");
   await context.close();
 }

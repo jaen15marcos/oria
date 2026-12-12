@@ -2,8 +2,14 @@
  * The matches: a list set like an index, one role after the other with a fine line between.
  * The reason is the largest text after the title: it is what the product has to say.
  */
+/*
+ * One column no wider than the screen, and long words broken: a title or an employer's name
+ * written without spaces (a link, a hostile title) otherwise widens the whole list, and with
+ * the reader's text doubled the page ran off a phone's side (lesson 22).
+ */
 .matches {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -11,7 +17,9 @@
 
 .match {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-8);
+  overflow-wrap: break-word;
   padding: var(--space-32) 0;
   border-top: var(--pixel) solid var(--color-separator);
 }
