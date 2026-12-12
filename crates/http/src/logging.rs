@@ -178,7 +178,18 @@ pub(crate) mod tests {
             &static_dir("logging-secrets"),
             crate::test_support::no_database(),
         );
-        for path in ["/healthz", "/api/v1/sign-in", "/onboarding"] {
+        // A secret can also be part of the path itself: an invitation and a stop link, as
+        // the API and as the page the browser opens.
+        let in_path = "a1b2c3seededpathtoken";
+        for path in [
+            "/healthz".to_owned(),
+            "/api/v1/sign-in".to_owned(),
+            "/onboarding".to_owned(),
+            format!("/api/v1/employer/join/{in_path}"),
+            format!("/employer/join/{in_path}"),
+            format!("/api/v1/emails/stop/{in_path}"),
+            format!("/stop/{in_path}"),
+        ] {
             let uri = format!("{path}?token={}&password={}", seeded[2], seeded[3]);
             let request = Request::post(uri)
                 .header(header::AUTHORIZATION, format!("Bearer {}", seeded[0]))
@@ -191,10 +202,11 @@ pub(crate) mod tests {
         let text = log.text();
         assert_eq!(
             log.lines().len(),
-            3,
+            7,
             "nothing was logged, so nothing was checked: {text}"
         );
-        for secret in seeded {
+        assert!(text.contains(r#""path":"/stop/*""#), "{text}");
+        for secret in seeded.into_iter().chain([in_path]) {
             assert!(!text.contains(secret), "{secret} is in the log: {text}");
         }
         assert_eq!(secret_pattern_in(&text), None, "{text}");

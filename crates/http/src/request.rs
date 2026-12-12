@@ -16,16 +16,36 @@ use crate::error::ApiError;
 
 pub const REQUEST_ID_HEADER: &str = "x-request-id";
 
+/// Paths whose last part is a secret that works by itself: an invitation to act for a
+/// company, and an email's stop link (the API and the page each). Such a part is logged as
+/// `*`, so whoever reads the log cannot use it.
+const TOKEN_PATHS: [&str; 4] = [
+    "/api/v1/employer/join/",
+    "/employer/join/",
+    "/api/v1/emails/stop/",
+    "/stop/",
+];
+
+/// The path as it is logged: without its query string (`uri().path()` has none) and with a
+/// secret part replaced.
+pub fn logged_path(path: &str) -> std::borrow::Cow<'_, str> {
+    match TOKEN_PATHS.iter().find(|prefix| path.starts_with(*prefix)) {
+        Some(prefix) => format!("{prefix}*").into(),
+        None => path.into(),
+    }
+}
+
 /// The outermost layer. The ID is always ours: one sent by the client is not adopted, so a
 /// client cannot forge or collide log lines. The path is logged without its query string,
-/// because a query string can carry a token.
+/// because a query string can carry a token, and without a token it carries itself
+/// (`logged_path`).
 pub async fn handle(request: Request, next: Next) -> Response {
     let id = Uuid::now_v7().to_string();
     let span = tracing::info_span!(
         "request",
         request_id = %id,
         method = %request.method(),
-        path = request.uri().path(),
+        path = %logged_path(request.uri().path()),
     );
     let started = Instant::now();
     let response = next.run(request).instrument(span.clone()).await;
