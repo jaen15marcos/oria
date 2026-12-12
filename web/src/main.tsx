@@ -13,6 +13,14 @@ askAhead();
 // The tag of the link this visit arrived by, kept for the sign-up (channel.ts).
 rememberChannel();
 
+// Installable, and opens with no network (public/sw.js). Not in development, where files
+// change on every save.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  });
+}
+
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">
