@@ -121,10 +121,15 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await screen.findByRole("heading", { name: "Your matches" });
     expect(window.location.pathname).toBe("/");
-    expect(calls.find((call) => call.key.startsWith("POST"))).toEqual({
+    // The first page counted the visit once (a number for the owner), then the sign-in.
+    expect(
+      calls.filter((call) => call.key === "POST /api/v1/visit"),
+    ).toHaveLength(1);
+    expect(calls.find((call) => call.key.includes("/auth/"))).toEqual({
       key: "POST /api/v1/auth/sign-in",
       body: { email: "ada@example.ca", password: "a long enough password" },
     });
+    sessionStorage.clear();
   });
 
   it("sends a visitor who asks for a screen of the app to sign-in", async () => {

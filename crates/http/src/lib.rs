@@ -22,6 +22,7 @@ pub mod jobs_index;
 pub mod limits;
 pub mod logging;
 pub mod matching;
+pub mod numbers;
 pub mod origin;
 pub mod own_cv;
 pub mod profile;
@@ -170,6 +171,13 @@ fn routes(state: AppState) -> Router {
                 limits::sign_ins,
             )),
         )
+        .route(
+            "/api/v1/visit",
+            post(numbers::visit).layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                limits::visits,
+            )),
+        )
         .route("/api/v1/auth/sign-out", post(accounts::sign_out))
         .route(
             "/api/v1/auth/sign-out-everywhere",
@@ -301,14 +309,18 @@ pub async fn run(mode: Option<&str>) -> Result<(), String> {
             companies::cli(&args).await
         }
         Some("reports") => reports::cli().await,
+        Some("numbers") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            numbers::cli(&args).await
+        }
         Some("worker") => {
             let config = config::WorkerConfig::from_env().map_err(|error| error.to_string())?;
             worker::work(&config).await
         }
         Some(other) => Err(format!(
-            "unknown mode '{other}': use web, worker, migrate, companies or reports"
+            "unknown mode '{other}': use web, worker, migrate, companies, reports or numbers"
         )),
-        None => Err("usage: app <web|worker|migrate|companies|reports>".into()),
+        None => Err("usage: app <web|worker|migrate|companies|reports|numbers>".into()),
     }
 }
 

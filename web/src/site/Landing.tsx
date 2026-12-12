@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BRAND } from "../brand";
+import { countVisit } from "../channel";
 import { ButtonLink } from "../components/Button";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { Link } from "../router";
@@ -61,6 +62,9 @@ export function Landing() {
 
   // A link to a part of this page (`/#data`) arrives before the page is drawn, so the
   // browser finds nothing to scroll to: go there once the parts exist.
+  // One visit counted for the owner's funnel (spec 13): a number, nothing about the visitor.
+  useEffect(countVisit, []);
+
   useEffect(() => {
     const part = window.location.hash.slice(1);
     if (part) document.getElementById(part)?.scrollIntoView();

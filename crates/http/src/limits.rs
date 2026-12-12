@@ -40,6 +40,9 @@ const SWEEP: Duration = Duration::from_secs(60);
 /// office behind one address signs in rarely; an attacker trying passwords needs thousands.
 const SIGN_INS: usize = 30;
 
+/// Visits one address may add to the owner's count in an hour: one a tab, a few tabs.
+const VISITS: usize = 20;
+
 /// What is limited, each with its own count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -48,6 +51,8 @@ pub enum Action {
     /// Sign-in attempts, right or wrong: five wrong ones lock one address's account
     /// (`accounts`), and this slows someone trying one password on many accounts.
     SignIn,
+    /// Visits counted for the owner's funnel (`numbers`): a script cannot inflate them.
+    Visit,
 }
 
 /// A network: an address and how many of its leading bits must match.
@@ -186,6 +191,7 @@ impl Limits {
                 (Action::SignUp, sign_ups),
                 (Action::Upload, uploads),
                 (Action::SignIn, SIGN_INS),
+                (Action::Visit, VISITS),
             ]),
             proxies,
             seen: Mutex::default(),
@@ -314,6 +320,11 @@ pub async fn sign_ups(State(state): State<AppState>, request: Request, next: Nex
 /// The limit on sign-in attempts, as a layer of the sign-in route.
 pub async fn sign_ins(State(state): State<AppState>, request: Request, next: Next) -> Response {
     limited(&state, Action::SignIn, request, next).await
+}
+
+/// The limit on counted visits, as a layer of that route.
+pub async fn visits(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    limited(&state, Action::Visit, request, next).await
 }
 
 /// The limit on CV uploads (a file or pasted text), as a layer of those routes.

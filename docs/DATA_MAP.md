@@ -23,6 +23,7 @@ The facts, read from the code on 2026-12-11 (migrations 0001 to 0028), for whoev
 | Each model call made for the person: which task, which model, token counts, cost, time taken, whether it worked. Never the prompt or the answer | `model_calls` | Kept after the account is deleted, with the link to the person removed (cost records) |
 | What the model cost for the person each day, a running total kept beside the record of calls so the daily ceiling can be checked quickly | `model_spend` | The account is deleted (the product's monthly total, which names nobody, stays) |
 | Feature flags switched on for one person | `feature_flag_users` | The account is deleted |
+| The owner's funnel: how many visits to the first page, sign-ups, questions finished, applications sent, first applications sent and interviews there were each day. Counts only: no person, no address (a visit is counted once a tab; the tab keeps a mark in its own storage that it was) | `funnel_days` | Kept |
 | Job postings, job boards and companies: public information about employers, nothing about a person | `jobs`, `job_boards`, `companies` | A posting is marked closed when its board stops listing it; rows are not removed (D-08) |
 
 Logs are structured lines with a request ID, the path, the status and the time taken. They never hold a body, a CV, an email address, a password or a key; a test checks the last three.

@@ -388,10 +388,12 @@ pub(crate) mod tests {
 
     /// The tables that hold no user's data and so need no row-level security. A new table
     /// goes here only with a decision row saying why (spec 7.3).
-    const WITHOUT_ROW_SECURITY: [&str; 5] = [
+    const WITHOUT_ROW_SECURITY: [&str; 6] = [
         "_sqlx_migrations",
         "companies",
         "feature_flags",
+        // Counts by day, nothing about a person (LOG #129).
+        "funnel_days",
         "job_boards",
         "jobs",
     ];
