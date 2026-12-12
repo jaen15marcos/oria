@@ -249,6 +249,10 @@ fn routes(state: AppState) -> Router {
         )
         .route("/api/v1/matches/{id}/prepared/sent", post(tailoring::sent))
         .route("/api/v1/me/email", put(reminders::choice))
+        .route(
+            "/api/v1/emails/stop/{token}",
+            get(reminders::stop_state).post(reminders::stop),
+        )
         .route("/api/v1/me/export", get(data_rights::export))
         .route("/api/v1/reference/roles", get(reference::roles))
         .route("/api/v1/reference/cities", get(reference::cities))

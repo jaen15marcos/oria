@@ -10,10 +10,11 @@
 //! weeks with nothing new send nothing.
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use notify::{MatchLine, Reminder};
 use serde::Deserialize;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -119,23 +120,95 @@ enum Since {
     LastSummary,
 }
 
+/// A new message's stop token and the link that carries it: random, from the database's
+/// strong source, and stored with the message by `put_in_outbox`.
+async fn stop_link(
+    transaction: &mut sqlx::Transaction<'static, sqlx::Postgres>,
+    app_url: &str,
+) -> Result<(Uuid, String), sqlx::Error> {
+    let token: Uuid = sqlx::query_scalar("SELECT gen_random_uuid()")
+        .fetch_one(&mut **transaction)
+        .await?;
+    Ok((token, format!("{app_url}/stop/{token}")))
+}
+
 async fn put_in_outbox(
     transaction: &mut sqlx::Transaction<'static, sqlx::Postgres>,
     user: Uuid,
     kind: &str,
     email: &notify::Email,
+    stop_token: Uuid,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO emails (user_id, to_address, kind, subject, body) VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO emails (user_id, to_address, kind, subject, body, stop_token)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(user)
     .bind(&email.to)
     .bind(kind)
     .bind(&email.subject)
     .bind(&email.text)
+    .bind(stop_token)
     .execute(&mut **transaction)
     .await?;
     Ok(())
+}
+
+/// The person a stop link belongs to and whether their emails are on; `None` for a token no
+/// email carries.
+async fn stopped_for(
+    transaction: &mut sqlx::Transaction<'static, sqlx::Postgres>,
+    token: Uuid,
+) -> Result<Option<(Uuid, bool)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT e.user_id, coalesce(p.reminders, true) FROM emails e
+         LEFT JOIN profiles p ON p.user_id = e.user_id
+         WHERE e.stop_token = $1 AND e.user_id IS NOT NULL",
+    )
+    .bind(token)
+    .fetch_optional(&mut **transaction)
+    .await
+}
+
+/// `GET /api/v1/emails/stop/{token}`: whether the emails a stop link belongs to are still on
+/// (`{"on": bool}`), so the page can ask before stopping them. Changes nothing: a mail
+/// scanner that follows links stops nothing. 404 for a link no email carries.
+pub async fn stop_state(
+    State(state): State<AppState>,
+    Path(token): Path<Uuid>,
+) -> Result<Json<Value>, ApiError> {
+    let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
+    let found = stopped_for(&mut transaction, token)
+        .await
+        .map_err(database)?;
+    transaction.commit().await.map_err(database)?;
+    let (_, on) = found.ok_or_else(ApiError::not_found)?;
+    Ok(Json(json!({ "on": on })))
+}
+
+/// `POST /api/v1/emails/stop/{token}`: stops every email to the person the link belongs to,
+/// without signing in (spec 12). Also the one-click address a sending provider can give mail
+/// programs (RFC 8058), so it takes no body. Saying it twice is the same as once; they turn
+/// emails back on in their settings.
+pub async fn stop(
+    State(state): State<AppState>,
+    Path(token): Path<Uuid>,
+) -> Result<Json<Value>, ApiError> {
+    let mut transaction = db::as_system(&state.pool).await.map_err(database)?;
+    let (user, _) = stopped_for(&mut transaction, token)
+        .await
+        .map_err(database)?
+        .ok_or_else(ApiError::not_found)?;
+    sqlx::query(
+        "INSERT INTO profiles (user_id, reminders) VALUES ($1, false)
+         ON CONFLICT (user_id) DO UPDATE SET reminders = false",
+    )
+    .bind(user)
+    .execute(&mut *transaction)
+    .await
+    .map_err(database)?;
+    transaction.commit().await.map_err(database)?;
+    Ok(Json(json!({ "on": false })))
 }
 
 /// Writes one reminder to the outbox and counts it.
@@ -163,8 +236,9 @@ pub async fn send(
         return Ok(false);
     }
     let (to, lines) = found_since(&mut transaction, user, Since::LastVisit).await?;
-    let email = notify::reminder(&to, which, &lines, app_url, &settings_url(app_url));
-    put_in_outbox(&mut transaction, user, which.kind(), &email).await?;
+    let (token, stop_url) = stop_link(&mut transaction, app_url).await?;
+    let email = notify::reminder(&to, which, &lines, app_url, &stop_url);
+    put_in_outbox(&mut transaction, user, which.kind(), &email, token).await?;
     sqlx::query("UPDATE users SET reminders_sent = $2 WHERE id = $1")
         .bind(user)
         .bind(number)
@@ -172,11 +246,6 @@ pub async fn send(
         .await?;
     transaction.commit().await?;
     Ok(true)
-}
-
-/// Where a person turns the emails off.
-fn settings_url(app_url: &str) -> String {
-    format!("{app_url}/settings")
 }
 
 /// The `emails.kind` of the summary.
@@ -221,8 +290,9 @@ pub async fn send_summary(
     }
     let (to, lines) = found_since(&mut transaction, user, Since::LastSummary).await?;
     if !lines.is_empty() {
-        let email = notify::summary(&to, &lines, app_url, &settings_url(app_url));
-        put_in_outbox(&mut transaction, user, SUMMARY_KIND, &email).await?;
+        let (token, stop_url) = stop_link(&mut transaction, app_url).await?;
+        let email = notify::summary(&to, &lines, app_url, &stop_url);
+        put_in_outbox(&mut transaction, user, SUMMARY_KIND, &email, token).await?;
     }
     sqlx::query("UPDATE users SET summary_sent_at = now() WHERE id = $1")
         .bind(user)
@@ -315,6 +385,104 @@ mod tests {
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         away(&db, ada, 4).await;
         assert!(due(&db.pool).await.unwrap().is_empty(), "turned off");
+        db.drop_schema().await;
+    }
+
+    async fn stop_of(db: &TestDb, person: Uuid) -> (String, Uuid) {
+        sqlx::query_as("SELECT body, stop_token FROM emails WHERE user_id = $1")
+            .bind(person)
+            .fetch_one(&db.admin)
+            .await
+            .unwrap()
+    }
+
+    async fn emails_on(db: &TestDb, person: Uuid) -> bool {
+        sqlx::query_scalar("SELECT reminders FROM profiles WHERE user_id = $1")
+            .bind(person)
+            .fetch_one(&db.admin)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn every_email_carries_its_own_stop_link_which_works_without_signing_in() {
+        let db = TestDb::migrated().await;
+        let state = AppState::new(db.pool.clone());
+        let (_, ada) = signed_up(&state, "ada@example.ca").await;
+        let (_, bob) = signed_up(&state, "bob@example.ca").await;
+        for person in [ada, bob] {
+            ready(&db, person, "citizen_pr").await;
+            away(&db, person, 4).await;
+        }
+        posting(&db, "Data Scientist", "Wealthsimple", json!({})).await;
+        for person in [ada, bob] {
+            crate::matching::run_for(&state, person).await.unwrap();
+            assert!(
+                send(&state, person, Reminder::First, "https://app.example")
+                    .await
+                    .unwrap()
+            );
+        }
+        let (body, token) = stop_of(&db, ada).await;
+        // The link is in the text, ends the message's footer, and is the message's own.
+        assert!(
+            body.ends_with(&format!(
+                "To stop these emails: https://app.example/stop/{token}\n"
+            )),
+            "{body}"
+        );
+        let (_, other) = stop_of(&db, bob).await;
+        assert_ne!(token, other);
+
+        let ask = |method: &'static str, token: String| {
+            let state = state.clone();
+            async move {
+                let response = request(
+                    crate::with_middleware(crate::routes(state)),
+                    Request::builder()
+                        .method(method)
+                        .uri(format!("/api/v1/emails/stop/{token}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await;
+                let status = response.status().as_u16();
+                (status, crate::test_support::body_json(response).await)
+            }
+        };
+        // Looking at the link, as a mail scanner does, stops nothing; no cookie is needed.
+        assert_eq!(
+            ask("GET", token.to_string()).await,
+            (200, json!({ "on": true }))
+        );
+        assert!(emails_on(&db, ada).await);
+        // Stopping: Ada's emails only, and saying it twice is the same as once.
+        assert_eq!(
+            ask("POST", token.to_string()).await,
+            (200, json!({ "on": false }))
+        );
+        assert_eq!(
+            ask("POST", token.to_string()).await,
+            (200, json!({ "on": false }))
+        );
+        assert!(!emails_on(&db, ada).await);
+        assert!(emails_on(&db, bob).await);
+        assert_eq!(
+            ask("GET", token.to_string()).await,
+            (200, json!({ "on": false }))
+        );
+        // No reminder is due for her any more.
+        away(&db, ada, 8).await;
+        assert!(
+            !due(&db.pool)
+                .await
+                .unwrap()
+                .iter()
+                .any(|(person, _)| *person == ada)
+        );
+        // A link no email carries, or one that is not a token, is not found.
+        assert_eq!(ask("POST", Uuid::now_v7().to_string()).await.0, 404);
+        assert_eq!(ask("GET", "not-a-token".to_owned()).await.0, 400);
         db.drop_schema().await;
     }
 

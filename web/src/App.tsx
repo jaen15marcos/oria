@@ -52,6 +52,12 @@ const PostingEditor = lazy(() =>
 const JobPage = lazy(() =>
   import("./screens/JobPage").then((module) => ({ default: module.JobPage })),
 );
+// Opened from the foot of an email, signed in or out: loaded only then.
+const StopEmails = lazy(() =>
+  import("./screens/StopEmails").then((module) => ({
+    default: module.StopEmails,
+  })),
+);
 // Settings are opened rarely, and bring the sheet with them: loaded when first opened.
 const Settings = lazy(() =>
   import("./screens/Settings").then((module) => ({ default: module.Settings })),
@@ -83,11 +89,13 @@ export function App() {
   }, []);
 
   const authScreen = path === "/sign-in" || path === "/sign-up";
+  // The stop link of an email works the same signed in or out.
+  const stop = /^\/stop\/([\w-]+)$/.exec(path);
   const user = session.state === "known" ? session.user : undefined;
   // Signed in, the sign-in screens lead home. Signed out, "/" is the first page and every
   // other path of the app leads to sign-in.
   const target =
-    path === "/gallery" || session.state === "checking"
+    path === "/gallery" || stop || session.state === "checking"
       ? undefined
       : user && authScreen
         ? "/"
@@ -103,6 +111,13 @@ export function App() {
     return (
       <Suspense fallback={<main aria-busy="true" />}>
         <Gallery />
+      </Suspense>
+    );
+  }
+  if (stop) {
+    return (
+      <Suspense fallback={<main aria-busy="true" />}>
+        <StopEmails token={stop[1] as string} />
       </Suspense>
     );
   }

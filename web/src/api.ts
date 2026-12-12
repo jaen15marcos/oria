@@ -473,6 +473,16 @@ export const reports = {
     ),
 };
 
+/** The stop link at the foot of every email; it needs no sign-in. */
+export const emails = {
+  stopState: (token: string) =>
+    api<{ on: boolean }>(`/api/v1/emails/stop/${encodeURIComponent(token)}`),
+  stop: (token: string) =>
+    api<{ on: boolean }>(`/api/v1/emails/stop/${encodeURIComponent(token)}`, {
+      method: "POST",
+    }),
+};
+
 export const employer = {
   overview: () =>
     api<Companies>("/api/v1/employer").then((body) => body.companies),

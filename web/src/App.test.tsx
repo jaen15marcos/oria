@@ -134,6 +134,23 @@ describe("App", () => {
     expect(window.location.pathname).toBe("/sign-in");
   });
 
+  it("opens the stop link of an email without signing in", async () => {
+    server({
+      "GET /api/v1/me": signedOut,
+      "GET /api/v1/emails/stop/3f2b": () => ({
+        status: 200,
+        body: { on: true },
+      }),
+    });
+    window.history.replaceState(null, "", "/stop/3f2b");
+    show();
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Stop emails from oria?",
+    });
+    expect(window.location.pathname).toBe("/stop/3f2b");
+  });
+
   it("shows the server's answer for wrong credentials and a locked address", async () => {
     let reply: Reply = {
       status: 401,

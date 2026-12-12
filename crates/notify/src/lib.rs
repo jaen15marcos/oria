@@ -43,13 +43,14 @@ impl Reminder {
 }
 
 /// The reminder for someone who has been away. `found` are the roles that fit and that they
-/// have not seen; `app_url` is where they sign in; `settings_url` turns reminders off.
+/// have not seen; `app_url` is where they sign in; `stop_url` stops the emails without
+/// signing in.
 pub fn reminder(
     to: &str,
     which: Reminder,
     found: &[MatchLine],
     app_url: &str,
-    settings_url: &str,
+    stop_url: &str,
 ) -> Email {
     let count = found.len();
     let subject = match (which, count) {
@@ -75,7 +76,7 @@ pub fn reminder(
     if which == Reminder::Last {
         text.push_str("We won't email again until you come back.\n");
     }
-    text.push_str(&footer(settings_url));
+    text.push_str(&footer(stop_url));
     Email {
         to: to.to_owned(),
         subject,
@@ -85,7 +86,7 @@ pub fn reminder(
 
 /// The summary for someone who is using the app (LOG #83): the roles found in the last two
 /// weeks. The caller sends none when nothing was found.
-pub fn summary(to: &str, found: &[MatchLine], app_url: &str, settings_url: &str) -> Email {
+pub fn summary(to: &str, found: &[MatchLine], app_url: &str, stop_url: &str) -> Email {
     let subject = match found.len() {
         1 => "Your two weeks: 1 new role fits you".to_owned(),
         n => format!("Your two weeks: {n} new roles fit you"),
@@ -93,7 +94,7 @@ pub fn summary(to: &str, found: &[MatchLine], app_url: &str, settings_url: &str)
     let mut text = String::from("Here is what your agent found in the last two weeks.\n\n");
     text.push_str(&roles(found));
     text.push_str(&format!("See them all: {app_url}\n\n"));
-    text.push_str(&footer(settings_url));
+    text.push_str(&footer(stop_url));
     Email {
         to: to.to_owned(),
         subject,
@@ -118,11 +119,12 @@ fn roles(found: &[MatchLine]) -> String {
     text
 }
 
-/// Every email says an AI wrote it and how to stop the emails.
-fn footer(settings_url: &str) -> String {
+/// Every email says an AI wrote it and how to stop the emails: a link that works without
+/// signing in (spec 12).
+fn footer(stop_url: &str) -> String {
     format!(
         "This email was written by your oria agent, an AI that searches for you.\n\
-         To stop these emails: {settings_url}\n"
+         To stop these emails: {stop_url}\n"
     )
 }
 
@@ -146,7 +148,7 @@ mod tests {
             Reminder::First,
             &lines,
             "https://app",
-            "https://app/settings",
+            "https://app/stop/t",
         );
         assert_eq!(email.to, "a@b.ca");
         assert_eq!(email.subject, "5 roles fit you, and they're waiting");
@@ -158,7 +160,7 @@ mod tests {
         assert!(
             email
                 .text
-                .ends_with("To stop these emails: https://app/settings\n")
+                .ends_with("To stop these emails: https://app/stop/t\n")
         );
         assert_eq!(Reminder::First.kind(), "reminder_3_days");
         assert_eq!(
@@ -170,7 +172,7 @@ mod tests {
     #[test]
     fn the_summary_counts_what_two_weeks_found() {
         let lines: Vec<MatchLine> = (1..=4).map(line).collect();
-        let email = summary("a@b.ca", &lines, "https://app", "https://app/settings");
+        let email = summary("a@b.ca", &lines, "https://app", "https://app/stop/t");
         assert_eq!(email.subject, "Your two weeks: 4 new roles fit you");
         assert!(email.text.contains("Role 1 at Faire\nReason 1.\n"));
         assert!(email.text.contains("And 1 more."));
@@ -179,7 +181,7 @@ mod tests {
         assert!(
             email
                 .text
-                .ends_with("To stop these emails: https://app/settings\n")
+                .ends_with("To stop these emails: https://app/stop/t\n")
         );
         assert_eq!(
             summary("a@b.ca", &lines[..1], "u", "s").subject,
@@ -194,7 +196,7 @@ mod tests {
             Reminder::Last,
             &[],
             "https://app",
-            "https://app/settings",
+            "https://app/stop/t",
         );
         assert_eq!(email.subject, "One last check-in from your agent");
         assert!(email.text.contains("Nothing fits yet."));
