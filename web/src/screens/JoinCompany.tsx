@@ -6,6 +6,7 @@ import { EmptyState } from "../components/EmptyState";
 import { Skeleton } from "../components/Skeleton";
 import { navigate } from "../router";
 import { Frame } from "./Frame";
+import "./Forms.css";
 
 /** `/employer/join/{token}`: a colleague's invitation, accepted with one tap (step 47). */
 export function JoinCompany({

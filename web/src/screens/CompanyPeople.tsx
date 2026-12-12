@@ -147,13 +147,15 @@ export function CompanyPeople({
                   <p className="note-text">
                     {ROLE[open.role]} invitation, open until {open.expires_on}
                   </p>
-                  <Button
-                    variant="plain"
-                    aria-label={`Withdraw the ${ROLE[open.role].toLowerCase()} invitation open until ${open.expires_on}`}
-                    onClick={() => void withdraw(open.id)}
-                  >
-                    Withdraw
-                  </Button>
+                  <div className="form-actions">
+                    <Button
+                      variant="plain"
+                      aria-label={`Withdraw the ${ROLE[open.role].toLowerCase()} invitation open until ${open.expires_on}`}
+                      onClick={() => void withdraw(open.id)}
+                    >
+                      Withdraw
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>

@@ -42,9 +42,12 @@ export function ReportPosting({ job }: { job: string }) {
 
   return (
     <>
-      <Button variant="plain" onClick={() => setOpen(true)}>
-        Report this posting
-      </Button>
+      {/* Under the posting, at its left edge like the rest of it. */}
+      <div className="form-actions">
+        <Button variant="plain" onClick={() => setOpen(true)}>
+          Report this posting
+        </Button>
+      </div>
       <Sheet open={open} onOpenChange={setOpen} title="Report this posting">
         {sent ? (
           <div className="form-group">
