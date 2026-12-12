@@ -12,6 +12,7 @@ import { navigate, usePath } from "./router";
 import { Auth } from "./screens/Auth";
 import { Home } from "./screens/Home";
 import { Onboarding } from "./screens/Onboarding";
+import { keepReturn, takeReturn } from "./returnTo";
 
 // The component gallery is for building and design review, not for users: loaded only on /gallery.
 const Gallery = lazy(() =>
@@ -109,8 +110,11 @@ export function App() {
           : undefined;
 
   useEffect(() => {
-    if (target) navigate(target, { replace: true });
-  }, [target]);
+    if (!target) return;
+    // An invitation opened signed out is opened again once the person has signed in.
+    if (target === "/sign-in") keepReturn(path);
+    navigate(target, { replace: true });
+  }, [target, path]);
 
   if (path === "/gallery") {
     return (
@@ -179,6 +183,14 @@ function SignedIn({
       current = false;
     };
   }, [attempt, onSignedOut]);
+
+  // Signed in with the questions answered: an invitation kept from before sign-in opens now.
+  const ready = state?.profile.complete === true;
+  useEffect(() => {
+    if (!ready) return;
+    const back = takeReturn();
+    if (back) navigate(back, { replace: true });
+  }, [ready]);
 
   if (problem) {
     return (

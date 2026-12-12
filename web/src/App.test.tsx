@@ -140,6 +140,31 @@ describe("App", () => {
     expect(window.location.pathname).toBe("/sign-in");
   });
 
+  it("opens a colleague's invitation again once the visitor has signed in", async () => {
+    let me: Reply = signedOut;
+    server({
+      "GET /api/v1/me": () => me,
+      "POST /api/v1/auth/sign-in": () => {
+        me = { status: 200, body: { user: ada } };
+        return { status: 200, body: { user: ada } };
+      },
+      "GET /api/v1/employer/join/t1": () => ({
+        status: 200,
+        body: { invite: { company: "Northwind Traders", role: "recruiter" } },
+      }),
+    });
+    window.history.replaceState(null, "", "/employer/join/t1");
+    show();
+    await screen.findByRole("heading", { level: 1, name: "Sign in" });
+    type(/email/i, "ada@example.ca");
+    type(/password/i, "a long enough password");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByRole("button", { name: "Join Northwind Traders" });
+    expect(window.location.pathname).toBe("/employer/join/t1");
+    // Kept once: it does not come back on a later sign-in.
+    expect(sessionStorage.getItem("oria.after-sign-in")).toBeNull();
+  });
+
   it("opens the stop link of an email without signing in", async () => {
     server({
       "GET /api/v1/me": signedOut,
