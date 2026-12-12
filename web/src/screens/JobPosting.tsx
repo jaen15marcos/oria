@@ -73,6 +73,21 @@ export function JobPosting({
         {company.verified ? "" : ". This company has not been verified yet"}
       </p>
       <p className="posting-facts">{facts.join(" · ")}</p>
+      {/* The two statements a public posting carries (spec 4); unsaid on older drafts. */}
+      {details.existing_vacancy !== null && (
+        <p className="note-text">
+          {details.existing_vacancy
+            ? "This posting is for a role open now."
+            : "No role is open now: this posting gathers people for roles to come."}
+        </p>
+      )}
+      {details.uses_ai !== null && (
+        <p className="note-text">
+          {details.uses_ai
+            ? `${company.name} uses AI to screen, assess or select applicants.`
+            : `${company.name} does not use AI to screen, assess or select applicants.`}
+        </p>
+      )}
       <p className="posting-text">{details.overview}</p>
       <Part title="What you will do" lines={details.responsibilities} />
       <Part title="What the role requires" lines={details.required} />

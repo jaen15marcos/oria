@@ -79,7 +79,7 @@ const posting = {
   title: `Data Analyst <img src=x onerror="window.__ran=1">`, employment_type: "full_time", workplace: "remote", location: BAD.slice(0, 80), vacancies: 1,
   overview: `${BAD} You will build the revenue reporting our finance team runs on, with two other analysts.`,
   responsibilities: [BAD], required: [BAD], preferred: [BAD], benefits: [BAD], questions: [BAD.slice(0, 200)],
-  pay_min: 80000, pay_max: 95000, currency: "CAD", apply_by: "link", apply_to: "https://northwind.example/careers/analyst",
+  pay_min: 80000, pay_max: 95000, currency: "CAD", existing_vacancy: true, uses_ai: false, apply_by: "link", apply_to: "https://northwind.example/careers/analyst",
   audience: { roles: ["data-analyst"], levels: [], cities: [] },
 };
 let written = await employer.api("PUT", `/api/v1/employer/postings/${id}`, posting);

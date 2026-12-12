@@ -107,6 +107,14 @@ pub struct Posting {
     pub pay_min: Option<u32>,
     pub pay_max: Option<u32>,
     pub currency: Currency,
+    /// Whether the posting is for a role open now; `false` when it gathers people for roles
+    /// to come. Ontario requires every public posting to say which (from 2026), so a posting
+    /// is published only once it does.
+    pub existing_vacancy: Option<bool>,
+    /// Whether the employer uses artificial intelligence to screen, assess or select the
+    /// people who apply. Ontario requires a posting to say so when it does; candidates are
+    /// told either way.
+    pub uses_ai: Option<bool>,
     pub industry: String,
     pub keywords: Vec<String>,
     pub apply_by: ApplyBy,
@@ -229,7 +237,24 @@ impl Posting {
             (low, high) if low.max(high).is_some_and(|pay| pay > 5_000_000) => {
                 found.push(problem("pay_max", "Give the pay for one year."));
             }
+            // A role page carries its pay (spec 4), as Ontario's postings must.
+            (None, _) | (_, None) => found.push(problem(
+                "pay_min",
+                "Give the pay for a year: the bottom and the top of the range, or one figure twice.",
+            )),
             _ => {}
+        }
+        if self.existing_vacancy.is_none() {
+            found.push(problem(
+                "existing_vacancy",
+                "Say whether this is for a role open now.",
+            ));
+        }
+        if self.uses_ai.is_none() {
+            found.push(problem(
+                "uses_ai",
+                "Say whether you use AI to screen, assess or select applicants.",
+            ));
         }
         let to = self.apply_to.trim();
         let fine = match self.apply_by {
@@ -387,7 +412,7 @@ pub fn cautions(posting: &Posting) -> Vec<Caution> {
         text.push('\n');
         text.push_str(&lines.join("\n").to_lowercase());
     }
-    EXCLUDING
+    let mut found: Vec<Caution> = EXCLUDING
         .into_iter()
         .filter(|(phrase, _)| {
             text.match_indices(phrase).any(|(at, found)| {
@@ -398,7 +423,20 @@ pub fn cautions(posting: &Posting) -> Vec<Caution> {
             })
         })
         .map(|(phrase, why)| Caution { phrase, why })
-        .collect()
+        .collect();
+    // Ontario caps the width of a range for a role paying $200,000 or less. Pointed out, not
+    // refused: oria cannot tell where the employer is or how many people it employs.
+    if let (Some(low), Some(high)) = (posting.pay_min, posting.pay_max)
+        && posting.currency == Currency::Cad
+        && high <= 200_000
+        && high.saturating_sub(low) > 50_000
+    {
+        found.push(Caution {
+            phrase: "pay range",
+            why: "In Ontario, the range for a role paying $200,000 or less may be at most $50,000 wide.",
+        });
+    }
+    found
 }
 
 /// A link that may be shown to people: `https://`, a plain host name with a dot, and nothing
@@ -438,6 +476,10 @@ mod tests {
             overview: "You will build the reporting our finance team runs on, working with two other analysts and the controller.".into(),
             responsibilities: vec!["Build and maintain revenue dashboards".into()],
             required: vec!["Three years of SQL".into()],
+            pay_min: Some(80_000),
+            pay_max: Some(95_000),
+            existing_vacancy: Some(true),
+            uses_ai: Some(false),
             apply_by: ApplyBy::Link,
             apply_to: "https://example.ca/careers/data-analyst".into(),
             audience: Audience {
@@ -469,6 +511,9 @@ mod tests {
                 "required",
                 "location",
                 "vacancies",
+                "pay_min",
+                "existing_vacancy",
+                "uses_ai",
                 "apply_to",
                 "audience"
             ]
@@ -622,6 +667,52 @@ mod tests {
         posting.overview = "Our office is in Youngstown.".into();
         posting.required = vec!["Fluent English".into()];
         assert_eq!(cautions(&posting), vec![]);
+    }
+
+    #[test]
+    fn a_posting_says_its_pay_whether_a_role_is_open_and_whether_ai_screens_before_it_is_published()
+    {
+        let gaps = |change: fn(&mut Posting)| -> Vec<&'static str> {
+            let mut posting = complete();
+            change(&mut posting);
+            posting
+                .problems("2026-12-12")
+                .iter()
+                .map(|found| found.field)
+                .collect()
+        };
+        assert_eq!(gaps(|p| p.pay_min = None), ["pay_min"]);
+        assert_eq!(gaps(|p| p.pay_max = None), ["pay_min"]);
+        assert_eq!(gaps(|p| p.pay_max = Some(80_000)), Vec::<&str>::new());
+        assert_eq!(gaps(|p| p.existing_vacancy = None), ["existing_vacancy"]);
+        // "No" is an answer: a posting that gathers people for later roles may be published.
+        assert_eq!(
+            gaps(|p| p.existing_vacancy = Some(false)),
+            Vec::<&str>::new()
+        );
+        assert_eq!(gaps(|p| p.uses_ai = None), ["uses_ai"]);
+        assert_eq!(gaps(|p| p.uses_ai = Some(true)), Vec::<&str>::new());
+
+        // Ontario's cap on the width of a range is pointed out, never refused.
+        let range = |low: u32, high: u32, currency: Currency| {
+            let mut posting = complete();
+            (posting.pay_min, posting.pay_max, posting.currency) =
+                (Some(low), Some(high), currency);
+            assert_eq!(posting.problems("2026-12-12"), vec![]);
+            cautions(&posting)
+                .iter()
+                .map(|caution| caution.phrase)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(range(80_000, 130_000, Currency::Cad), Vec::<&str>::new());
+        assert_eq!(range(80_000, 130_001, Currency::Cad), ["pay range"]);
+        assert_eq!(range(150_000, 250_000, Currency::Cad), Vec::<&str>::new());
+        assert_eq!(range(80_000, 140_000, Currency::Usd), Vec::<&str>::new());
+
+        // Older drafts stored without the two answers still read, as unanswered.
+        let old: Posting =
+            serde_json::from_value(serde_json::json!({ "title": "Analyst" })).unwrap();
+        assert_eq!((old.existing_vacancy, old.uses_ai), (None, None));
     }
 
     #[test]

@@ -83,6 +83,8 @@ const details = {
   pay_min: 110000,
   pay_max: 135000,
   currency: "CAD",
+  existing_vacancy: true,
+  uses_ai: false,
   industry: "",
   keywords: [],
   apply_by: "link",
@@ -355,6 +357,8 @@ it("writes a new role as a draft, says what it still needs, and publishes it whe
   type("Pay for a year, from", "$110,000");
   type("Pay for a year, to", "135000");
   type("Currency", "USD");
+  type("Is this for a role open now?", "no");
+  type("Do you use AI to screen, assess or select applicants?", "yes");
   type("Benefits", "Dental");
   type("Applications are taken", "email");
   type("Address to send applications to", "jobs@northwind.example");
@@ -388,6 +392,8 @@ it("writes a new role as a draft, says what it still needs, and publishes it whe
     pay_min: 110000,
     pay_max: 135000,
     currency: "USD",
+    existing_vacancy: false,
+    uses_ai: true,
     apply_by: "email",
     apply_to: "jobs@northwind.example",
     deadline: "2027-01-31",
@@ -709,4 +715,53 @@ it("links a company recorded by its domain alone to its site over https", async 
   render(<JobPage id="j1" features={[]} />);
   const link = await screen.findByRole("link", { name: "northwind.example" });
   expect(link.getAttribute("href")).toBe("https://northwind.example");
+});
+
+it("tells candidates whether a role is open now and whether the employer screens with AI", async () => {
+  const page = (over: object) => ({
+    status: 200,
+    body: {
+      job: {
+        status: "published",
+        details: { ...details, ...over },
+        published_on: "2026-12-12",
+        company: {
+          name: "Northwind Traders",
+          description: null,
+          website: null,
+          verified: true,
+        },
+      },
+    },
+  });
+  server({ "GET /api/v1/jobs/j1": () => page({}) });
+  const first = render(<JobPage id="j1" features={[]} />);
+  let text = (await screen.findByRole("article")).textContent;
+  expect(text).toContain("This posting is for a role open now.");
+  expect(text).toContain(
+    "Northwind Traders does not use AI to screen, assess or select applicants.",
+  );
+  first.unmount();
+
+  server({
+    "GET /api/v1/jobs/j1": () =>
+      page({ existing_vacancy: false, uses_ai: true }),
+  });
+  const second = render(<JobPage id="j1" features={[]} />);
+  text = (await screen.findByRole("article")).textContent;
+  expect(text).toContain("No role is open now");
+  expect(text).toContain(
+    "Northwind Traders uses AI to screen, assess or select applicants.",
+  );
+  second.unmount();
+
+  // A posting saved before the two questions existed says neither.
+  server({
+    "GET /api/v1/jobs/j1": () =>
+      page({ existing_vacancy: null, uses_ai: null }),
+  });
+  render(<JobPage id="j1" features={[]} />);
+  text = (await screen.findByRole("article")).textContent;
+  expect(text).not.toContain("role open now");
+  expect(text).not.toContain("AI to screen");
 });

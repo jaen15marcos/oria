@@ -847,6 +847,7 @@ mod tests {
             "responsibilities": ["Build and ship churn models"],
             "required": ["Three years of Python and SQL"],
             "pay_min": 110000, "pay_max": 135000, "currency": "CAD",
+            "existing_vacancy": true, "uses_ai": false,
             "apply_by": "link", "apply_to": "https://northwind.example/careers/data-scientist",
             "questions": ["Are you legally entitled to work in Canada?"],
             "audience": { "roles": ["data-scientist"], "levels": ["mid"], "cities": ["toronto-on"] }

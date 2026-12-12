@@ -60,6 +60,13 @@ function Area({
   );
 }
 
+/** A yes or no the employer has to give before publishing; unanswered until they do. */
+type Answer = "unanswered" | "yes" | "no";
+const answer = (value: boolean | null): Answer =>
+  value === null ? "unanswered" : value ? "yes" : "no";
+const said = (value: Answer): boolean | null =>
+  value === "unanswered" ? null : value === "yes";
+
 function Choice<T extends string>({
   label,
   value,
@@ -401,6 +408,29 @@ export function PostingEditor({
             rows={3}
             value={details.benefits}
             onChange={(value) => set("benefits", value)}
+          />
+        </fieldset>
+
+        <fieldset className="form-group">
+          <legend className="part-heading">What candidates are told</legend>
+          <p className="note-text">
+            Every posting says both, as Ontario requires of public postings.
+          </p>
+          <Choice
+            label="Is this for a role open now?"
+            value={answer(details.existing_vacancy)}
+            options={{
+              unanswered: "Choose one",
+              yes: "Yes, a role open now",
+              no: "No, gathering people for roles to come",
+            }}
+            onChange={(value) => set("existing_vacancy", said(value))}
+          />
+          <Choice
+            label="Do you use AI to screen, assess or select applicants?"
+            value={answer(details.uses_ai)}
+            options={{ unanswered: "Choose one", yes: "Yes", no: "No" }}
+            onChange={(value) => set("uses_ai", said(value))}
           />
         </fieldset>
 

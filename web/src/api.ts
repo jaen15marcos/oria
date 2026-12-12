@@ -352,6 +352,10 @@ export type PostingDetails = {
   pay_min: number | null;
   pay_max: number | null;
   currency: "CAD" | "USD";
+  /** Whether the posting is for a role open now; null until the employer says. */
+  existing_vacancy: boolean | null;
+  /** Whether the employer uses AI to screen, assess or select applicants. */
+  uses_ai: boolean | null;
   industry: string;
   keywords: string[];
   apply_by: "link" | "email";
@@ -387,6 +391,8 @@ export const EMPTY_POSTING: PostingDetails = {
   pay_min: null,
   pay_max: null,
   currency: "CAD",
+  existing_vacancy: null,
+  uses_ai: null,
   industry: "",
   keywords: [],
   apply_by: "link",

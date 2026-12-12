@@ -145,7 +145,7 @@ const complete = {
   title: "Data Analyst", employment_type: "full_time", workplace: "remote", location: "", vacancies: 1,
   overview: "You will build the revenue reporting our finance team runs on, with two other analysts.",
   responsibilities: ["Build weekly revenue dashboards"], required: ["Two years of SQL"],
-  pay_min: 80000, pay_max: 95000, currency: "CAD", apply_by: "link", apply_to: "https://northwind.example/careers/analyst",
+  pay_min: 80000, pay_max: 95000, currency: "CAD", existing_vacancy: true, uses_ai: false, apply_by: "link", apply_to: "https://northwind.example/careers/analyst",
   audience: { roles: ["data-analyst"], levels: [], cities: [] },
 };
 const written = await api(employer.page, "PUT", `/api/v1/employer/postings/${id}`, complete);

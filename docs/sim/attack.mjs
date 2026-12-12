@@ -462,7 +462,7 @@ const NASTY = ["'; DROP TABLE users;--", '" OR 1=1 --', "\\", "%_%", "<script>al
     ["POST", "/api/v1/employer/companies", { name: "Fuzz Co", website: "https://example.ca", description: "d" }],
     ["PUT", `/api/v1/employer/companies/${company.id}`, { website: "https://example.ca", description: "d" }],
     ["POST", `/api/v1/employer/companies/${company.id}/postings`, { title: "Role" }],
-    ["PUT", `/api/v1/employer/postings/${posting.id}`, { title: "Role", employment_type: "full_time", workplace: "remote", location: "", vacancies: 1, overview: "o", responsibilities: ["r"], required: ["q"], pay_min: 1, pay_max: 2, currency: "CAD", apply_by: "link", apply_to: "https://example.ca", questions: ["q"], audience: { roles: ["data-analyst"], levels: ["mid"], cities: ["toronto-on"] } }],
+    ["PUT", `/api/v1/employer/postings/${posting.id}`, { title: "Role", employment_type: "full_time", workplace: "remote", location: "", vacancies: 1, overview: "o", responsibilities: ["r"], required: ["q"], pay_min: 1, pay_max: 2, currency: "CAD", existing_vacancy: true, uses_ai: false, apply_by: "link", apply_to: "https://example.ca", questions: ["q"], audience: { roles: ["data-analyst"], levels: ["mid"], cities: ["toronto-on"] } }],
     ["POST", `/api/v1/employer/postings/${posting.id}/status`, { status: "published" }],
   ];
   const faults = [];
