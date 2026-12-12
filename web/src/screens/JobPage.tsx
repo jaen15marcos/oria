@@ -6,6 +6,7 @@ import { Skeleton } from "../components/Skeleton";
 import { navigate } from "../router";
 import { Frame } from "./Frame";
 import { JobPosting } from "./JobPosting";
+import { ReportPosting } from "./ReportPosting";
 
 /** `/jobs/{id}`: a role an employer posted on oria, as a candidate sees it. */
 export function JobPage({ id, features }: { id: string; features: string[] }) {
@@ -48,7 +49,11 @@ export function JobPage({ id, features }: { id: string; features: string[] }) {
           action={{ label: "See your matches", onClick: () => navigate("/") }}
         />
       ) : job ? (
-        <JobPosting details={job.details} company={job.company} />
+        <>
+          <JobPosting details={job.details} company={job.company} />
+          {/* A role still in draft is its employer's preview: nothing to report yet. */}
+          {job.status === "published" && <ReportPosting job={id} />}
+        </>
       ) : problem ? null : (
         <Skeleton label="Opening the role" rows={3} />
       )}

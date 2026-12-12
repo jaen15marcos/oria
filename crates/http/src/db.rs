@@ -34,6 +34,8 @@ pub enum OneAtATime {
     Companies = 3,
     /// Adding a posting to a company (keyed by the company): its limit is counted under it.
     Postings = 4,
+    /// Reporting a posting: the person's limit for the day is counted under it.
+    Reports = 5,
 }
 
 /// Waits until no other transaction is doing `work` for `owner` (a person, or a company for

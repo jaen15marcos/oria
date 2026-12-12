@@ -765,3 +765,78 @@ it("tells candidates whether a role is open now and whether the employer screens
   expect(text).not.toContain("role open now");
   expect(text).not.toContain("AI to screen");
 });
+
+it("lets a candidate report a published role, and says nothing is told to the employer", async () => {
+  const calls = server({
+    "GET /api/v1/jobs/j1": () => ({
+      status: 200,
+      body: {
+        job: {
+          status: "published",
+          details,
+          published_on: "2026-12-12",
+          company: {
+            name: "Northwind Traders",
+            description: null,
+            website: null,
+            verified: true,
+          },
+        },
+      },
+    }),
+    "POST /api/v1/jobs/j1/report": () => ({
+      status: 201,
+      body: { reported: true },
+    }),
+  });
+  render(<JobPage id="j1" features={[]} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Report this posting" }),
+  );
+  const send = await screen.findByRole("button", { name: "Send report" });
+  // A reason first: the server takes nothing else.
+  expect((send as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(
+    screen.getByRole("radio", {
+      name: "It looks like a scam, or asks for money",
+    }),
+  );
+  fireEvent.change(
+    screen.getByLabelText("Anything we should know (optional)"),
+    {
+      target: { value: "Asks for a fee." },
+    },
+  );
+  fireEvent.click(send);
+  await screen.findByText(/The employer is not told who sent it\./);
+  expect(calls.find((call) => call.key.endsWith("/report"))?.body).toEqual({
+    reason: "scam",
+    details: "Asks for a fee.",
+  });
+});
+
+it("offers no report on an employer's own draft", async () => {
+  server({
+    "GET /api/v1/jobs/j1": () => ({
+      status: 200,
+      body: {
+        job: {
+          status: "draft",
+          details,
+          published_on: null,
+          company: {
+            name: "Northwind Traders",
+            description: null,
+            website: null,
+            verified: true,
+          },
+        },
+      },
+    }),
+  });
+  render(<JobPage id="j1" features={[]} />);
+  await screen.findByRole("article");
+  expect(
+    screen.queryByRole("button", { name: "Report this posting" }),
+  ).toBeNull();
+});

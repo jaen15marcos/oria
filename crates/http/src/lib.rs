@@ -27,6 +27,7 @@ pub mod own_cv;
 pub mod profile;
 pub mod reference;
 pub mod reminders;
+pub mod reports;
 pub mod request;
 pub mod tailoring;
 pub mod today;
@@ -232,6 +233,7 @@ fn routes(state: AppState) -> Router {
             get(employers::reach),
         )
         .route("/api/v1/jobs/{id}", get(employers::public_job))
+        .route("/api/v1/jobs/{id}/report", post(reports::report))
         .route("/api/v1/applications", get(applications::list))
         .route("/api/v1/applications/{id}", put(applications::set_stage))
         .route("/api/v1/matches/{id}/prepare", post(tailoring::prepare))
@@ -293,14 +295,15 @@ pub async fn run(mode: Option<&str>) -> Result<(), String> {
             let args: Vec<String> = std::env::args().skip(2).collect();
             companies::cli(&args).await
         }
+        Some("reports") => reports::cli().await,
         Some("worker") => {
             let config = config::WorkerConfig::from_env().map_err(|error| error.to_string())?;
             worker::work(&config).await
         }
         Some(other) => Err(format!(
-            "unknown mode '{other}': use web, worker, migrate or companies"
+            "unknown mode '{other}': use web, worker, migrate, companies or reports"
         )),
-        None => Err("usage: app <web|worker|migrate|companies>".into()),
+        None => Err("usage: app <web|worker|migrate|companies|reports>".into()),
     }
 }
 

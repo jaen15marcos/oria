@@ -454,6 +454,25 @@ export type PostedJob = {
 type Companies = { companies: EmployerCompany[] };
 const posted = (body: { posting: EmployerPosting }) => body.posting;
 
+/** Why a person reports a posting; the server accepts these and nothing else. */
+export const REPORT_REASONS = {
+  scam: "It looks like a scam, or asks for money",
+  discriminates: "It shuts people out unfairly",
+  not_open: "The role is not real or no longer open",
+  misleading: "The pay or the details are not true",
+  other: "Something else",
+} as const;
+export type ReportReason = keyof typeof REPORT_REASONS;
+
+/** Reporting a role: the role page's id, which is the role's or its posting's. */
+export const reports = {
+  send: (job: string, reason: ReportReason, details: string) =>
+    api<{ reported: boolean }>(
+      `/api/v1/jobs/${encodeURIComponent(job)}/report`,
+      { method: "POST", body: { reason, details } },
+    ),
+};
+
 export const employer = {
   overview: () =>
     api<Companies>("/api/v1/employer").then((body) => body.companies),

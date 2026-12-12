@@ -63,6 +63,7 @@ Every decision that waits for the owner, in one place, as of 2026-12-11 (42 rows
 | D-38 | What an employer may see about candidates | A count of the candidates a posting is aimed at, never below ten and never a name. No search of candidates (spec M5 plans an anonymised one) | `employers::reach` | |
 | D-41 | The employer side is on for everyone. Spec 4 puts the employer portal behind `billing.employers.enabled`, off by default; you asked for employers to post roles on 2026-12-11, and section 12 ties that flag to charging employers, which nothing does | On, with no flag: postings are free and shown only after you verify the person by hand (D-32). Putting it behind a flag is one migration and a check in `employers.rs` | spec 4, 12, LOG #117 | |
 | D-42 | Live updates (spec 3.9: "status changes arrive by server-sent events; do not poll") need a stream crate that spec section 8 does not list: `futures-core` (already built into oria through axum and sqlx) or `tokio-stream`. May one be added and pinned? | The screens load what they show when opened; nothing updates by itself | spec 3.9, 8, LOG #118 | 40 |
+| D-43 | What happens to a role many people report: does it pause by itself after some number, and what does the written reporting policy say (spec 12)? | Reports are kept and read by the operator (`app reports`); nothing is paused by itself, the employer is not told; there is no policy page | LOG #124 | |
 
 ## Sources of postings
 
